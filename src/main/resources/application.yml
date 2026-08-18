@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: haazy-backend
+  datasource:
+    url: jdbc:mysql://localhost:3306/haazy
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: root
+    password:
+  jpa: # spring: ??? ??
+    database-platform: org.hibernate.dialect.MySQLDialect
+    properties:
+      hibernate:
+        show_sql: true
+        format_sql: true
+
+server:
+  port: 8080
