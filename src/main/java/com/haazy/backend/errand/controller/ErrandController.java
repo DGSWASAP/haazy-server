@@ -1,7 +1,7 @@
-package com.haazy.org.errand.controller;
+package com.haazy.backend.errand.controller;
 
-import com.haazy.org.errand.dto.ErrandDto;
-import com.haazy.org.errand.service.ErrandService;
+import com.haazy.backend.errand.dto.ErrandDto;
+import com.haazy.backend.errand.service.ErrandService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

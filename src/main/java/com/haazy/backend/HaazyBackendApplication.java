@@ -1,4 +1,4 @@
-package com.haazy.org;
+package com.haazy.backend;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

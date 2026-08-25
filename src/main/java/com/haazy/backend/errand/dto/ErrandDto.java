@@ -1,4 +1,4 @@
-package com.haazy.org.errand.dto;
+package com.haazy.backend.errand.dto;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;

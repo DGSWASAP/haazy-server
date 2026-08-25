@@ -1,4 +1,4 @@
-package com.haazy.org.errand.entity;
+package com.haazy.backend.errand.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;

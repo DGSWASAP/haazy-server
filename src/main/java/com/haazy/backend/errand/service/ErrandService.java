@@ -1,8 +1,8 @@
-package com.haazy.org.errand.service;
+package com.haazy.backend.errand.service;
 
-import com.haazy.org.errand.dto.ErrandDto;
-import com.haazy.org.errand.entity.Errand;
-import com.haazy.org.errand.repository.ErrandRepository;
+import com.haazy.backend.errand.dto.ErrandDto;
+import com.haazy.backend.errand.entity.Errand;
+import com.haazy.backend.errand.repository.ErrandRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
