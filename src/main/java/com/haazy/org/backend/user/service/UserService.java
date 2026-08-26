@@ -1,4 +1,64 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.user.security.JwtProvider;
+import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
+import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
+import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.exception.BusinessException;
+import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.user.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
 public class UserService {
+
+    private static final String DEFAULT_GRADE = "USER";
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
+
+    @Transactional
+    public SignupResponse signup(SignupRequest request) {
+        if (userRepository.existsByLoginId(request.loginId())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        }
+
+        User user = User.builder()
+                .loginId(request.loginId())
+                .password(passwordEncoder.encode(request.password()))
+                .name(request.name())
+                .nickname(request.nickname())
+                .profileImg(request.profileImg())
+                .grade(DEFAULT_GRADE)
+                .build();
+
+        try {
+            return SignupResponse.from(userRepository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException exception) {
+            // 동시에 같은 아이디로 가입하는 경우에도 DB unique 제약을 동일한 응답으로 변환한다.
+            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public TokenResponse login(LoginRequest request) {
+        User user = userRepository.findByLoginId(request.loginId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        String accessToken = jwtProvider.createAccessToken(user);
+        return new TokenResponse(accessToken, "Bearer", jwtProvider.getAccessTokenExpirationSeconds());
+    }
+
 }
