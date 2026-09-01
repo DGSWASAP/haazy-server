@@ -12,7 +12,7 @@ public class UserDto {
     }
 
     public record SignupRequest(
-            @NotBlank @Size(max = 50) String loginId,
+            @NotBlank @Size(max = 16) String loginId,
             @NotBlank
             @Size(min = 8, max = 72)
             @Pattern(
@@ -20,8 +20,8 @@ public class UserDto {
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
             )
             String password,
-            @NotBlank @Size(max = 50) String name,
-            @NotBlank @Size(max = 50) String nickname
+            @NotBlank @Size(max = 30) String name,
+            @NotBlank @Size(max = 30) String nickname
     ) {
     }
 
