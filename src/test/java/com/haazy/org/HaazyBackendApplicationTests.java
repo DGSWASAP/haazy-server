@@ -13,7 +13,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class HaazyBackendApplicationTests {
-
     @Autowired
     private MockMvc mockMvc;
 
