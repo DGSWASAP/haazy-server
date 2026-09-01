@@ -1,4 +1,7 @@
 package com.haazy.org.backend.errand.repository;
 
-public class ErrandRepository {
+import com.haazy.org.backend.errand.entity.Errand;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ErrandRepository extends JpaRepository<Errand, Long> {
 }
