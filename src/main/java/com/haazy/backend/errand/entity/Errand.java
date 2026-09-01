@@ -1,0 +1,58 @@
+package com.haazy.backend.errand.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "errands")
+@Getter
+@NoArgsConstructor
+public class Errand {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "requester_id", nullable = false)
+    private Long requesterId;
+
+    @Column(name = "performer_id")
+    private Long performerId;
+
+    @Column(name = "category_id", nullable = false)
+    private Long categoryId;
+
+    @Column(nullable = false, length = 100)
+    private String title;
+
+    @Column(columnDefinition = "TEXT")
+    private String content;
+
+    @Column(nullable = false)
+    private Integer price;
+
+    @Column(nullable = false, length = 20)
+    private String status;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    public Errand(
+            Long requesterId,
+            Long categoryId,
+            String title,
+            String content,
+            Integer price
+    ) {
+        this.requesterId = requesterId;
+        this.categoryId = categoryId;
+        this.title = title;
+        this.content = content;
+        this.price = price;
+        this.status = "MATCHING";
+        this.createdAt = LocalDateTime.now();
+    }
+}
