@@ -50,4 +50,10 @@ public class User {
             createdAt = LocalDateTime.now();
         }
     }
+
+    public void update(String name, String nickname, UserGrade grade) {
+        this.name = name;
+        this.nickname = nickname;
+        this.grade = grade.name();
+    }
 }
