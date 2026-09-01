@@ -47,7 +47,7 @@ class UserServiceTest {
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
         SignupRequest request = new SignupRequest(
-                "haazy", "password123", "홍길동", "길동", null);
+                "haazy", "password123", "홍길동", "길동");
         when(userRepository.existsByLoginId("haazy")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -59,13 +59,13 @@ class UserServiceTest {
         User savedUser = captor.getValue();
         assertThat(savedUser.getPassword()).isNotEqualTo("password123");
         assertThat(passwordEncoder.matches("password123", savedUser.getPassword())).isTrue();
-        assertThat(response.grade()).isEqualTo("USER");
+        assertThat(response.grade()).isEqualTo("BRONZE");
     }
 
     @Test
     void signupRejectsDuplicateLoginId() {
         SignupRequest request = new SignupRequest(
-                "haazy", "password123", "홍길동", "길동", null);
+                "haazy", "password123", "홍길동", "길동");
         when(userRepository.existsByLoginId("haazy")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.signup(request))
@@ -83,7 +83,7 @@ class UserServiceTest {
                 .password(passwordEncoder.encode("password123"))
                 .name("홍길동")
                 .nickname("길동")
-                .grade("USER")
+                .grade("BRONZE")
                 .build();
         when(userRepository.findByLoginId("haazy")).thenReturn(Optional.of(user));
         when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
@@ -101,7 +101,7 @@ class UserServiceTest {
         User user = User.builder()
                 .loginId("haazy")
                 .password(passwordEncoder.encode("password123"))
-                .grade("USER")
+                .grade("BRONZE")
                 .build();
         when(userRepository.findByLoginId("haazy")).thenReturn(Optional.of(user));
 

@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.dto;
 
 import com.haazy.org.backend.user.entity.User;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
@@ -11,11 +12,16 @@ public class UserDto {
     }
 
     public record SignupRequest(
-            @NotBlank @Size(max = 50) String loginId,
-            @NotBlank @Size(min = 8, max = 72) String password,
-            @NotBlank @Size(max = 50) String name,
-            @NotBlank @Size(max = 50) String nickname,
-            @Size(max = 255) String profileImg
+            @NotBlank @Size(max = 16) String loginId,
+            @NotBlank
+            @Size(min = 8, max = 72)
+            @Pattern(
+                    regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
+                    message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
+            )
+            String password,
+            @NotBlank @Size(max = 30) String name,
+            @NotBlank @Size(max = 30) String nickname
     ) {
     }
 
@@ -24,7 +30,6 @@ public class UserDto {
             String loginId,
             String name,
             String nickname,
-            String profileImg,
             String grade,
             LocalDateTime createdAt
     ) {
@@ -34,7 +39,6 @@ public class UserDto {
                     user.getLoginId(),
                     user.getName(),
                     user.getNickname(),
-                    user.getProfileImg(),
                     user.getGrade(),
                     user.getCreatedAt()
             );
