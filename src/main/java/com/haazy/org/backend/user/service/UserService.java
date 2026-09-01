@@ -6,6 +6,7 @@ import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.exception.BusinessException;
 import com.haazy.org.backend.user.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserService {
 
-    private static final String DEFAULT_GRADE = "USER";
+    private static final UserGrade DEFAULT_GRADE = UserGrade.BRONZE;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -36,8 +37,7 @@ public class UserService {
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
-                .profileImg(request.profileImg())
-                .grade(DEFAULT_GRADE)
+                .grade(DEFAULT_GRADE.name())
                 .build();
 
         try {

@@ -38,9 +38,6 @@ public class User {
     @Column(nullable = false, length = 50)
     private String nickname;
 
-    @Column(name = "profile_img", length = 255)
-    private String profileImg;
-
     @Column(nullable = false, length = 20)
     private String grade;
 
