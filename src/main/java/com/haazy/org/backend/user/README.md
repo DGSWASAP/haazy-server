@@ -28,11 +28,11 @@
 ### 회원가입
 
 ```http
-POST /user/signup
+POST /auth/user/signup
 Content-Type: application/json
 
 {
-  "loginId": "haazy",
+  "userId": "haazy",
   "password": "Password1!",
   "name": "홍길동",
   "nickname": "길동"
@@ -42,11 +42,11 @@ Content-Type: application/json
 ### 로그인
 
 ```http
-POST /user/login
+POST /auth/user/login
 Content-Type: application/json
 
 {
-  "loginId": "haazy",
+  "userId": "haazy",
   "password": "Password1!"
 }
 ```
@@ -66,7 +66,7 @@ POST /api/admin/users
 Content-Type: application/json
 
 {
-  "loginId": "managed-user",
+  "userId": "managed-user",
   "password": "Password1!",
   "name": "홍길동",
   "nickname": "길동",
@@ -93,12 +93,12 @@ Content-Type: application/json
 
 - 성공: `200 OK`
 - 사용자 미존재: `404 Not Found`
-- `loginId`와 비밀번호는 이 API에서 변경하지 않습니다.
+- `userId`와 비밀번호는 이 API에서 변경하지 않습니다.
 
 ### 사용자 삭제
 
 ```http
-DELETE /api/admin/users/{loginId}
+DELETE /api/admin/users/{userId}
 ```
 
 - 성공: `204 No Content`
@@ -180,7 +180,7 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 요청한 API 또는 데이터를 찾을 수 없습니다.
 
 - 존재하지 않는 `userId`로 사용자 수정을 요청함
-- 존재하지 않는 `loginId`로 사용자 삭제를 요청함
+- 존재하지 않는 `userId`로 사용자 삭제를 요청함
 - 존재하지 않는 URL로 요청함
 - 오류 코드: `USER_NOT_FOUND`
 
@@ -188,9 +188,9 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 요청 형식은 올바르지만 현재 데이터 상태와 충돌합니다.
 
-- 이미 사용 중인 `loginId`로 회원가입 또는 사용자 등록을 요청함
+- 이미 사용 중인 `userId`로 회원가입 또는 사용자 등록을 요청함
 - 관리자가 본인 계정 삭제를 요청함
-- 오류 코드: `DUPLICATE_LOGIN_ID`, `SELF_DELETION_NOT_ALLOWED`
+- 오류 코드: `DUPLICATE_USER_ID`, `SELF_DELETION_NOT_ALLOWED`
 
 ### `500 Internal Server Error`
 

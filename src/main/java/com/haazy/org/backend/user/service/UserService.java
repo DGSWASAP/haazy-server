@@ -28,12 +28,12 @@ public class UserService {
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (userRepository.existsByLoginId(request.loginId())) {
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        if (userRepository.existsByUserId(request.userId())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
         }
 
         User user = User.builder()
-                .loginId(request.loginId())
+                .userId(request.userId())
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -44,13 +44,13 @@ public class UserService {
             return SignupResponse.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
             // 동시에 같은 아이디로 가입하는 경우에도 DB unique 제약을 동일한 응답으로 변환한다.
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
         }
     }
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest request) {
-        User user = userRepository.findByLoginId(request.loginId())
+        User user = userRepository.findByUserId(request.userId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {

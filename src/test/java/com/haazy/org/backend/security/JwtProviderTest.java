@@ -18,7 +18,7 @@ class JwtProviderTest {
         JwtProvider jwtProvider = new JwtProvider(SECRET, 3_600_000L);
         User user = User.builder()
                 .id(7L)
-                .loginId("haazy")
+                .userId("haazy")
                 .password("encoded-password")
                 .name("홍길동")
                 .nickname("길동")
@@ -30,7 +30,7 @@ class JwtProviderTest {
         JwtPrincipal principal = jwtProvider.getPrincipal(claims);
 
         assertThat(principal.id()).isEqualTo(7L);
-        assertThat(principal.loginId()).isEqualTo("haazy");
+        assertThat(principal.userId()).isEqualTo("haazy");
         assertThat(principal.grade()).isEqualTo("USER");
         assertThat(claims.getSubject()).isEqualTo("haazy");
         assertThat(claims.getExpiration()).isAfter(claims.getIssuedAt());

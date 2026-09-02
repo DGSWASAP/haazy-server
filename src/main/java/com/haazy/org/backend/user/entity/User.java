@@ -26,8 +26,8 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "login_id", nullable = false, unique = true, length = 50)
-    private String loginId;
+    @Column(name = "user_id", nullable = false, unique = true, length = 50)
+    private String userId;
 
     @Column(nullable = false, length = 255)
     private String password;
