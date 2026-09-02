@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -91,7 +92,7 @@ class AdminUserControllerSecurityTest {
     void adminCanCreateUser() throws Exception {
         when(adminUserService.create(any(CreateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(post("/api/admin/users")
+        mockMvc.perform(post("/auth/admin/add")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
@@ -103,7 +104,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotCreateUser() throws Exception {
-        mockMvc.perform(post("/api/admin/users")
+        mockMvc.perform(post("/auth/admin/add")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
@@ -114,10 +115,32 @@ class AdminUserControllerSecurityTest {
     }
 
     @Test
+    void adminCanGetUserByUserId() throws Exception {
+        when(adminUserService.getByUserId("managed-user")).thenReturn(response());
+
+        mockMvc.perform(get("/auth/admin/search/managed-user")
+                        .header("Authorization", bearerToken(UserGrade.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value("managed-user"));
+
+        verify(adminUserService).getByUserId("managed-user");
+    }
+
+    @Test
+    void regularUserCannotGetUserByUserId() throws Exception {
+        mockMvc.perform(get("/auth/admin/search/managed-user")
+                        .header("Authorization", bearerToken(UserGrade.BRONZE)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
     void adminCanUpdateUser() throws Exception {
         when(adminUserService.update(eq("managed-user"), any(UpdateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(put("/api/admin/users/managed-user")
+        mockMvc.perform(put("/auth/admin/revise/managed-user")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -129,7 +152,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotUpdateUser() throws Exception {
-        mockMvc.perform(put("/api/admin/users/managed-user")
+        mockMvc.perform(put("/auth/admin/revise/managed-user")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -141,7 +164,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void adminCanDeleteUser() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/managed-user")
+        mockMvc.perform(delete("/auth/admin/delete/managed-user")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isNoContent());
 
@@ -150,7 +173,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotDeleteUser() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/managed-user")
+        mockMvc.perform(delete("/auth/admin/delete/managed-user")
                         .header("Authorization", bearerToken(UserGrade.BRONZE)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -160,7 +183,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void unauthenticatedRequestReturnsUnauthorized() throws Exception {
-        mockMvc.perform(post("/api/admin/users")
+        mockMvc.perform(post("/auth/admin/add")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
                 .andExpect(status().isUnauthorized())

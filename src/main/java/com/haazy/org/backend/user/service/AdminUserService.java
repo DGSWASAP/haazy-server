@@ -41,6 +41,11 @@ public class AdminUserService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Response getByUserId(String userId) {
+        return Response.from(findUser(userId));
+    }
+
     @Transactional
     public Response update(String userId, UpdateRequest request) {
         User user = findUser(userId);

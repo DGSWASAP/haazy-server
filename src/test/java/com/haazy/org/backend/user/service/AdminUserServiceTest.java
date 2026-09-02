@@ -71,6 +71,28 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void getByUserIdReturnsExistingUser() {
+        User user = user(2L, "managed-user", UserGrade.SILVER);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.getByUserId("managed-user");
+
+        assertThat(response.id()).isEqualTo(2L);
+        assertThat(response.userId()).isEqualTo("managed-user");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void getByUserIdRejectsUnknownUser() {
+        when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.getByUserId("unknown-user"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
     void updateChangesOnlyEditableFields() {
         User user = user(2L, "managed-user", UserGrade.BRONZE);
         when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
