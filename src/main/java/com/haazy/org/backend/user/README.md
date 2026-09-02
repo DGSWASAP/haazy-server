@@ -95,14 +95,14 @@ PUT /auth/admin/revise/{userId}
 Content-Type: application/json
 
 {
-  "name": "김관리",
-  "nickname": "관리됨",
-  "grade": "GOLD"
+  "nickname": "관리됨"
 }
 ```
 
 - 성공: `200 OK`
 - 사용자 미존재: `404 Not Found`
+- `name`, `nickname`, `grade` 중 수정할 필드만 전송하며, 빠진 필드는 기존 값을 유지합니다.
+- 빈 문자열로 전송된 `name`, `nickname`도 기존 값을 유지합니다.
 - `userId`와 비밀번호는 이 API에서 변경하지 않습니다.
 
 ### 사용자 삭제

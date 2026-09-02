@@ -5,6 +5,9 @@ import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.security.JwtPrincipal;
 import com.haazy.org.backend.user.service.AdminUserService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,13 @@ public class AdminUserController {
     @PutMapping("revise/{userId}")
     public ResponseEntity<Response> update(
             @PathVariable String userId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "수정할 필드만 전송합니다. 빠진 필드는 기존 값을 유지합니다.",
+                    content = @Content(
+                            schema = @Schema(implementation = UpdateRequest.class),
+                            examples = @ExampleObject(value = "{\"nickname\": \"새 닉네임\"}")
+                    )
+            )
             @Valid @RequestBody UpdateRequest request
     ) {
         return ResponseEntity.ok(adminUserService.update(userId, request));

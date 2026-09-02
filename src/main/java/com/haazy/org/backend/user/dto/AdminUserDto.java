@@ -31,9 +31,9 @@ public class AdminUserDto {
     }
 
     public record UpdateRequest(
-            @NotBlank @Size(max = 30) String name,
-            @NotBlank @Size(max = 30) String nickname,
-            @NotNull UserGrade grade
+            @Size(max = 30) String name,
+            @Size(max = 30) String nickname,
+            UserGrade grade
     ) {
     }
 

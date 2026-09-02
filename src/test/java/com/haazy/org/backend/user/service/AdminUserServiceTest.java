@@ -107,6 +107,32 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void updateChangesOnlyProvidedFieldAndKeepsExistingValues() {
+        User user = user(2L, "managed-user", UserGrade.SILVER);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed-user", new UpdateRequest(null, "새 닉네임", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("새 닉네임");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void updateKeepsExistingValuesForBlankFields() {
+        User user = user(2L, "managed-user", UserGrade.GOLD);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed-user", new UpdateRequest("", "   ", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("길동");
+        assertThat(response.grade()).isEqualTo("GOLD");
+    }
+
+    @Test
     void updateRejectsUnknownUser() {
         when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
 
