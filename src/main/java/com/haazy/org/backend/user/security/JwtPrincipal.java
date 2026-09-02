@@ -1,4 +1,4 @@
 package com.haazy.org.backend.user.security;
 
-public record JwtPrincipal(Long id, String loginId, String grade) {
+public record JwtPrincipal(Long id, String userId, String grade) {
 }

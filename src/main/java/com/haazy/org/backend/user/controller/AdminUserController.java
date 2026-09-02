@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/admin/users")
+@RequestMapping("/auth/admin")
 @RequiredArgsConstructor
 public class AdminUserController {
 
@@ -32,18 +32,18 @@ public class AdminUserController {
 
     @PutMapping("/{userId}")
     public ResponseEntity<Response> update(
-            @PathVariable Long userId,
+            @PathVariable String userId,
             @Valid @RequestBody UpdateRequest request
     ) {
         return ResponseEntity.ok(adminUserService.update(userId, request));
     }
 
-    @DeleteMapping("/{loginId}")
+    @DeleteMapping("/{userId}")
     public ResponseEntity<Void> delete(
-            @PathVariable String loginId,
+            @PathVariable String userId,
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        adminUserService.delete(loginId, principal.loginId());
+        adminUserService.delete(userId, principal.userId());
         return ResponseEntity.noContent().build();
     }
 }

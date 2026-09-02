@@ -50,7 +50,7 @@ class AdminUserControllerSecurityTest {
             "aGFhenktdGVzdC1qd3Qtc2VjcmV0LWtleS13aXRoLTMydnl0ZXM=";
     private static final String CREATE_BODY = """
             {
-              "loginId": "managed-user",
+              "userId": "managed-user",
               "password": "Password1!",
               "name": "홍길동",
               "nickname": "길동",
@@ -96,7 +96,7 @@ class AdminUserControllerSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.loginId").value("managed-user"));
+                .andExpect(jsonPath("$.userId").value("managed-user"));
 
         verify(adminUserService).create(any(CreateRequest.class));
     }
@@ -115,21 +115,21 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void adminCanUpdateUser() throws Exception {
-        when(adminUserService.update(eq(2L), any(UpdateRequest.class))).thenReturn(response());
+        when(adminUserService.update(eq("managed-user"), any(UpdateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(put("/api/admin/users/2")
+        mockMvc.perform(put("/api/admin/users/managed-user")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.grade").value("SILVER"));
 
-        verify(adminUserService).update(eq(2L), any(UpdateRequest.class));
+        verify(adminUserService).update(eq("managed-user"), any(UpdateRequest.class));
     }
 
     @Test
     void regularUserCannotUpdateUser() throws Exception {
-        mockMvc.perform(put("/api/admin/users/2")
+        mockMvc.perform(put("/api/admin/users/managed-user")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -172,7 +172,7 @@ class AdminUserControllerSecurityTest {
     private String bearerToken(UserGrade grade) {
         User user = User.builder()
                 .id(1L)
-                .loginId("requester")
+                .userId("requester")
                 .password("encoded-password")
                 .name("요청자")
                 .nickname("요청자")
