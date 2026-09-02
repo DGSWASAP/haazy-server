@@ -30,7 +30,7 @@ public class AdminUserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.create(request));
     }
 
-    @PutMapping("/{userId}")
+    @PutMapping("revise/{userId}")
     public ResponseEntity<Response> update(
             @PathVariable String userId,
             @Valid @RequestBody UpdateRequest request
@@ -38,7 +38,7 @@ public class AdminUserController {
         return ResponseEntity.ok(adminUserService.update(userId, request));
     }
 
-    @DeleteMapping("/{userId}")
+    @DeleteMapping("delete/{userId}")
     public ResponseEntity<Void> delete(
             @PathVariable String userId,
             @AuthenticationPrincipal JwtPrincipal principal
