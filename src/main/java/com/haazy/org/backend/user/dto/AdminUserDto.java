@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.dto;
 
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -14,9 +15,10 @@ public class AdminUserDto {
     }
 
     public record CreateRequest(
-            @NotBlank @Size(max = 16) String loginId,
+            @NotBlank @Size(max = 16) String userId,
             @NotBlank
             @Size(min = 8, max = 72)
+            @Schema(example = "Password1!")
             @Pattern(
                     regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
@@ -37,7 +39,7 @@ public class AdminUserDto {
 
     public record Response(
             Long id,
-            String loginId,
+            String userId,
             String name,
             String nickname,
             String grade,
@@ -46,7 +48,7 @@ public class AdminUserDto {
         public static Response from(User user) {
             return new Response(
                     user.getId(),
-                    user.getLoginId(),
+                    user.getUserId(),
                     user.getName(),
                     user.getNickname(),
                     user.getGrade(),

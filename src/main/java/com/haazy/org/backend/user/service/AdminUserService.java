@@ -22,12 +22,12 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
-        if (userRepository.existsByLoginId(request.loginId())) {
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        if (userRepository.existsByUserId(request.userId())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
         }
 
         User user = User.builder()
-                .loginId(request.loginId())
+                .userId(request.userId())
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -37,35 +37,31 @@ public class AdminUserService {
         try {
             return Response.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
         }
     }
 
     @Transactional
-    public Response update(Long userId, UpdateRequest request) {
+    public Response update(String userId, UpdateRequest request) {
         User user = findUser(userId);
         user.update(request.name(), request.nickname(), request.grade());
         return Response.from(user);
     }
 
     @Transactional
-    public void delete(String loginId, String adminLoginId) {
-        User user = findUser(loginId);
+    public void delete(String userId, String adminUserId) {
+        User user = findUser(userId);
 
-        if (loginId.equals(adminLoginId)) {
+        if (userId.equals(adminUserId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
         userRepository.delete(user);
     }
 
-    private User findUser(Long userId) {
-        return userRepository.findById(userId)
+    private User findUser(String userId) {
+        return userRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 
-    private User findUser(String loginId) {
-        return userRepository.findByLoginId(loginId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-    }
 }
