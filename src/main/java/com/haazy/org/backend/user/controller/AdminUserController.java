@@ -39,7 +39,7 @@ public class AdminUserController {
         return ResponseEntity.ok(adminUserService.getByUserId(userId));
     }
 
-    @PutMapping("revise/{userId}")
+    @PutMapping("update/{userId}")
     public ResponseEntity<Response> update(
             @PathVariable String userId,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
