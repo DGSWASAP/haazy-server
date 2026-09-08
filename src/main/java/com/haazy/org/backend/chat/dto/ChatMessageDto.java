@@ -1,4 +1,7 @@
 package com.haazy.org.backend.chat.dto;
 
-public class ChatMessageDto {
+public record ChatMessageDto(
+        String username,
+        String content
+) {
 }
