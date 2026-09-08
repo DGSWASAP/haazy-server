@@ -1,4 +1,4 @@
-package com.haazy.org.backend.user.exception;
+package com.haazy.org.backend.exception;
 
 import java.time.LocalDateTime;
 

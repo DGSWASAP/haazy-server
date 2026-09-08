@@ -12,8 +12,8 @@ import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
-import com.haazy.org.backend.user.exception.BusinessException;
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +71,28 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void getByUserIdReturnsExistingUser() {
+        User user = user(2L, "managed-user", UserGrade.SILVER);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.getByUserId("managed-user");
+
+        assertThat(response.id()).isEqualTo(2L);
+        assertThat(response.userId()).isEqualTo("managed-user");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void getByUserIdRejectsUnknownUser() {
+        when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.getByUserId("unknown-user"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
     void updateChangesOnlyEditableFields() {
         User user = user(2L, "managed-user", UserGrade.BRONZE);
         when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
@@ -81,6 +103,32 @@ class AdminUserServiceTest {
         assertThat(response.userId()).isEqualTo("managed-user");
         assertThat(response.name()).isEqualTo("김관리");
         assertThat(response.nickname()).isEqualTo("관리됨");
+        assertThat(response.grade()).isEqualTo("GOLD");
+    }
+
+    @Test
+    void updateChangesOnlyProvidedFieldAndKeepsExistingValues() {
+        User user = user(2L, "managed-user", UserGrade.SILVER);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed-user", new UpdateRequest(null, "새 닉네임", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("새 닉네임");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void updateKeepsExistingValuesForBlankFields() {
+        User user = user(2L, "managed-user", UserGrade.GOLD);
+        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed-user", new UpdateRequest("", "   ", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("길동");
         assertThat(response.grade()).isEqualTo("GOLD");
     }
 
