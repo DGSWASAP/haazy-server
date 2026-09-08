@@ -4,17 +4,18 @@ import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
 import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
 import com.haazy.org.backend.community.service.CommunityPostService;
+import com.haazy.org.backend.security.JwtPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,9 +28,10 @@ public class CommunityPostController {
 
     @PostMapping
     public ResponseEntity<Response> create(
+            @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody CreateRequest request
     ) {
-        return ResponseEntity.status(201).body(communityPostService.create(request.authorId(), request));
+        return ResponseEntity.status(201).body(communityPostService.create(principal.id(), request));
     }
 
     @GetMapping
@@ -45,17 +47,18 @@ public class CommunityPostController {
     @PatchMapping("/{id}")
     public Response update(
             @PathVariable Long id,
+            @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody UpdateRequest request
     ) {
-        return communityPostService.update(id, request.authorId(), request);
+        return communityPostService.update(id, principal.id(), request);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @PathVariable Long id,
-            @RequestParam Long authorId
+            @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        communityPostService.delete(id, authorId);
+        communityPostService.delete(id, principal.id());
         return ResponseEntity.noContent().build();
     }
 }
