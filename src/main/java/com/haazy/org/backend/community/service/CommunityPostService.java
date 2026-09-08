@@ -24,6 +24,7 @@ public class CommunityPostService {
     public Response create(Long authorId, CreateRequest request) {
         CommunityPost post = CommunityPost.builder()
                 .authorId(authorId)
+                .categoryId(request.categoryId())
                 .title(request.title().trim())
                 .content(request.content().trim())
                 .build();
