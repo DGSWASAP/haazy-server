@@ -1,8 +1,8 @@
-package com.haazy.org.backend.user.config;
+package com.haazy.org.backend.config;
 
-import com.haazy.org.backend.user.security.JwtAuthenticationEntryPoint;
-import com.haazy.org.backend.user.security.JwtAuthenticationFilter;
-import com.haazy.org.backend.user.security.JwtAccessDeniedHandler;
+import com.haazy.org.backend.security.JwtAccessDeniedHandler;
+import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
+import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

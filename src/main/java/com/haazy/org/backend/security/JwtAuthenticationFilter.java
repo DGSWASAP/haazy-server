@@ -1,4 +1,4 @@
-package com.haazy.org.backend.user.security;
+package com.haazy.org.backend.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;

@@ -14,17 +14,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.haazy.org.backend.user.config.SecurityConfig;
+import com.haazy.org.backend.config.SecurityConfig;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
-import com.haazy.org.backend.user.exception.GlobalExceptionHandler;
-import com.haazy.org.backend.user.security.JwtAccessDeniedHandler;
-import com.haazy.org.backend.user.security.JwtAuthenticationEntryPoint;
-import com.haazy.org.backend.user.security.JwtAuthenticationFilter;
-import com.haazy.org.backend.user.security.JwtProvider;
+import com.haazy.org.backend.exception.GlobalExceptionHandler;
+import com.haazy.org.backend.security.JwtAccessDeniedHandler;
+import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
+import com.haazy.org.backend.security.JwtAuthenticationFilter;
+import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.service.AdminUserService;
 import jakarta.servlet.Filter;
 import java.time.LocalDateTime;

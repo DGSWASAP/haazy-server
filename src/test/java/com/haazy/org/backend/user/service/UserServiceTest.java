@@ -7,14 +7,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.haazy.org.backend.user.security.JwtProvider;
+import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.entity.User;
-import com.haazy.org.backend.user.exception.BusinessException;
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

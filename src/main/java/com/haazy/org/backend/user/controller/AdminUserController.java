@@ -3,7 +3,7 @@ package com.haazy.org.backend.user.controller;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
-import com.haazy.org.backend.user.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.user.service.AdminUserService;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
