@@ -47,6 +47,11 @@ public class UserDto {
         }
     }
 
+    public record RegistrationStatusResponse(
+            boolean registered
+    ) {
+    }
+
     public record LoginRequest(
             @NotBlank String userId,
             @NotBlank @Schema(example = "Password1!") String password

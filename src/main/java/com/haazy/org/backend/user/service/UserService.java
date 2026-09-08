@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.service;
 
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
@@ -46,6 +47,11 @@ public class UserService {
             // 동시에 같은 아이디로 가입하는 경우에도 DB unique 제약을 동일한 응답으로 변환한다.
             throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public RegistrationStatusResponse getRegistrationStatus(String userId) {
+        return new RegistrationStatusResponse(userRepository.existsByUserId(userId));
     }
 
     @Transactional(readOnly = true)

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
@@ -73,6 +74,24 @@ class UserServiceTest {
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.DUPLICATE_USER_ID));
         verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void registrationStatusReturnsTrueForExistingUserId() {
+        when(userRepository.existsByUserId("haazy")).thenReturn(true);
+
+        RegistrationStatusResponse response = userService.getRegistrationStatus("haazy");
+
+        assertThat(response.registered()).isTrue();
+    }
+
+    @Test
+    void registrationStatusReturnsFalseForAvailableUserId() {
+        when(userRepository.existsByUserId("new-user")).thenReturn(false);
+
+        RegistrationStatusResponse response = userService.getRegistrationStatus("new-user");
+
+        assertThat(response.registered()).isFalse();
     }
 
     @Test
