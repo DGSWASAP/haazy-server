@@ -26,8 +26,8 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "login_id", nullable = false, unique = true, length = 50)
-    private String loginId;
+    @Column(name = "user_id", nullable = false, unique = true, length = 50)
+    private String userId;
 
     @Column(nullable = false, length = 255)
     private String password;
@@ -37,9 +37,6 @@ public class User {
 
     @Column(nullable = false, length = 50)
     private String nickname;
-
-    @Column(name = "profile_img", length = 255)
-    private String profileImg;
 
     @Column(nullable = false, length = 20)
     private String grade;
@@ -51,6 +48,18 @@ public class User {
     void setCreatedAt() {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
+        }
+    }
+
+    public void update(String name, String nickname, UserGrade grade) {
+        if (name != null && !name.isBlank()) {
+            this.name = name;
+        }
+        if (nickname != null && !nickname.isBlank()) {
+            this.nickname = nickname;
+        }
+        if (grade != null) {
+            this.grade = grade.name();
         }
     }
 }
