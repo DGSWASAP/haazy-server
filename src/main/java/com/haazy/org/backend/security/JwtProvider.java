@@ -1,4 +1,4 @@
-package com.haazy.org.backend.user.security;
+package com.haazy.org.backend.security;
 
 import com.haazy.org.backend.user.entity.User;
 import io.jsonwebtoken.Claims;

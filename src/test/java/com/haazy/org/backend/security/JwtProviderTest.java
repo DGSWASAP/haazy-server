@@ -3,8 +3,8 @@ package com.haazy.org.backend.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.haazy.org.backend.user.entity.User;
-import com.haazy.org.backend.user.security.JwtPrincipal;
-import com.haazy.org.backend.user.security.JwtProvider;
+import com.haazy.org.backend.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtProvider;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.Test;
 

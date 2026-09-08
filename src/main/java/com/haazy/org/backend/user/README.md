@@ -53,7 +53,7 @@ Content-Type: application/json
 
 ## 관리자 사용자 관리 API
 
-`/api/admin/**`는 JWT 인증이 필요하며 `ROLE_ADMIN`만 접근할 수 있습니다.
+`/auth/admin/**`는 JWT 인증이 필요하며 `ROLE_ADMIN`만 접근할 수 있습니다.
 
 ```http
 Authorization: Bearer {accessToken}
@@ -62,7 +62,7 @@ Authorization: Bearer {accessToken}
 ### 사용자 등록
 
 ```http
-POST /api/admin/users
+POST /auth/admin/add
 Content-Type: application/json
 
 {
@@ -78,27 +78,37 @@ Content-Type: application/json
 - 로그인 아이디 중복: `409 Conflict`
 - 비밀번호는 BCrypt로 암호화하여 저장합니다.
 
+### 사용자 조회
+
+```http
+GET /auth/admin/search/{userId}
+```
+
+- 성공: `200 OK`
+- 사용자 미존재: `404 Not Found`
+- 비밀번호는 응답에 포함되지 않습니다.
+
 ### 사용자 수정
 
 ```http
-PUT /api/admin/users/{userId}
+PUT /auth/admin/revise/{userId}
 Content-Type: application/json
 
 {
-  "name": "김관리",
-  "nickname": "관리됨",
-  "grade": "GOLD"
+  "nickname": "관리됨"
 }
 ```
 
 - 성공: `200 OK`
 - 사용자 미존재: `404 Not Found`
+- `name`, `nickname`, `grade` 중 수정할 필드만 전송하며, 빠진 필드는 기존 값을 유지합니다.
+- 빈 문자열로 전송된 `name`, `nickname`도 기존 값을 유지합니다.
 - `userId`와 비밀번호는 이 API에서 변경하지 않습니다.
 
 ### 사용자 삭제
 
 ```http
-DELETE /api/admin/users/{userId}
+DELETE /auth/admin/delete/{userId}
 ```
 
 - 성공: `204 No Content`
@@ -119,7 +129,7 @@ DELETE /api/admin/users/{userId}
   "status": 403,
   "code": "FORBIDDEN",
   "message": "접근 권한이 없습니다.",
-  "path": "/api/admin/users"
+  "path": "/auth/admin/add"
 }
 ```
 
@@ -172,7 +182,7 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 인증은 성공했지만 해당 API를 사용할 권한이 없습니다.
 
-- `ADMIN` 등급이 아닌 사용자가 `/api/admin/**`에 접근함
+- `ADMIN` 등급이 아닌 사용자가 `/auth/admin/**`에 접근함
 - 오류 코드: `FORBIDDEN`
 
 ### `404 Not Found`

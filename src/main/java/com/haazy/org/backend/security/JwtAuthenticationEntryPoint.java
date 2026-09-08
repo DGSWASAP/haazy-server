@@ -1,32 +1,32 @@
-package com.haazy.org.backend.user.security;
+package com.haazy.org.backend.security;
 
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
 @Component
-public class JwtAccessDeniedHandler implements AccessDeniedHandler {
+public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     @Override
-    public void handle(
+    public void commence(
             HttpServletRequest request,
             HttpServletResponse response,
-            AccessDeniedException accessDeniedException
+            AuthenticationException authException
     ) throws IOException {
-        ErrorCode errorCode = ErrorCode.FORBIDDEN;
+        ErrorCode errorCode = ErrorCode.UNAUTHORIZED;
         response.setStatus(errorCode.getStatus().value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getWriter().write("{\"timestamp\":\"" + LocalDateTime.now()
-                + "\",\"status\":403,\"code\":\"FORBIDDEN\","
-                + "\"message\":\"접근 권한이 없습니다.\",\"path\":\""
+                + "\",\"status\":401,\"code\":\"UNAUTHORIZED\","
+                + "\"message\":\"인증이 필요한 요청입니다.\",\"path\":\""
                 + request.getRequestURI() + "\"}");
     }
 }

@@ -52,8 +52,14 @@ public class User {
     }
 
     public void update(String name, String nickname, UserGrade grade) {
-        this.name = name;
-        this.nickname = nickname;
-        this.grade = grade.name();
+        if (name != null && !name.isBlank()) {
+            this.name = name;
+        }
+        if (nickname != null && !nickname.isBlank()) {
+            this.nickname = nickname;
+        }
+        if (grade != null) {
+            this.grade = grade.name();
+        }
     }
 }
