@@ -7,14 +7,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.haazy.org.backend.user.security.JwtProvider;
+import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.entity.User;
-import com.haazy.org.backend.user.exception.BusinessException;
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,8 +48,8 @@ class UserServiceTest {
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
         SignupRequest request = new SignupRequest(
-                "haazy", "password123", "홍길동", "길동", null);
-        when(userRepository.existsByLoginId("haazy")).thenReturn(false);
+                "haazy", "password123", "홍길동", "길동");
+        when(userRepository.existsByUserId("haazy")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -59,33 +60,51 @@ class UserServiceTest {
         User savedUser = captor.getValue();
         assertThat(savedUser.getPassword()).isNotEqualTo("password123");
         assertThat(passwordEncoder.matches("password123", savedUser.getPassword())).isTrue();
-        assertThat(response.grade()).isEqualTo("USER");
+        assertThat(response.grade()).isEqualTo("BRONZE");
     }
 
     @Test
-    void signupRejectsDuplicateLoginId() {
+    void signupRejectsDuplicateUserId() {
         SignupRequest request = new SignupRequest(
-                "haazy", "password123", "홍길동", "길동", null);
-        when(userRepository.existsByLoginId("haazy")).thenReturn(true);
+                "haazy", "password123", "홍길동", "길동");
+        when(userRepository.existsByUserId("haazy")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.signup(request))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
-                                .isEqualTo(ErrorCode.DUPLICATE_LOGIN_ID));
+                                .isEqualTo(ErrorCode.DUPLICATE_USER_ID));
         verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void registrationStatusReturnsTrueForExistingUserId() {
+        when(userRepository.existsByUserId("haazy")).thenReturn(true);
+
+        RegistrationStatusResponse response = userService.getRegistrationStatus("haazy");
+
+        assertThat(response.registered()).isTrue();
+    }
+
+    @Test
+    void registrationStatusReturnsFalseForAvailableUserId() {
+        when(userRepository.existsByUserId("new-user")).thenReturn(false);
+
+        RegistrationStatusResponse response = userService.getRegistrationStatus("new-user");
+
+        assertThat(response.registered()).isFalse();
     }
 
     @Test
     void loginReturnsAccessTokenWhenCredentialsMatch() {
         User user = User.builder()
                 .id(1L)
-                .loginId("haazy")
+                .userId("haazy")
                 .password(passwordEncoder.encode("password123"))
                 .name("홍길동")
                 .nickname("길동")
-                .grade("USER")
+                .grade("BRONZE")
                 .build();
-        when(userRepository.findByLoginId("haazy")).thenReturn(Optional.of(user));
+        when(userRepository.findByUserId("haazy")).thenReturn(Optional.of(user));
         when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
         when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
 
@@ -99,11 +118,11 @@ class UserServiceTest {
     @Test
     void loginRejectsWrongPassword() {
         User user = User.builder()
-                .loginId("haazy")
+                .userId("haazy")
                 .password(passwordEncoder.encode("password123"))
-                .grade("USER")
+                .grade("BRONZE")
                 .build();
-        when(userRepository.findByLoginId("haazy")).thenReturn(Optional.of(user));
+        when(userRepository.findByUserId("haazy")).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> userService.login(new LoginRequest("haazy", "wrong-password")))
                 .isInstanceOfSatisfying(BusinessException.class,

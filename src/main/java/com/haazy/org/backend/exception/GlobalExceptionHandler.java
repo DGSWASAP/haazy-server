@@ -1,4 +1,4 @@
-package com.haazy.org.backend.user.exception;
+package com.haazy.org.backend.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.stream.Collectors;
