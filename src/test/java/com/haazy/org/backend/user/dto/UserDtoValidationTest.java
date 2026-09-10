@@ -38,6 +38,14 @@ class UserDtoValidationTest {
                 .isNotZero();
     }
 
+    @Test
+    void signupRequiresGoogleToken() {
+        assertThat(validator.validate(new SignupRequest("", "Password1!", "이름", "별명")))
+                .anyMatch(v -> v.getPropertyPath().toString().equals("googleIdToken"));
+        assertThat(validator.validate(new SignupRequest("a".repeat(8193), "Password1!", "이름", "별명")))
+                .anyMatch(v -> v.getPropertyPath().toString().equals("googleIdToken"));
+    }
+
     private int passwordViolations(String password) {
         SignupRequest request = new SignupRequest(
                 "haazy", password, "홍길동", "길동");

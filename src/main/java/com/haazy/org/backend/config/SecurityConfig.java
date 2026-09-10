@@ -37,6 +37,10 @@ public class SecurityConfig {
                                 .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
+                                "/account/index.html",
+                                "/account/auth.js",
+                                "/account/auth.css",
+                                "/auth/user/google-config",
                                 "/auth/user/signup",
                                 "/auth/user/test",
                                 "/auth/user/login",

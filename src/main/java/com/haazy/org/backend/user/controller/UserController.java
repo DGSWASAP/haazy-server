@@ -30,7 +30,7 @@ public class UserController {
 
     @GetMapping("/test")
     public ResponseEntity<RegistrationStatusResponse> getRegistrationStatus(
-            @RequestParam @NotBlank @Size(max = 16) String userId
+            @RequestParam @NotBlank @Size(max = 254) String userId
     ) {
         return ResponseEntity.ok(userService.getRegistrationStatus(userId));
     }

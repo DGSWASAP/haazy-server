@@ -1,5 +1,7 @@
 package com.haazy.org.backend.user.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 import com.haazy.org.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -13,7 +15,9 @@ public class UserDto {
     }
 
     public record SignupRequest(
-            @NotBlank @Size(max = 16) String userId,
+            @NotBlank @Size(max = 8192)
+            @Schema(description = "Google Identity Services에서 받은 credential (ID token)")
+            String googleIdToken,
             @NotBlank
             @Size(min = 8, max = 72)
             @Schema(example = "Password1!")
@@ -29,7 +33,7 @@ public class UserDto {
 
     public record SignupResponse(
             Long id,
-            String userId,
+            String email,
             String name,
             String nickname,
             String grade,
@@ -53,7 +57,10 @@ public class UserDto {
     }
 
     public record LoginRequest(
-            @NotBlank String userId,
+            @NotBlank @Size(max = 254)
+            @JsonAlias("userId")
+            @Schema(description = "가입한 이메일. 기존 계정은 기존 아이디로 로그인할 수 있습니다.")
+            String email,
             @NotBlank @Schema(example = "Password1!") String password
     ) {
     }

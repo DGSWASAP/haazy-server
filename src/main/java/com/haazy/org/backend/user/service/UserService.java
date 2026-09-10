@@ -1,6 +1,9 @@
 package com.haazy.org.backend.user.service;
 
+import java.util.Locale;
+
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.security.GoogleEmailVerifier;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
@@ -26,15 +29,19 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final GoogleEmailVerifier googleEmailVerifier;
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (userRepository.existsByUserId(request.userId())) {
-            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
+        GoogleEmailVerifier.VerifiedEmail identity = googleEmailVerifier.verify(request.googleIdToken());
+        if (userRepository.existsByUserId(identity.email())
+                || userRepository.existsByGoogleSubject(identity.subject())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         User user = User.builder()
-                .userId(request.userId())
+                .userId(identity.email())
+                .googleSubject(identity.subject())
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -44,19 +51,19 @@ public class UserService {
         try {
             return SignupResponse.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
-            // 동시에 같은 아이디로 가입하는 경우에도 DB unique 제약을 동일한 응답으로 변환한다.
-            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
+            // 동일 이메일 또는 구글 계정의 동시 가입은 DB unique 제약으로 차단한다.
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
     }
 
     @Transactional(readOnly = true)
     public RegistrationStatusResponse getRegistrationStatus(String userId) {
-        return new RegistrationStatusResponse(userRepository.existsByUserId(userId));
+        return new RegistrationStatusResponse(userRepository.existsByUserId(normalizeIdentifier(userId)));
     }
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest request) {
-        User user = userRepository.findByUserId(request.userId())
+        User user = userRepository.findByUserId(normalizeIdentifier(request.email()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
@@ -65,6 +72,11 @@ public class UserService {
 
         String accessToken = jwtProvider.createAccessToken(user);
         return new TokenResponse(accessToken, "Bearer", jwtProvider.getAccessTokenExpirationSeconds());
+    }
+
+    private String normalizeIdentifier(String identifier) {
+        // 기존 아이디의 대소문자는 보존하고 이메일만 정규화한다.
+        return identifier.contains("@") ? identifier.trim().toLowerCase(Locale.ROOT) : identifier;
     }
 
 }
