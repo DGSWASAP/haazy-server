@@ -47,7 +47,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 class UserControllerSecurityTest {
 
     @Test
-    void signupCannotBypassGoogleVerificationWithOnlyUserId() throws Exception {
+    void signupCannotBypassEmailVerification() throws Exception {
         mockMvc.perform(post("/auth/user/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -58,17 +58,33 @@ class UserControllerSecurityTest {
     }
 
     @Test
-    void signupReturnsUnauthorizedForInvalidGoogleToken() throws Exception {
-        when(userService.signup(any()))
+    void googleLoginReturnsUnauthorizedForInvalidGoogleToken() throws Exception {
+        when(userService.googleLogin(any()))
                 .thenThrow(new BusinessException(
                         ErrorCode.INVALID_GOOGLE_TOKEN));
-        mockMvc.perform(post("/auth/user/signup")
+        mockMvc.perform(post("/auth/user/google-login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"googleIdToken":"invalid","password":"Password1!","name":"이름","nickname":"별명"}
+                                {"googleIdToken":"invalid"}
                                 """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+    }
+
+    @Test
+    void emailVerificationEndpointsArePublic() throws Exception {
+        mockMvc.perform(post("/auth/user/email-verification/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"haazy@gmail.com\"}"))
+                .andExpect(status().isAccepted());
+
+        when(userService.confirmEmailVerification(any())).thenReturn(
+                new com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse("token", 900));
+        mockMvc.perform(post("/auth/user/email-verification/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"haazy@gmail.com\",\"code\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationToken").value("token"));
     }
 
     @Test

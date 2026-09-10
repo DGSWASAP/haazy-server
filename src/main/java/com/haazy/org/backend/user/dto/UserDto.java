@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.haazy.org.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
@@ -15,9 +16,10 @@ public class UserDto {
     }
 
     public record SignupRequest(
-            @NotBlank @Size(max = 8192)
-            @Schema(description = "Google Identity Services에서 받은 credential (ID token)")
-            String googleIdToken,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 128)
+            @Schema(description = "이메일 인증 완료 후 받은 일회용 가입 토큰")
+            String emailVerificationToken,
             @NotBlank
             @Size(min = 8, max = 72)
             @Schema(example = "Password1!")
@@ -28,6 +30,30 @@ public class UserDto {
             String password,
             @NotBlank @Size(max = 30) String name,
             @NotBlank @Size(max = 30) String nickname
+    ) {
+    }
+
+    public record EmailVerificationSendRequest(
+            @NotBlank @Email @Size(max = 254) String email
+    ) {
+    }
+
+    public record EmailVerificationConfirmRequest(
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = "^\\d{6}$", message = "인증번호는 숫자 6자리입니다.") String code
+    ) {
+    }
+
+    public record EmailVerificationConfirmResponse(
+            String verificationToken,
+            long expiresIn
+    ) {
+    }
+
+    public record GoogleLoginRequest(
+            @NotBlank @Size(max = 8192)
+            @Schema(description = "Google Identity Services에서 받은 credential (ID token)")
+            String googleIdToken
     ) {
     }
 

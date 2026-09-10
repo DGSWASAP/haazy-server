@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
@@ -43,21 +44,24 @@ class UserServiceTest {
     @Mock
     private GoogleEmailVerifier googleEmailVerifier;
 
+    @Mock
+    private EmailVerificationService emailVerificationService;
+
     private PasswordEncoder passwordEncoder;
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        userService = new UserService(userRepository, passwordEncoder, jwtProvider, googleEmailVerifier);
+        userService = new UserService(userRepository, passwordEncoder, jwtProvider,
+                googleEmailVerifier, emailVerificationService);
     }
 
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
         SignupRequest request = new SignupRequest(
-                "google-token", "password123", "홍길동", "길동");
-        when(googleEmailVerifier.verify("google-token"))
-                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-subject", "haazy@gmail.com"));
+                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
+        when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
         when(userRepository.existsByUserId("haazy@gmail.com")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -67,10 +71,10 @@ class UserServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
         User savedUser = captor.getValue();
-        assertThat(savedUser.getPassword()).isNotEqualTo("password123");
-        assertThat(passwordEncoder.matches("password123", savedUser.getPassword())).isTrue();
+        assertThat(savedUser.getPassword()).isNotEqualTo("password123!");
+        assertThat(passwordEncoder.matches("password123!", savedUser.getPassword())).isTrue();
         assertThat(savedUser.getUserId()).isEqualTo("haazy@gmail.com");
-        assertThat(savedUser.getGoogleSubject()).isEqualTo("google-subject");
+        assertThat(savedUser.getGoogleSubject()).isNull();
         assertThat(response.email()).isEqualTo("haazy@gmail.com");
         assertThat(response.grade()).isEqualTo("BRONZE");
     }
@@ -78,9 +82,8 @@ class UserServiceTest {
     @Test
     void signupRejectsDuplicateUserId() {
         SignupRequest request = new SignupRequest(
-                "google-token", "password123", "홍길동", "길동");
-        when(googleEmailVerifier.verify("google-token"))
-                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-subject", "haazy@gmail.com"));
+                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
+        when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
         when(userRepository.existsByUserId("haazy@gmail.com")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.signup(request))
@@ -91,38 +94,54 @@ class UserServiceTest {
     }
 
     @Test
-    void signupRejectsUnverifiedTokenBeforeAccessingDatabase() {
-        when(googleEmailVerifier.verify("bad-token"))
-                .thenThrow(new BusinessException(ErrorCode.INVALID_GOOGLE_TOKEN));
+    void signupRejectsMissingEmailVerification() {
+        when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
+        org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED))
+                .when(emailVerificationService).consume("haazy@gmail.com", "bad-token");
         assertThatThrownBy(() -> userService.signup(
-                new SignupRequest("bad-token", "Password1!", "이름", "별명")))
+                new SignupRequest("haazy@gmail.com", "bad-token", "Password1!", "이름", "별명")))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_GOOGLE_TOKEN));
-        verifyNoInteractions(userRepository);
-    }
-
-    @Test
-    void signupRejectsSameGoogleAccountWithChangedEmail() {
-        when(googleEmailVerifier.verify("token"))
-                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("same-sub", "new@gmail.com"));
-        when(userRepository.existsByGoogleSubject("same-sub")).thenReturn(true);
-        assertThatThrownBy(() -> userService.signup(
-                new SignupRequest("token", "Password1!", "이름", "별명")))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_EMAIL));
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_VERIFICATION_REQUIRED));
         verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    void concurrentSignupReturnsConflict() {
+    void googleLoginRejectsUnregisteredEmail() {
         when(googleEmailVerifier.verify("token"))
-                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("sub", "new@gmail.com"));
+                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("new-sub", "new@gmail.com"));
+        when(userRepository.findByGoogleSubject("new-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUserId("new@gmail.com")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> userService.googleLogin(new GoogleLoginRequest("token")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GOOGLE_ACCOUNT_NOT_REGISTERED));
+    }
+
+    @Test
+    void concurrentSignupReturnsConflict() {
+        when(emailVerificationService.normalize("new@gmail.com")).thenReturn("new@gmail.com");
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
         assertThatThrownBy(() -> userService.signup(
-                new SignupRequest("token", "Password1!", "이름", "별명")))
+                new SignupRequest("new@gmail.com", "token", "Password1!", "이름", "별명")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_EMAIL));
+    }
+
+    @Test
+    void googleLoginLinksMatchingVerifiedEmailAndReturnsToken() {
+        User user = User.builder().id(1L).userId("haazy@gmail.com")
+                .password("encoded").grade("BRONZE").build();
+        when(googleEmailVerifier.verify("token"))
+                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-sub", "haazy@gmail.com"));
+        when(userRepository.findByGoogleSubject("google-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUserId("haazy@gmail.com")).thenReturn(Optional.of(user));
+        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
+        when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+        assertThat(userService.googleLogin(new GoogleLoginRequest("token")).accessToken())
+                .isEqualTo("access-token");
+        assertThat(user.getGoogleSubject()).isEqualTo("google-sub");
+        verify(userRepository).saveAndFlush(user);
     }
 
     @Test
