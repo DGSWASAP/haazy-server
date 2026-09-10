@@ -4,6 +4,14 @@ spring:
     username: root
     password: 1234
     driver-class-name: org.mariadb.jdbc.Driver
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
 
 jwt:
   secret: ${JWT_SECRET}
@@ -14,3 +22,7 @@ cors:
 
 google:
   client-id: ${GOOGLE_CLIENT_ID:}
+
+app:
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}

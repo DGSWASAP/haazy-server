@@ -8,6 +8,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByGoogleSubject(String googleSubject);
 
+    Optional<User> findByGoogleSubject(String googleSubject);
+
     boolean existsByUserId(String userId);
 
     Optional<User> findByUserId(String userId);

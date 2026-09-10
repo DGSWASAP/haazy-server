@@ -1,6 +1,10 @@
 package com.haazy.org.backend.user.controller;
 
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmRequest;
+import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
+import com.haazy.org.backend.user.dto.UserDto.EmailVerificationSendRequest;
+import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
@@ -23,6 +27,21 @@ public class UserController {
 
     private final UserService userService;
 
+    @PostMapping("/email-verification/send")
+    public ResponseEntity<Void> sendEmailVerification(
+            @Valid @RequestBody EmailVerificationSendRequest request
+    ) {
+        userService.sendEmailVerification(request);
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/email-verification/confirm")
+    public ResponseEntity<EmailVerificationConfirmResponse> confirmEmailVerification(
+            @Valid @RequestBody EmailVerificationConfirmRequest request
+    ) {
+        return ResponseEntity.ok(userService.confirmEmailVerification(request));
+    }
+
     @PostMapping("/signup")
     public ResponseEntity<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.signup(request));
@@ -38,5 +57,10 @@ public class UserController {
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(userService.login(request));
+    }
+
+    @PostMapping("/google-login")
+    public ResponseEntity<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(userService.googleLogin(request));
     }
 }

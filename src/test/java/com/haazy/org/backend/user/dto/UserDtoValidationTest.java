@@ -20,7 +20,7 @@ class UserDtoValidationTest {
     @Test
     void signupPasswordAcceptsEnglishNumberAndSpecialCharacter() {
         SignupRequest request = new SignupRequest(
-                "haazy", "password123!", "홍길동", "길동");
+                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -39,16 +39,16 @@ class UserDtoValidationTest {
     }
 
     @Test
-    void signupRequiresGoogleToken() {
-        assertThat(validator.validate(new SignupRequest("", "Password1!", "이름", "별명")))
-                .anyMatch(v -> v.getPropertyPath().toString().equals("googleIdToken"));
-        assertThat(validator.validate(new SignupRequest("a".repeat(8193), "Password1!", "이름", "별명")))
-                .anyMatch(v -> v.getPropertyPath().toString().equals("googleIdToken"));
+    void signupRequiresEmailAndVerificationToken() {
+        assertThat(validator.validate(new SignupRequest("bad-email", "", "Password1!", "이름", "별명")))
+                .anyMatch(v -> v.getPropertyPath().toString().equals("email"));
+        assertThat(validator.validate(new SignupRequest("a@gmail.com", "", "Password1!", "이름", "별명")))
+                .anyMatch(v -> v.getPropertyPath().toString().equals("emailVerificationToken"));
     }
 
     private int passwordViolations(String password) {
         SignupRequest request = new SignupRequest(
-                "haazy", password, "홍길동", "길동");
+                "haazy@gmail.com", "verification-token", password, "홍길동", "길동");
 
         return (int) validator.validate(request).stream()
                 .filter(violation -> violation.getPropertyPath().toString().equals("password"))
