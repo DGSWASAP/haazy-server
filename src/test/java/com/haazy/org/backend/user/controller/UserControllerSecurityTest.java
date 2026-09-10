@@ -1,5 +1,14 @@
 package com.haazy.org.backend.user.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import org.springframework.http.MediaType;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.any;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
+
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -37,6 +46,45 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 @WebAppConfiguration
 class UserControllerSecurityTest {
 
+    @Test
+    void signupCannotBypassGoogleVerificationWithOnlyUserId() throws Exception {
+        mockMvc.perform(post("/auth/user/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userId":"attacker@gmail.com","password":"Password1!","name":"이름","nickname":"별명"}
+                                """))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void signupReturnsUnauthorizedForInvalidGoogleToken() throws Exception {
+        when(userService.signup(any()))
+                .thenThrow(new BusinessException(
+                        ErrorCode.INVALID_GOOGLE_TOKEN));
+        mockMvc.perform(post("/auth/user/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"googleIdToken":"invalid","password":"Password1!","name":"이름","nickname":"별명"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+    }
+
+    @Test
+    void loginAcceptsEmailAndLegacyUserIdField() throws Exception {
+        var request = new LoginRequest("haazy@gmail.com", "Password1!");
+        when(userService.login(request)).thenReturn(
+                new TokenResponse("access-token", "Bearer", 3600));
+        for (String field : new String[]{"email", "userId"}) {
+            mockMvc.perform(post("/auth/user/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"" + field + "\":\"haazy@gmail.com\",\"password\":\"Password1!\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessToken").value("access-token"));
+        }
+    }
+
     @Autowired
     private Filter springSecurityFilterChain;
 
@@ -48,10 +96,29 @@ class UserControllerSecurityTest {
     @BeforeEach
     void setUp() {
         reset(userService);
-        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService),
+                        new AuthPageConfigController("test-client.apps.googleusercontent.com"))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(springSecurityFilterChain)
                 .build();
+    }
+
+    @Test
+    void googleConfigIsPublicAndDoesNotCache() throws Exception {
+        mockMvc.perform(get("/auth/user/google-config"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.clientId").value("test-client.apps.googleusercontent.com"))
+                .andExpect(jsonPath("$.clientSecret").doesNotExist());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void unrelatedEndpointsStillRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/account/private"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/auth/admin/search/someone"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
