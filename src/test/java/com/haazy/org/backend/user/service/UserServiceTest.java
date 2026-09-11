@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
+import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
@@ -75,6 +76,7 @@ class UserServiceTest {
         assertThat(passwordEncoder.matches("password123!", savedUser.getPassword())).isTrue();
         assertThat(savedUser.getUserId()).isEqualTo("haazy@gmail.com");
         assertThat(savedUser.getGoogleSubject()).isNull();
+        assertThat(savedUser.getNaverSubject()).isNull();
         assertThat(response.email()).isEqualTo("haazy@gmail.com");
         assertThat(response.grade()).isEqualTo("BRONZE");
     }
@@ -141,6 +143,21 @@ class UserServiceTest {
         assertThat(userService.googleLogin(new GoogleLoginRequest("token")).accessToken())
                 .isEqualTo("access-token");
         assertThat(user.getGoogleSubject()).isEqualTo("google-sub");
+        verify(userRepository).saveAndFlush(user);
+    }
+
+    @Test
+    void naverLoginLinksMatchingVerifiedEmailAndReturnsToken() {
+        User user = User.builder().id(1L).userId("haazy@naver.com")
+                .password("encoded").grade("BRONZE").build();
+        var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
+        when(userRepository.findByNaverSubject("naver-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUserId("haazy@naver.com")).thenReturn(Optional.of(user));
+        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
+        when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+        assertThat(userService.naverLogin(identity).accessToken()).isEqualTo("access-token");
+        assertThat(user.getNaverSubject()).isEqualTo("naver-sub");
         verify(userRepository).saveAndFlush(user);
     }
 

@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class EmailVerificationService {
-    private static final int CODE_VALID_MINUTES = 10;
+    private static final int CODE_VALID_MINUTES = 1;
     private static final int TOKEN_VALID_MINUTES = 15;
     private static final int MAX_ATTEMPTS = 5;
     private static final int RESEND_SECONDS = 60;
@@ -63,7 +63,7 @@ public class EmailVerificationService {
         message.setTo(email);
         message.setSubject("[Haazy] 이메일 인증번호");
         message.setText("Haazy 회원가입 인증번호는 " + code
-                + " 입니다.\n\n10분 안에 입력해주세요. 본인이 요청하지 않았다면 이 메일을 무시해주세요.");
+                + " 입니다.\n\n1분 안에 입력해주세요. 본인이 요청하지 않았다면 이 메일을 무시해주세요.");
         try {
             mailSender.send(message);
         } catch (MailException exception) {

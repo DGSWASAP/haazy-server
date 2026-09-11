@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
+import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
@@ -109,6 +110,26 @@ public class UserService {
                 userRepository.saveAndFlush(user);
             } catch (DataIntegrityViolationException exception) {
                 throw new BusinessException(ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
+            }
+        }
+        return tokenFor(user);
+    }
+
+    @Transactional
+    public TokenResponse naverLogin(NaverOAuthClient.VerifiedIdentity identity) {
+        User user = userRepository.findByNaverSubject(identity.subject()).orElse(null);
+        if (user == null) {
+            user = userRepository.findByUserId(identity.email())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NAVER_ACCOUNT_NOT_REGISTERED));
+            if (user.getNaverSubject() != null
+                    && !user.getNaverSubject().equals(identity.subject())) {
+                throw new BusinessException(ErrorCode.NAVER_ACCOUNT_CONFLICT);
+            }
+            user.linkNaverAccount(identity.subject());
+            try {
+                userRepository.saveAndFlush(user);
+            } catch (DataIntegrityViolationException exception) {
+                throw new BusinessException(ErrorCode.NAVER_ACCOUNT_CONFLICT);
             }
         }
         return tokenFor(user);

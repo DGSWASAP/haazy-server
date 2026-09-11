@@ -59,7 +59,7 @@ Content-Type: application/json
 ```
 
 비밀번호는 이 서비스에서 사용할 별도 비밀번호이며, 구글 비밀번호를 입력하면 안 됩니다.
-인증번호는 10분 동안 유효하고 5회까지만 확인할 수 있으며, 재발송은 1분 뒤 가능합니다.
+인증번호는 1분 동안 유효하고 5회까지만 확인할 수 있으며, 재발송은 1분 뒤 가능합니다.
 이미 가입된 이메일은 `409 DUPLICATE_EMAIL`을 반환합니다.
 
 ### 인증 메일 설정
@@ -94,6 +94,24 @@ Content-Type: application/json
 이후에는 Google 버튼만으로 JWT가 발급됩니다. 가입되지 않은 이메일은 `404 GOOGLE_ACCOUNT_NOT_REGISTERED`,
 다른 Google 계정에 이미 연결된 이메일은 `409 GOOGLE_ACCOUNT_CONFLICT`를 반환합니다.
 기존 이메일·비밀번호 로그인도 계속 사용할 수 있습니다.
+
+### 네이버 간편 로그인
+
+1. 네이버 개발자센터에서 애플리케이션을 등록하고 `네이버 로그인` API를 선택합니다.
+2. 제공 정보에서 이메일 주소를 필수로 선택합니다.
+3. Callback URL을 환경에 맞게 등록합니다.
+   - 로컬: `http://localhost:8080/auth/user/naver/callback`
+   - 배포: `https://서비스주소/auth/user/naver/callback`
+4. 서버 실행 환경에 다음 값을 설정합니다.
+
+```text
+NAVER_CLIENT_ID=발급받은 Client ID
+NAVER_CLIENT_SECRET=발급받은 Client Secret
+NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
+```
+
+첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
+기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
 
 ### 로그인
 
@@ -273,8 +291,9 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 서버의 `GOOGLE_CLIENT_ID`를 자동으로 사용합니다. Client ID를 화면이나 콘솔에 입력할 필요가 없습니다.
 - 이메일 인증번호를 확인하고 이름·닉네임·서비스 비밀번호를 입력하면 가입 요청이 자동 전송됩니다.
 - 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
+- 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
-- 기존 DB에는 `docs/sql/google-email-signup.sql`과 `docs/sql/email-verification.sql` 적용이 필요합니다.
+- 기존 DB에는 `docs/sql/google-email-signup.sql`, `docs/sql/email-verification.sql`, `docs/sql/naver-login.sql` 적용이 필요합니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
   Swagger나 다른 화면으로 로그인 상태를 공유하지 않습니다.
 - 공개 설정 API `GET /auth/user/google-config`는 공개 식별자인 Client ID만 반환합니다.
