@@ -7,6 +7,8 @@
   let accessToken = '';
   let busy = false;
   let googleLoading = false;
+  let naverEnabled = false;
+  let naverPopup = null;
 
   function message(text, error = false) {
     $('message').textContent = text;
@@ -23,6 +25,7 @@
     $('send-code').disabled = busy;
     $('confirm-code').disabled = busy;
     $('login-submit').disabled = busy;
+    $('naver-login').disabled = busy || !naverEnabled;
     $('signup-tab').disabled = busy;
     $('login-tab').disabled = busy;
   }
@@ -125,9 +128,42 @@
     } finally { googleLoading = false; }
   }
 
+  async function loadNaver() {
+    try {
+      const { enabled } = await request('/auth/user/naver/config');
+      naverEnabled = Boolean(enabled);
+      $('naver-status').textContent = naverEnabled
+        ? '가입할 때 인증한 이메일과 같은 네이버 계정을 선택해주세요.'
+        : '서버의 네이버 로그인 설정이 필요합니다.';
+    } catch (error) {
+      naverEnabled = false;
+      $('naver-status').textContent = error.message;
+    }
+    sync();
+  }
+
   $('signup-tab').addEventListener('click', () => show('signup'));
   $('login-tab').addEventListener('click', () => show('login'));
   $('google-retry').addEventListener('click', loadGoogle);
+  $('naver-login').addEventListener('click', () => {
+    if (!naverEnabled || busy) return;
+    naverPopup = window.open('/auth/user/naver/start', 'haazy-naver-login',
+      'popup,width=500,height=720');
+    if (!naverPopup) {
+      $('naver-status').textContent = '팝업이 차단됐습니다. 이 사이트의 팝업을 허용해주세요.';
+    }
+  });
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin || event.source !== naverPopup
+        || event.data?.type !== 'haazy:naver-login') return;
+    naverPopup = null;
+    if (event.data.accessToken) {
+      completeLogin(event.data);
+      $('naver-status').textContent = '네이버 로그인에 성공했어요.';
+    } else {
+      $('naver-status').textContent = event.data.message || '네이버 로그인에 실패했습니다.';
+    }
+  });
   $('signup-email').addEventListener('input', resetEmailVerification);
 
   $('send-code').addEventListener('click', async () => {
@@ -196,7 +232,7 @@
       $('code-area').hidden = true;
       $('email').value = result.email;
       show('login');
-      message(`${result.email} 계정으로 가입했어요. 이제 Google로 간편 로그인할 수 있어요.`);
+      message(`${result.email} 계정으로 가입했어요. 이제 Google 또는 네이버로 간편 로그인할 수 있어요.`);
     } catch (error) {
       if (error.code === 'EMAIL_VERIFICATION_REQUIRED') resetEmailVerification();
       message(error.message, true);
@@ -226,4 +262,5 @@
   });
 
   loadGoogle();
+  loadNaver();
 })();

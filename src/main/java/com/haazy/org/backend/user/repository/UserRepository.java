@@ -10,6 +10,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByGoogleSubject(String googleSubject);
 
+    Optional<User> findByNaverSubject(String naverSubject);
+
     boolean existsByUserId(String userId);
 
     Optional<User> findByUserId(String userId);
