@@ -43,8 +43,8 @@ class AdminUserServiceTest {
     @Test
     void createEncryptsPasswordAndSavesRequestedGrade() {
         CreateRequest request = new CreateRequest(
-                "managed-user", "Password1!", "홍길동", "길동", UserGrade.SILVER);
-        when(userRepository.existsByUserId("managed-user")).thenReturn(false);
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.SILVER);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -58,35 +58,35 @@ class AdminUserServiceTest {
     }
 
     @Test
-    void createRejectsDuplicateUserId() {
+    void createRejectsDuplicateEmail() {
         CreateRequest request = new CreateRequest(
-                "managed-user", "Password1!", "홍길동", "길동", UserGrade.BRONZE);
-        when(userRepository.existsByUserId("managed-user")).thenReturn(true);
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.BRONZE);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(true);
 
         assertThatThrownBy(() -> adminUserService.create(request))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
-                                .isEqualTo(ErrorCode.DUPLICATE_USER_ID));
+                                .isEqualTo(ErrorCode.DUPLICATE_EMAIL));
         verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    void getByUserIdReturnsExistingUser() {
-        User user = user(2L, "managed-user", UserGrade.SILVER);
-        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+    void getByEmailReturnsExistingUser() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        Response response = adminUserService.getByUserId("managed-user");
+        Response response = adminUserService.getByEmail("managed@example.com");
 
         assertThat(response.id()).isEqualTo(2L);
-        assertThat(response.userId()).isEqualTo("managed-user");
+        assertThat(response.email()).isEqualTo("managed@example.com");
         assertThat(response.grade()).isEqualTo("SILVER");
     }
 
     @Test
-    void getByUserIdRejectsUnknownUser() {
-        when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
+    void getByEmailRejectsUnknownUser() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminUserService.getByUserId("unknown-user"))
+        assertThatThrownBy(() -> adminUserService.getByEmail("unknown@example.com"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
@@ -94,13 +94,13 @@ class AdminUserServiceTest {
 
     @Test
     void updateChangesOnlyEditableFields() {
-        User user = user(2L, "managed-user", UserGrade.BRONZE);
-        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
         Response response = adminUserService.update(
-                "managed-user", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
+                "managed@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
 
-        assertThat(response.userId()).isEqualTo("managed-user");
+        assertThat(response.email()).isEqualTo("managed@example.com");
         assertThat(response.name()).isEqualTo("김관리");
         assertThat(response.nickname()).isEqualTo("관리됨");
         assertThat(response.grade()).isEqualTo("GOLD");
@@ -108,11 +108,11 @@ class AdminUserServiceTest {
 
     @Test
     void updateChangesOnlyProvidedFieldAndKeepsExistingValues() {
-        User user = user(2L, "managed-user", UserGrade.SILVER);
-        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
         Response response = adminUserService.update(
-                "managed-user", new UpdateRequest(null, "새 닉네임", null));
+                "managed@example.com", new UpdateRequest(null, "새 닉네임", null));
 
         assertThat(response.name()).isEqualTo("홍길동");
         assertThat(response.nickname()).isEqualTo("새 닉네임");
@@ -121,11 +121,11 @@ class AdminUserServiceTest {
 
     @Test
     void updateKeepsExistingValuesForBlankFields() {
-        User user = user(2L, "managed-user", UserGrade.GOLD);
-        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.GOLD);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
         Response response = adminUserService.update(
-                "managed-user", new UpdateRequest("", "   ", null));
+                "managed@example.com", new UpdateRequest("", "   ", null));
 
         assertThat(response.name()).isEqualTo("홍길동");
         assertThat(response.nickname()).isEqualTo("길동");
@@ -134,10 +134,10 @@ class AdminUserServiceTest {
 
     @Test
     void updateRejectsUnknownUser() {
-        when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> adminUserService.update(
-                "unknown-user", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD)))
+                "unknown@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
@@ -145,20 +145,20 @@ class AdminUserServiceTest {
 
     @Test
     void deleteRemovesExistingUser() {
-        User user = user(2L, "managed-user", UserGrade.BRONZE);
-        when(userRepository.findByUserId("managed-user")).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        adminUserService.delete("managed-user", "admin");
+        adminUserService.delete("managed@example.com", "admin@example.com");
 
         verify(userRepository).delete(user);
     }
 
     @Test
     void deleteRejectsAdminOwnAccount() {
-        User admin = user(1L, "admin", UserGrade.ADMIN);
-        when(userRepository.findByUserId("admin")).thenReturn(Optional.of(admin));
+        User admin = user(1L, "admin@example.com", UserGrade.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
 
-        assertThatThrownBy(() -> adminUserService.delete("admin", "admin"))
+        assertThatThrownBy(() -> adminUserService.delete("admin@example.com", "admin@example.com"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.SELF_DELETION_NOT_ALLOWED));
@@ -166,19 +166,19 @@ class AdminUserServiceTest {
     }
 
     @Test
-    void deleteRejectsUnknownUserId() {
-        when(userRepository.findByUserId("unknown-user")).thenReturn(Optional.empty());
+    void deleteRejectsUnknownEmail() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminUserService.delete("unknown-user", "admin"))
+        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", "admin@example.com"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
     }
 
-    private User user(Long id, String userId, UserGrade grade) {
+    private User user(Long id, String email, UserGrade grade) {
         return User.builder()
                 .id(id)
-                .userId(userId)
+                .email(email)
                 .password("encoded-password")
                 .name("홍길동")
                 .nickname("길동")

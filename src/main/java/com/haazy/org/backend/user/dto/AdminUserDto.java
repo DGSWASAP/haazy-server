@@ -3,6 +3,7 @@ package com.haazy.org.backend.user.dto;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -15,7 +16,7 @@ public class AdminUserDto {
     }
 
     public record CreateRequest(
-            @NotBlank @Size(max = 16) String userId,
+            @NotBlank @Email @Size(max = 254) String email,
             @NotBlank
             @Size(min = 8, max = 72)
             @Schema(example = "Password1!")
@@ -39,7 +40,7 @@ public class AdminUserDto {
 
     public record Response(
             Long id,
-            String userId,
+            String email,
             String name,
             String nickname,
             String grade,
@@ -48,7 +49,7 @@ public class AdminUserDto {
         public static Response from(User user) {
             return new Response(
                     user.getId(),
-                    user.getUserId(),
+                    user.getEmail(),
                     user.getName(),
                     user.getNickname(),
                     user.getGrade(),

@@ -1,7 +1,5 @@
 package com.haazy.org.backend.user.dto;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-
 import com.haazy.org.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -75,7 +73,7 @@ public class UserDto {
         public static SignupResponse from(User user) {
             return new SignupResponse(
                     user.getId(),
-                    user.getUserId(),
+                    user.getEmail(),
                     user.getName(),
                     user.getNickname(),
                     user.getGrade(),
@@ -90,9 +88,8 @@ public class UserDto {
     }
 
     public record LoginRequest(
-            @NotBlank @Size(max = 254)
-            @JsonAlias("userId")
-            @Schema(description = "가입한 이메일. 기존 계정은 기존 아이디로 로그인할 수 있습니다.")
+            @NotBlank @Email @Size(max = 254)
+            @Schema(description = "가입한 이메일")
             String email,
             @NotBlank @Schema(example = "Password1!") String password
     ) {
