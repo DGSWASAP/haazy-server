@@ -22,12 +22,12 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
-        if (userRepository.existsByUserId(request.userId())) {
-            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
+        if (userRepository.existsByEmail(request.email())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         User user = User.builder()
-                .userId(request.userId())
+                .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -37,35 +37,35 @@ public class AdminUserService {
         try {
             return Response.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(ErrorCode.DUPLICATE_USER_ID);
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
     }
 
     @Transactional(readOnly = true)
-    public Response getByUserId(String userId) {
-        return Response.from(findUser(userId));
+    public Response getByEmail(String email) {
+        return Response.from(findUser(email));
     }
 
     @Transactional
-    public Response update(String userId, UpdateRequest request) {
-        User user = findUser(userId);
+    public Response update(String email, UpdateRequest request) {
+        User user = findUser(email);
         user.update(request.name(), request.nickname(), request.grade());
         return Response.from(user);
     }
 
     @Transactional
-    public void delete(String userId, String adminUserId) {
-        User user = findUser(userId);
+    public void delete(String email, String adminEmail) {
+        User user = findUser(email);
 
-        if (userId.equals(adminUserId)) {
+        if (email.equals(adminEmail)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
         userRepository.delete(user);
     }
 
-    private User findUser(String userId) {
-        return userRepository.findByUserId(userId)
+    private User findUser(String email) {
+        return userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 

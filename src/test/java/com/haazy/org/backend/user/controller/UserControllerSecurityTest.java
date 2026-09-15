@@ -52,7 +52,7 @@ class UserControllerSecurityTest {
         mockMvc.perform(post("/auth/user/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"userId":"attacker@gmail.com","password":"Password1!","name":"이름","nickname":"별명"}
+                                {"email":"attacker@gmail.com","password":"Password1!","name":"이름","nickname":"별명"}
                                 """))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(userService);
@@ -89,17 +89,15 @@ class UserControllerSecurityTest {
     }
 
     @Test
-    void loginAcceptsEmailAndLegacyUserIdField() throws Exception {
+    void loginAcceptsEmail() throws Exception {
         var request = new LoginRequest("haazy@gmail.com", "Password1!");
         when(userService.login(request)).thenReturn(
                 new TokenResponse("access-token", "Bearer", 3600));
-        for (String field : new String[]{"email", "userId"}) {
-            mockMvc.perform(post("/auth/user/login")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"" + field + "\":\"haazy@gmail.com\",\"password\":\"Password1!\"}"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.accessToken").value("access-token"));
-        }
+        mockMvc.perform(post("/auth/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"haazy@gmail.com\",\"password\":\"Password1!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-token"));
     }
 
     @Autowired
@@ -157,24 +155,24 @@ class UserControllerSecurityTest {
 
     @Test
     void registrationStatusIsAvailableWithoutAuthentication() throws Exception {
-        when(userService.getRegistrationStatus("haazy"))
+        when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
         mockMvc.perform(get("/auth/user/test")
-                        .queryParam("userId", "haazy"))
+                        .queryParam("email", "haazy@example.com"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registered").value(true));
 
-        verify(userService).getRegistrationStatus("haazy");
+        verify(userService).getRegistrationStatus("haazy@example.com");
     }
 
     @Test
     void registrationStatusAllowsConfiguredOrigin() throws Exception {
-        when(userService.getRegistrationStatus("haazy"))
+        when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
         mockMvc.perform(get("/auth/user/test")
-                        .queryParam("userId", "haazy")
+                        .queryParam("email", "haazy@example.com")
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
