@@ -1,8 +1,5 @@
 package com.haazy.org.backend.chat.controller;
 
-<<<<<<< Updated upstream
-public class ChatMessageController {
-=======
 import com.haazy.org.backend.chat.dto.ChatMessageRequestDto;
 import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
 import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
@@ -37,5 +34,4 @@ public class ChatMessageController {
                 new ChatMessageResponseDto(null, chatRoomId, "system", "채팅방이 존재하지 않습니다", null));
         }
     }
->>>>>>> Stashed changes
 }
