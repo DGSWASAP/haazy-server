@@ -57,6 +57,13 @@ public class UserDto {
     ) {
     }
 
+    public record NaverLoginRequest(
+            @NotBlank @Size(max = 8192)
+            @Schema(description = "네이버 Android/iOS SDK에서 받은 access token")
+            String naverAccessToken
+    ) {
+    }
+
     public record SignupResponse(
             Long id,
             String email,

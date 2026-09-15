@@ -5,6 +5,8 @@ import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationSendRequest;
 import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
+import com.haazy.org.backend.user.dto.UserDto.NaverLoginRequest;
+import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
+    private final NaverOAuthClient naverOAuthClient;
 
     @PostMapping("/email-verification/send")
     public ResponseEntity<Void> sendEmailVerification(
@@ -62,5 +65,11 @@ public class UserController {
     @PostMapping("/google-login")
     public ResponseEntity<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
         return ResponseEntity.ok(userService.googleLogin(request));
+    }
+
+    @PostMapping("/naver-login")
+    public ResponseEntity<TokenResponse> naverLogin(@Valid @RequestBody NaverLoginRequest request) {
+        return ResponseEntity.ok(userService.naverLogin(
+                naverOAuthClient.verifyAccessToken(request.naverAccessToken())));
     }
 }

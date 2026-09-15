@@ -59,26 +59,7 @@ public class NaverOAuthClient {
     public VerifiedIdentity authenticate(String code, String state) {
         requireConfigured();
         try {
-            String accessToken = exchangeCode(code, state);
-            HttpRequest profileRequest = HttpRequest.newBuilder(PROFILE_URI)
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Authorization", "Bearer " + accessToken)
-                    .GET().build();
-            HttpResponse<String> profileResponse = httpClient.send(
-                    profileRequest, HttpResponse.BodyHandlers.ofString());
-            if (profileResponse.statusCode() != 200) {
-                throw new BusinessException(ErrorCode.INVALID_NAVER_TOKEN);
-            }
-            JsonNode root = objectMapper.readTree(profileResponse.body());
-            JsonNode profile = root.path("response");
-            String subject = profile.path("id").asText("").trim();
-            String email = profile.path("email").asText("").trim().toLowerCase(Locale.ROOT);
-            if (!"00".equals(root.path("resultcode").asText())
-                    || subject.isBlank() || email.isBlank() || !email.contains("@")
-                    || email.length() > 254) {
-                throw new BusinessException(ErrorCode.INVALID_NAVER_TOKEN);
-            }
-            return new VerifiedIdentity(subject, email);
+            return requestProfile(exchangeCode(code, state));
         } catch (BusinessException exception) {
             throw exception;
         } catch (InterruptedException exception) {
@@ -87,6 +68,46 @@ public class NaverOAuthClient {
         } catch (IOException | IllegalArgumentException exception) {
             throw new BusinessException(ErrorCode.NAVER_AUTH_UNAVAILABLE);
         }
+    }
+
+    public VerifiedIdentity verifyAccessToken(String accessToken) {
+        requireConfigured();
+        if (accessToken == null || accessToken.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_NAVER_TOKEN);
+        }
+        try {
+            return requestProfile(accessToken);
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.NAVER_AUTH_UNAVAILABLE);
+        } catch (IOException | IllegalArgumentException exception) {
+            throw new BusinessException(ErrorCode.NAVER_AUTH_UNAVAILABLE);
+        }
+    }
+
+    private VerifiedIdentity requestProfile(String accessToken)
+            throws IOException, InterruptedException {
+        HttpRequest profileRequest = HttpRequest.newBuilder(PROFILE_URI)
+                .timeout(Duration.ofSeconds(10))
+                .header("Authorization", "Bearer " + accessToken)
+                .GET().build();
+        HttpResponse<String> profileResponse = httpClient.send(
+                profileRequest, HttpResponse.BodyHandlers.ofString());
+        if (profileResponse.statusCode() != 200) {
+            throw new BusinessException(ErrorCode.INVALID_NAVER_TOKEN);
+        }
+        JsonNode root = objectMapper.readTree(profileResponse.body());
+        JsonNode profile = root.path("response");
+        String subject = profile.path("id").asText("").trim();
+        String email = profile.path("email").asText("").trim().toLowerCase(Locale.ROOT);
+        if (!"00".equals(root.path("resultcode").asText())
+                || subject.isBlank() || email.isBlank() || !email.contains("@")
+                || email.length() > 254) {
+            throw new BusinessException(ErrorCode.INVALID_NAVER_TOKEN);
+        }
+        return new VerifiedIdentity(subject, email);
     }
 
     private String exchangeCode(String code, String state) throws IOException, InterruptedException {
