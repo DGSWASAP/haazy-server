@@ -26,8 +26,14 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id", nullable = false, unique = true, length = 50)
+    @Column(name = "user_id", nullable = false, unique = true, length = 254)
     private String userId;
+
+    @Column(name = "google_subject", unique = true, length = 255)
+    private String googleSubject;
+
+    @Column(name = "naver_subject", unique = true, length = 255)
+    private String naverSubject;
 
     @Column(nullable = false, length = 255)
     private String password;
@@ -61,5 +67,19 @@ public class User {
         if (grade != null) {
             this.grade = grade.name();
         }
+    }
+
+    public void linkGoogleAccount(String subject) {
+        if (googleSubject != null && !googleSubject.equals(subject)) {
+            throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
+        }
+        this.googleSubject = subject;
+    }
+
+    public void linkNaverAccount(String subject) {
+        if (naverSubject != null && !naverSubject.equals(subject)) {
+            throw new IllegalStateException("이미 다른 네이버 계정에 연결되어 있습니다.");
+        }
+        this.naverSubject = subject;
     }
 }
