@@ -89,9 +89,9 @@ public class UserDto {
 
     public record LoginRequest(
             @NotBlank @Email @Size(max = 254)
-            @Schema(description = "가입한 이메일")
+            @Schema(description = "가입한 이메일", example = "test@a")
             String email,
-            @NotBlank @Schema(example = "Password1!") String password
+            @NotBlank @Schema(example = "qwer1234!") String password
     ) {
     }
 
