@@ -26,8 +26,8 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id", nullable = false, unique = true, length = 254)
-    private String userId;
+    @Column(nullable = false, unique = true, length = 254)
+    private String email;
 
     @Column(name = "google_subject", unique = true, length = 255)
     private String googleSubject;

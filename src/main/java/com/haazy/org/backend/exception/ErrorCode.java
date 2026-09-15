@@ -24,7 +24,6 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
     EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
 
-    DUPLICATE_USER_ID(HttpStatus.CONFLICT, "DUPLICATE_USER_ID", "이미 사용 중인 사용자 아이디입니다."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다."),
     SELF_DELETION_NOT_ALLOWED(HttpStatus.CONFLICT, "SELF_DELETION_NOT_ALLOWED", "관리자는 본인 계정을 삭제할 수 없습니다."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 일치하지 않습니다."),

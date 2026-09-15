@@ -13,6 +13,7 @@ import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -52,9 +53,9 @@ public class UserController {
 
     @GetMapping("/test")
     public ResponseEntity<RegistrationStatusResponse> getRegistrationStatus(
-            @RequestParam @NotBlank @Size(max = 254) String userId
+            @RequestParam @NotBlank @Email @Size(max = 254) String email
     ) {
-        return ResponseEntity.ok(userService.getRegistrationStatus(userId));
+        return ResponseEntity.ok(userService.getRegistrationStatus(email));
     }
 
     @PostMapping("/login")

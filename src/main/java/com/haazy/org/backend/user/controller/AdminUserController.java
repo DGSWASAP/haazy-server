@@ -34,14 +34,14 @@ public class AdminUserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.create(request));
     }
 
-    @GetMapping("/search/{userId}")
-    public ResponseEntity<Response> getByUserId(@PathVariable String userId) {
-        return ResponseEntity.ok(adminUserService.getByUserId(userId));
+    @GetMapping("/search/{email}")
+    public ResponseEntity<Response> getByEmail(@PathVariable String email) {
+        return ResponseEntity.ok(adminUserService.getByEmail(email));
     }
 
-    @PutMapping("update/{userId}")
+    @PutMapping("revise/{email}")
     public ResponseEntity<Response> update(
-            @PathVariable String userId,
+            @PathVariable String email,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "수정할 필드만 전송합니다. 빠진 필드는 기존 값을 유지합니다.",
                     content = @Content(
@@ -51,15 +51,15 @@ public class AdminUserController {
             )
             @Valid @RequestBody UpdateRequest request
     ) {
-        return ResponseEntity.ok(adminUserService.update(userId, request));
+        return ResponseEntity.ok(adminUserService.update(email, request));
     }
 
-    @DeleteMapping("delete/{userId}")
+    @DeleteMapping("delete/{email}")
     public ResponseEntity<Void> delete(
-            @PathVariable String userId,
+            @PathVariable String email,
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        adminUserService.delete(userId, principal.userId());
+        adminUserService.delete(email, principal.email());
         return ResponseEntity.noContent().build();
     }
 }

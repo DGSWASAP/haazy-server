@@ -151,7 +151,7 @@ POST /auth/admin/add
 Content-Type: application/json
 
 {
-  "userId": "managed-user",
+  "email": "managed@example.com",
   "password": "Password1!",
   "name": "홍길동",
   "nickname": "길동",
@@ -160,13 +160,13 @@ Content-Type: application/json
 ```
 
 - 성공: `201 Created`
-- 로그인 아이디 중복: `409 Conflict`
+- 이메일 중복: `409 Conflict`
 - 비밀번호는 BCrypt로 암호화하여 저장합니다.
 
 ### 사용자 조회
 
 ```http
-GET /auth/admin/search/{userId}
+GET /auth/admin/search/{email}
 ```
 
 - 성공: `200 OK`
@@ -176,7 +176,7 @@ GET /auth/admin/search/{userId}
 ### 사용자 수정
 
 ```http
-PUT /auth/admin/revise/{userId}
+PUT /auth/admin/revise/{email}
 Content-Type: application/json
 
 {
@@ -188,12 +188,12 @@ Content-Type: application/json
 - 사용자 미존재: `404 Not Found`
 - `name`, `nickname`, `grade` 중 수정할 필드만 전송하며, 빠진 필드는 기존 값을 유지합니다.
 - 빈 문자열로 전송된 `name`, `nickname`도 기존 값을 유지합니다.
-- `userId`와 비밀번호는 이 API에서 변경하지 않습니다.
+- `email`과 비밀번호는 이 API에서 변경하지 않습니다.
 
 ### 사용자 삭제
 
 ```http
-DELETE /auth/admin/delete/{userId}
+DELETE /auth/admin/delete/{email}
 ```
 
 - 성공: `204 No Content`
@@ -260,7 +260,7 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 - `Authorization` 헤더가 없음
 - JWT가 만료되었거나 잘못됨
-- 로그인 아이디 또는 비밀번호가 일치하지 않음
+- 이메일 또는 비밀번호가 일치하지 않음
 - 오류 코드: `UNAUTHORIZED`, `INVALID_CREDENTIALS`
 
 ### `403 Forbidden`
@@ -274,8 +274,8 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 요청한 API 또는 데이터를 찾을 수 없습니다.
 
-- 존재하지 않는 `userId`로 사용자 수정을 요청함
-- 존재하지 않는 `userId`로 사용자 삭제를 요청함
+- 존재하지 않는 `email`로 사용자 수정을 요청함
+- 존재하지 않는 `email`로 사용자 삭제를 요청함
 - 존재하지 않는 URL로 요청함
 - 오류 코드: `USER_NOT_FOUND`
 
@@ -283,9 +283,9 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 요청 형식은 올바르지만 현재 데이터 상태와 충돌합니다.
 
-- 이미 사용 중인 `userId`로 회원가입 또는 사용자 등록을 요청함
+- 이미 사용 중인 `email`로 회원가입 또는 사용자 등록을 요청함
 - 관리자가 본인 계정 삭제를 요청함
-- 오류 코드: `DUPLICATE_USER_ID`, `SELF_DELETION_NOT_ALLOWED`
+- 오류 코드: `DUPLICATE_EMAIL`, `SELF_DELETION_NOT_ALLOWED`
 
 ### `500 Internal Server Error`
 
