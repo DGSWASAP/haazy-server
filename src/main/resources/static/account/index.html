@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Haazy · 회원가입 및 로그인</title>
+  <link rel="stylesheet" href="/account/auth.css">
+  <script src="/account/auth.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/account/index.html">haazy<span>●</span></a><span>가까운 일상, 함께하는 우리</span></header>
+  <main>
+    <section class="intro"><span class="eyebrow">WELCOME TO HAAZY</span><h1>우리의 일상에<br>조금 더 가까이.</h1><p>작은 부탁부터 동네 이야기까지.<br>Haazy에서 함께 시작해요.</p><div class="steps"><p><b>01</b> 이메일 인증번호 확인</p><p><b>02</b> 내 이름과 닉네임 설정</p><p><b>03</b> 다음부터 Google 또는 네이버로 간편 로그인</p></div></section>
+    <section class="card" aria-label="계정">
+      <nav class="tabs" aria-label="인증 방식"><button id="signup-tab" type="button" aria-pressed="true">회원가입</button><button id="login-tab" type="button" aria-pressed="false">로그인</button></nav>
+      <div id="signup-panel"><h2>반가워요!</h2><p class="muted">이메일로 받은 인증번호를 확인하고 가입하세요.</p>
+        <form id="signup-form">
+          <label for="signup-email">이메일</label>
+          <div class="field-action"><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"><button id="send-code" class="secondary" type="button">인증번호 받기</button></div>
+          <div id="code-area" hidden>
+            <label for="verification-code">인증번호</label>
+            <div class="field-action"><input id="verification-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="숫자 6자리"><button id="confirm-code" class="secondary" type="button">확인</button></div>
+            <small>인증번호는 1분 동안 유효합니다.</small>
+          </div>
+          <p id="email-status" class="inline-status" role="status"></p>
+          <fieldset id="profile-fields" disabled>
+          <label for="name">이름</label><input id="name" name="name" autocomplete="name" maxlength="30" required placeholder="이름을 입력하세요">
+          <label for="nickname">닉네임</label><input id="nickname" name="nickname" autocomplete="nickname" maxlength="30" required placeholder="사용할 닉네임을 입력하세요">
+          <label for="signup-password">서비스 비밀번호</label><input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required aria-describedby="password-help">
+          <small id="password-help">영문·숫자·특수문자를 포함한 8~72자. Google 비밀번호가 아닌 Haazy용 비밀번호를 정해주세요.</small>
+          <label for="password-confirm">비밀번호 확인</label><input id="password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+          </fieldset>
+          <button id="signup-submit" class="primary" type="submit" disabled>가입하기</button>
+        </form>
+      </div>
+      <div id="login-panel" hidden><h2>다시 만나 반가워요.</h2><p class="muted">Google 또는 네이버 계정으로 간편하게 로그인하세요.</p>
+        <div class="google-area"><div id="google-button"></div><p id="google-status" role="status">Google 로그인을 준비하고 있어요…</p><button id="google-retry" class="text-button" type="button" hidden>다시 불러오기</button></div>
+        <div class="naver-area"><button id="naver-login" class="naver-button" type="button" disabled><b>N</b><span>네이버로 로그인</span></button><p id="naver-status" role="status">네이버 로그인을 준비하고 있어요…</p></div>
+        <div class="divider"><span>또는</span></div>
+        <form id="login-form"><label for="email">이메일</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+          <label for="login-password">서비스 비밀번호</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <button id="login-submit" class="primary" type="submit">로그인</button></form>
+      </div>
+      <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
+      <div id="session" hidden><p>로그인되었습니다. 이 화면을 새로고침하거나 닫으면 로그인 정보가 초기화돼요.</p><button id="logout" class="primary" type="button">로그아웃</button></div>
+    </section>
+  </main><footer>HAAZY · 함께하는 일상</footer>
+</body>
+</html>

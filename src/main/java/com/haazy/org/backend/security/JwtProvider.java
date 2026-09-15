@@ -1,4 +1,4 @@
-package com.haazy.org.backend.user.security;
+package com.haazy.org.backend.security;
 
 import com.haazy.org.backend.user.entity.User;
 import io.jsonwebtoken.Claims;
@@ -31,9 +31,9 @@ public class JwtProvider {
         Instant expiresAt = issuedAt.plusMillis(accessTokenExpiration);
 
         return Jwts.builder()
-                .subject(user.getLoginId())
+                .subject(user.getEmail())
                 .claim("id", user.getId())
-                .claim("login_id", user.getLoginId())
+                .claim("email", user.getEmail())
                 .claim("grade", user.getGrade())
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
@@ -51,12 +51,16 @@ public class JwtProvider {
 
     public JwtPrincipal getPrincipal(Claims claims) {
         Object idClaim = claims.get("id");
-        String loginId = claims.get("login_id", String.class);
+        String email = claims.get("email", String.class);
+        if (email == null) {
+            // 컬럼명 변경 전에 발급한 JWT도 만료 시점까지 허용한다.
+            email = claims.get("user_id", String.class);
+        }
         String grade = claims.get("grade", String.class);
-        if (!(idClaim instanceof Number id) || loginId == null || grade == null) {
+        if (!(idClaim instanceof Number id) || email == null || grade == null) {
             throw new MalformedJwtException("필수 사용자 클레임이 없습니다.");
         }
-        return new JwtPrincipal(id.longValue(), loginId, grade);
+        return new JwtPrincipal(id.longValue(), email, grade);
     }
 
     public long getAccessTokenExpirationSeconds() {

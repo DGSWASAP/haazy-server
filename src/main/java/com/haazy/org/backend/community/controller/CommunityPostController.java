@@ -4,7 +4,7 @@ import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
 import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
 import com.haazy.org.backend.community.service.CommunityPostService;
-import com.haazy.org.backend.user.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

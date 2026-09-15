@@ -1,11 +1,12 @@
-package com.haazy.org.backend.user.config;
+package com.haazy.org.backend.config;
 
-import com.haazy.org.backend.user.security.JwtAuthenticationEntryPoint;
-import com.haazy.org.backend.user.security.JwtAuthenticationFilter;
-import com.haazy.org.backend.user.security.JwtAccessDeniedHandler;
+import com.haazy.org.backend.security.JwtAccessDeniedHandler;
+import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
+import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -24,6 +25,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
+                .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .formLogin(formLogin -> formLogin.disable())
                 .httpBasic(httpBasic -> httpBasic.disable())
@@ -35,13 +37,23 @@ public class SecurityConfig {
                                 .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
-                                "/user/signup",
-                                "/user/login",
+                                "/account/index.html",
+                                "/account/auth.js",
+                                "/account/auth.css",
+                                "/auth/user/google-config",
+                                "/auth/user/email-verification/send",
+                                "/auth/user/email-verification/confirm",
+                                "/auth/user/google-login",
+                                "/auth/user/naver-login",
+                                "/auth/user/naver/**",
+                                "/auth/user/signup",
+                                "/auth/user/test",
+                                "/auth/user/login",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
