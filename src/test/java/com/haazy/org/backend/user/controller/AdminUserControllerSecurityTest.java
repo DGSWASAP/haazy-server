@@ -51,7 +51,7 @@ class AdminUserControllerSecurityTest {
             "aGFhenktdGVzdC1qd3Qtc2VjcmV0LWtleS13aXRoLTMydnl0ZXM=";
     private static final String CREATE_BODY = """
             {
-              "userId": "managed-user",
+              "email": "managed@example.com",
               "password": "Password1!",
               "name": "홍길동",
               "nickname": "길동",
@@ -97,7 +97,7 @@ class AdminUserControllerSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.userId").value("managed-user"));
+                .andExpect(jsonPath("$.email").value("managed@example.com"));
 
         verify(adminUserService).create(any(CreateRequest.class));
     }
@@ -115,20 +115,20 @@ class AdminUserControllerSecurityTest {
     }
 
     @Test
-    void adminCanGetUserByUserId() throws Exception {
-        when(adminUserService.getByUserId("managed-user")).thenReturn(response());
+    void adminCanGetUserByEmail() throws Exception {
+        when(adminUserService.getByEmail("managed@example.com")).thenReturn(response());
 
-        mockMvc.perform(get("/auth/admin/search/managed-user")
+        mockMvc.perform(get("/auth/admin/search/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value("managed-user"));
+                .andExpect(jsonPath("$.email").value("managed@example.com"));
 
-        verify(adminUserService).getByUserId("managed-user");
+        verify(adminUserService).getByEmail("managed@example.com");
     }
 
     @Test
-    void regularUserCannotGetUserByUserId() throws Exception {
-        mockMvc.perform(get("/auth/admin/search/managed-user")
+    void regularUserCannotGetUserByEmail() throws Exception {
+        mockMvc.perform(get("/auth/admin/search/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -138,21 +138,21 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void adminCanUpdateUser() throws Exception {
-        when(adminUserService.update(eq("managed-user"), any(UpdateRequest.class))).thenReturn(response());
+        when(adminUserService.update(eq("managed@example.com"), any(UpdateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(put("/auth/admin/revise/managed-user")
+        mockMvc.perform(put("/auth/admin/revise/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.grade").value("SILVER"));
 
-        verify(adminUserService).update(eq("managed-user"), any(UpdateRequest.class));
+        verify(adminUserService).update(eq("managed@example.com"), any(UpdateRequest.class));
     }
 
     @Test
     void regularUserCannotUpdateUser() throws Exception {
-        mockMvc.perform(put("/auth/admin/revise/managed-user")
+        mockMvc.perform(put("/auth/admin/revise/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -164,16 +164,16 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void adminCanDeleteUser() throws Exception {
-        mockMvc.perform(delete("/auth/admin/delete/managed-user")
+        mockMvc.perform(delete("/auth/admin/delete/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isNoContent());
 
-        verify(adminUserService).delete("managed-user", "requester");
+        verify(adminUserService).delete("managed@example.com", "requester@example.com");
     }
 
     @Test
     void regularUserCannotDeleteUser() throws Exception {
-        mockMvc.perform(delete("/auth/admin/delete/managed-user")
+        mockMvc.perform(delete("/auth/admin/delete/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -195,7 +195,7 @@ class AdminUserControllerSecurityTest {
     private String bearerToken(UserGrade grade) {
         User user = User.builder()
                 .id(1L)
-                .userId("requester")
+                .email("requester@example.com")
                 .password("encoded-password")
                 .name("요청자")
                 .nickname("요청자")
@@ -207,7 +207,7 @@ class AdminUserControllerSecurityTest {
     private Response response() {
         return new Response(
                 2L,
-                "managed-user",
+                "managed@example.com",
                 "홍길동",
                 "길동",
                 "SILVER",

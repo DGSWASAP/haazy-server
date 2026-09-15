@@ -40,7 +40,7 @@ public class UserService {
     @Transactional
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
-        if (userRepository.existsByUserId(email)) {
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         emailVerificationService.send(email);
@@ -56,13 +56,13 @@ public class UserService {
     @Transactional
     public SignupResponse signup(SignupRequest request) {
         String email = emailVerificationService.normalize(request.email());
-        if (userRepository.existsByUserId(email)) {
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         emailVerificationService.consume(email, request.emailVerificationToken());
 
         User user = User.builder()
-                .userId(email)
+                .email(email)
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -78,13 +78,13 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public RegistrationStatusResponse getRegistrationStatus(String userId) {
-        return new RegistrationStatusResponse(userRepository.existsByUserId(normalizeIdentifier(userId)));
+    public RegistrationStatusResponse getRegistrationStatus(String email) {
+        return new RegistrationStatusResponse(userRepository.existsByEmail(normalizeEmail(email)));
     }
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest request) {
-        User user = userRepository.findByUserId(normalizeIdentifier(request.email()))
+        User user = userRepository.findByEmail(normalizeEmail(request.email()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
@@ -99,7 +99,7 @@ public class UserService {
         GoogleEmailVerifier.VerifiedEmail identity = googleEmailVerifier.verify(request.googleIdToken());
         User user = userRepository.findByGoogleSubject(identity.subject()).orElse(null);
         if (user == null) {
-            user = userRepository.findByUserId(identity.email())
+            user = userRepository.findByEmail(identity.email())
                     .orElseThrow(() -> new BusinessException(ErrorCode.GOOGLE_ACCOUNT_NOT_REGISTERED));
             if (user.getGoogleSubject() != null
                     && !user.getGoogleSubject().equals(identity.subject())) {
@@ -119,7 +119,7 @@ public class UserService {
     public TokenResponse naverLogin(NaverOAuthClient.VerifiedIdentity identity) {
         User user = userRepository.findByNaverSubject(identity.subject()).orElse(null);
         if (user == null) {
-            user = userRepository.findByUserId(identity.email())
+            user = userRepository.findByEmail(identity.email())
                     .orElseThrow(() -> new BusinessException(ErrorCode.NAVER_ACCOUNT_NOT_REGISTERED));
             if (user.getNaverSubject() != null
                     && !user.getNaverSubject().equals(identity.subject())) {
@@ -135,9 +135,8 @@ public class UserService {
         return tokenFor(user);
     }
 
-    private String normalizeIdentifier(String identifier) {
-        // 기존 아이디의 대소문자는 보존하고 이메일만 정규화한다.
-        return identifier.contains("@") ? identifier.trim().toLowerCase(Locale.ROOT) : identifier;
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private TokenResponse tokenFor(User user) {
