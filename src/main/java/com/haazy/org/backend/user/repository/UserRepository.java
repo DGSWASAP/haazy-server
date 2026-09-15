@@ -6,7 +6,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    boolean existsByUserId(String userId);
+    boolean existsByGoogleSubject(String googleSubject);
 
-    Optional<User> findByUserId(String userId);
+    Optional<User> findByGoogleSubject(String googleSubject);
+
+    Optional<User> findByNaverSubject(String naverSubject);
+
+    boolean existsByEmail(String email);
+
+    Optional<User> findByEmail(String email);
 }
