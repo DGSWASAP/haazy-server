@@ -1,7 +1,7 @@
 package com.haazy.org.backend.community.controller;
 
 import com.haazy.org.backend.community.service.CommunityLikeService;
-import com.haazy.org.backend.user.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

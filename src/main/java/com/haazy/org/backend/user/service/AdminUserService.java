@@ -4,8 +4,8 @@ import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
-import com.haazy.org.backend.user.exception.BusinessException;
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,12 +22,12 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
-        if (userRepository.existsByLoginId(request.loginId())) {
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        if (userRepository.existsByEmail(request.email())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         User user = User.builder()
-                .loginId(request.loginId())
+                .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
@@ -37,35 +37,36 @@ public class AdminUserService {
         try {
             return Response.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
     }
 
+    @Transactional(readOnly = true)
+    public Response getByEmail(String email) {
+        return Response.from(findUser(email));
+    }
+
     @Transactional
-    public Response update(Long userId, UpdateRequest request) {
-        User user = findUser(userId);
+    public Response update(String email, UpdateRequest request) {
+        User user = findUser(email);
         user.update(request.name(), request.nickname(), request.grade());
         return Response.from(user);
     }
 
     @Transactional
-    public void delete(String loginId, String adminLoginId) {
-        User user = findUser(loginId);
+    public void delete(String email, String adminEmail) {
+        User user = findUser(email);
 
-        if (loginId.equals(adminLoginId)) {
+        if (email.equals(adminEmail)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
         userRepository.delete(user);
     }
 
-    private User findUser(Long userId) {
-        return userRepository.findById(userId)
+    private User findUser(String email) {
+        return userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 
-    private User findUser(String loginId) {
-        return userRepository.findByLoginId(loginId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-    }
 }

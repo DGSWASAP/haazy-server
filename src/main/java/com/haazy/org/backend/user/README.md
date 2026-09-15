@@ -28,32 +28,117 @@
 ### 회원가입
 
 ```http
-POST /user/signup
+POST /auth/user/email-verification/send
+Content-Type: application/json
+
+{"email":"haazy@gmail.com"}
+```
+
+메일로 받은 숫자 6자리를 확인합니다.
+
+```http
+POST /auth/user/email-verification/confirm
+Content-Type: application/json
+
+{"email":"haazy@gmail.com","code":"123456"}
+```
+
+응답의 `verificationToken`은 15분 동안 한 번만 가입에 사용할 수 있습니다.
+
+```http
+POST /auth/user/signup
 Content-Type: application/json
 
 {
-  "loginId": "haazy",
+  "email": "haazy@gmail.com",
+  "emailVerificationToken": "이메일 인증 완료 응답의 토큰",
   "password": "Password1!",
   "name": "홍길동",
   "nickname": "길동"
 }
 ```
 
+비밀번호는 이 서비스에서 사용할 별도 비밀번호이며, 구글 비밀번호를 입력하면 안 됩니다.
+인증번호는 1분 동안 유효하고 5회까지만 확인할 수 있으며, 재발송은 1분 뒤 가능합니다.
+이미 가입된 이메일은 `409 DUPLICATE_EMAIL`을 반환합니다.
+
+### 인증 메일 설정
+
+Gmail을 발송 계정으로 사용할 때 Google 계정에서 2단계 인증과 앱 비밀번호를 준비한 뒤 서버 실행 환경에 설정합니다.
+
+```text
+MAIL_USERNAME=발송할 Gmail 주소
+MAIL_PASSWORD=Google 앱 비밀번호
+MAIL_FROM=발송할 Gmail 주소
+```
+
+다른 SMTP 서버를 사용하면 `MAIL_HOST`와 `MAIL_PORT`도 설정합니다.
+설정이 없거나 발송에 실패하면 `503 EMAIL_AUTH_UNAVAILABLE`을 반환합니다.
+기존 DB에는 `docs/sql/email-verification.sql`을 한 번 적용해야 합니다.
+
+### Google 간편 로그인
+
+1. Google Cloud에서 웹 애플리케이션 OAuth Client ID를 생성하고 프런트엔드 주소를 승인된 JavaScript 출처에 등록합니다.
+2. 서버 실행 환경에 `GOOGLE_CLIENT_ID=발급받은ID.apps.googleusercontent.com`을 설정합니다.
+   별도 Client Secret은 필요하지 않습니다.
+3. Google Identity Services callback의 credential을 아래 API로 보냅니다.
+
+```http
+POST /auth/user/google-login
+Content-Type: application/json
+
+{"googleIdToken":"Google callback의 credential"}
+```
+
+첫 Google 로그인에서 인증된 Google 이메일과 가입 이메일이 같으면 `google_subject`를 연결합니다.
+이후에는 Google 버튼만으로 JWT가 발급됩니다. 가입되지 않은 이메일은 `404 GOOGLE_ACCOUNT_NOT_REGISTERED`,
+다른 Google 계정에 이미 연결된 이메일은 `409 GOOGLE_ACCOUNT_CONFLICT`를 반환합니다.
+기존 이메일·비밀번호 로그인도 계속 사용할 수 있습니다.
+
+### 네이버 간편 로그인
+
+1. 네이버 개발자센터에서 애플리케이션을 등록하고 `네이버 로그인` API를 선택합니다.
+2. 제공 정보에서 이메일 주소를 필수로 선택합니다.
+3. Callback URL을 환경에 맞게 등록합니다.
+   - 로컬: `http://localhost:8080/auth/user/naver/callback`
+   - 배포: `https://서비스주소/auth/user/naver/callback`
+4. 서버 실행 환경에 다음 값을 설정합니다.
+
+```text
+NAVER_CLIENT_ID=발급받은 Client ID
+NAVER_CLIENT_SECRET=발급받은 Client Secret
+NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
+```
+
+첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
+기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
+
+Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
+
+```http
+POST /auth/user/naver-login
+Content-Type: application/json
+
+{"naverAccessToken":"네이버 SDK에서 받은 access token"}
+```
+
+응답의 `accessToken`은 Haazy API 호출에 사용하는 JWT이며 네이버 접근 토큰과 다른 값입니다.
+
 ### 로그인
 
 ```http
-POST /user/login
+POST /auth/user/login
 Content-Type: application/json
 
 {
-  "loginId": "haazy",
+  "email": "haazy@gmail.com",
   "password": "Password1!"
 }
 ```
 
 ## 관리자 사용자 관리 API
 
-`/api/admin/**`는 JWT 인증이 필요하며 `ROLE_ADMIN`만 접근할 수 있습니다.
+`/auth/admin/**`는 JWT 인증이 필요하며 `ROLE_ADMIN`만 접근할 수 있습니다.
 
 ```http
 Authorization: Bearer {accessToken}
@@ -62,11 +147,11 @@ Authorization: Bearer {accessToken}
 ### 사용자 등록
 
 ```http
-POST /api/admin/users
+POST /auth/admin/add
 Content-Type: application/json
 
 {
-  "loginId": "managed-user",
+  "email": "managed@example.com",
   "password": "Password1!",
   "name": "홍길동",
   "nickname": "길동",
@@ -75,30 +160,40 @@ Content-Type: application/json
 ```
 
 - 성공: `201 Created`
-- 로그인 아이디 중복: `409 Conflict`
+- 이메일 중복: `409 Conflict`
 - 비밀번호는 BCrypt로 암호화하여 저장합니다.
+
+### 사용자 조회
+
+```http
+GET /auth/admin/search/{email}
+```
+
+- 성공: `200 OK`
+- 사용자 미존재: `404 Not Found`
+- 비밀번호는 응답에 포함되지 않습니다.
 
 ### 사용자 수정
 
 ```http
-PUT /api/admin/users/{userId}
+PUT /auth/admin/revise/{email}
 Content-Type: application/json
 
 {
-  "name": "김관리",
-  "nickname": "관리됨",
-  "grade": "GOLD"
+  "nickname": "관리됨"
 }
 ```
 
 - 성공: `200 OK`
 - 사용자 미존재: `404 Not Found`
-- `loginId`와 비밀번호는 이 API에서 변경하지 않습니다.
+- `name`, `nickname`, `grade` 중 수정할 필드만 전송하며, 빠진 필드는 기존 값을 유지합니다.
+- 빈 문자열로 전송된 `name`, `nickname`도 기존 값을 유지합니다.
+- `email`과 비밀번호는 이 API에서 변경하지 않습니다.
 
 ### 사용자 삭제
 
 ```http
-DELETE /api/admin/users/{loginId}
+DELETE /auth/admin/delete/{email}
 ```
 
 - 성공: `204 No Content`
@@ -119,7 +214,7 @@ DELETE /api/admin/users/{loginId}
   "status": 403,
   "code": "FORBIDDEN",
   "message": "접근 권한이 없습니다.",
-  "path": "/api/admin/users"
+  "path": "/auth/admin/add"
 }
 ```
 
@@ -165,22 +260,22 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 - `Authorization` 헤더가 없음
 - JWT가 만료되었거나 잘못됨
-- 로그인 아이디 또는 비밀번호가 일치하지 않음
+- 이메일 또는 비밀번호가 일치하지 않음
 - 오류 코드: `UNAUTHORIZED`, `INVALID_CREDENTIALS`
 
 ### `403 Forbidden`
 
 인증은 성공했지만 해당 API를 사용할 권한이 없습니다.
 
-- `ADMIN` 등급이 아닌 사용자가 `/api/admin/**`에 접근함
+- `ADMIN` 등급이 아닌 사용자가 `/auth/admin/**`에 접근함
 - 오류 코드: `FORBIDDEN`
 
 ### `404 Not Found`
 
 요청한 API 또는 데이터를 찾을 수 없습니다.
 
-- 존재하지 않는 `userId`로 사용자 수정을 요청함
-- 존재하지 않는 `loginId`로 사용자 삭제를 요청함
+- 존재하지 않는 `email`로 사용자 수정을 요청함
+- 존재하지 않는 `email`로 사용자 삭제를 요청함
 - 존재하지 않는 URL로 요청함
 - 오류 코드: `USER_NOT_FOUND`
 
@@ -188,9 +283,9 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 요청 형식은 올바르지만 현재 데이터 상태와 충돌합니다.
 
-- 이미 사용 중인 `loginId`로 회원가입 또는 사용자 등록을 요청함
+- 이미 사용 중인 `email`로 회원가입 또는 사용자 등록을 요청함
 - 관리자가 본인 계정 삭제를 요청함
-- 오류 코드: `DUPLICATE_LOGIN_ID`, `SELF_DELETION_NOT_ALLOWED`
+- 오류 코드: `DUPLICATE_EMAIL`, `SELF_DELETION_NOT_ALLOWED`
 
 ### `500 Internal Server Error`
 
@@ -199,3 +294,18 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 서버 코드, DB 연결 또는 외부 시스템 문제 가능성이 있습니다.
 - 클라이언트가 임의로 재시도하기 전에 서버 로그의 예외 원인을 확인해야 합니다.
 - 오류 코드: `INTERNAL_SERVER_ERROR`
+
+## 브라우저에서 간편 가입·로그인
+
+서버 재시작 후 `http://localhost:8080/account/index.html`을 엽니다.
+
+- 서버의 `GOOGLE_CLIENT_ID`를 자동으로 사용합니다. Client ID를 화면이나 콘솔에 입력할 필요가 없습니다.
+- 이메일 인증번호를 확인하고 이름·닉네임·서비스 비밀번호를 입력하면 가입 요청이 자동 전송됩니다.
+- 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
+- 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
+- Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
+- 기존 DB에는 `docs/sql/google-email-signup.sql`, `docs/sql/email-verification.sql`, `docs/sql/naver-login.sql` 적용이 필요합니다.
+- 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
+  Swagger나 다른 화면으로 로그인 상태를 공유하지 않습니다.
+- 공개 설정 API `GET /auth/user/google-config`는 공개 식별자인 Client ID만 반환합니다.
+  Google 서명과 이메일은 Google 간편 로그인 API에서 검증합니다.

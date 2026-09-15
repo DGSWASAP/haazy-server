@@ -12,8 +12,8 @@ import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
-import com.haazy.org.backend.user.exception.BusinessException;
-import com.haazy.org.backend.user.exception.ErrorCode;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +43,8 @@ class AdminUserServiceTest {
     @Test
     void createEncryptsPasswordAndSavesRequestedGrade() {
         CreateRequest request = new CreateRequest(
-                "managed-user", "Password1!", "홍길동", "길동", UserGrade.SILVER);
-        when(userRepository.existsByLoginId("managed-user")).thenReturn(false);
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.SILVER);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -58,38 +58,86 @@ class AdminUserServiceTest {
     }
 
     @Test
-    void createRejectsDuplicateLoginId() {
+    void createRejectsDuplicateEmail() {
         CreateRequest request = new CreateRequest(
-                "managed-user", "Password1!", "홍길동", "길동", UserGrade.BRONZE);
-        when(userRepository.existsByLoginId("managed-user")).thenReturn(true);
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.BRONZE);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(true);
 
         assertThatThrownBy(() -> adminUserService.create(request))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
-                                .isEqualTo(ErrorCode.DUPLICATE_LOGIN_ID));
+                                .isEqualTo(ErrorCode.DUPLICATE_EMAIL));
         verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
+    void getByEmailReturnsExistingUser() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.getByEmail("managed@example.com");
+
+        assertThat(response.id()).isEqualTo(2L);
+        assertThat(response.email()).isEqualTo("managed@example.com");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void getByEmailRejectsUnknownUser() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.getByEmail("unknown@example.com"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
     void updateChangesOnlyEditableFields() {
-        User user = user(2L, "managed-user", UserGrade.BRONZE);
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
         Response response = adminUserService.update(
-                2L, new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
+                "managed@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
 
-        assertThat(response.loginId()).isEqualTo("managed-user");
+        assertThat(response.email()).isEqualTo("managed@example.com");
         assertThat(response.name()).isEqualTo("김관리");
         assertThat(response.nickname()).isEqualTo("관리됨");
         assertThat(response.grade()).isEqualTo("GOLD");
     }
 
     @Test
+    void updateChangesOnlyProvidedFieldAndKeepsExistingValues() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed@example.com", new UpdateRequest(null, "새 닉네임", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("새 닉네임");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void updateKeepsExistingValuesForBlankFields() {
+        User user = user(2L, "managed@example.com", UserGrade.GOLD);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed@example.com", new UpdateRequest("", "   ", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("길동");
+        assertThat(response.grade()).isEqualTo("GOLD");
+    }
+
+    @Test
     void updateRejectsUnknownUser() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> adminUserService.update(
-                99L, new UpdateRequest("김관리", "관리됨", UserGrade.GOLD)))
+                "unknown@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
@@ -97,20 +145,20 @@ class AdminUserServiceTest {
 
     @Test
     void deleteRemovesExistingUser() {
-        User user = user(2L, "managed-user", UserGrade.BRONZE);
-        when(userRepository.findByLoginId("managed-user")).thenReturn(Optional.of(user));
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        adminUserService.delete("managed-user", "admin");
+        adminUserService.delete("managed@example.com", "admin@example.com");
 
         verify(userRepository).delete(user);
     }
 
     @Test
     void deleteRejectsAdminOwnAccount() {
-        User admin = user(1L, "admin", UserGrade.ADMIN);
-        when(userRepository.findByLoginId("admin")).thenReturn(Optional.of(admin));
+        User admin = user(1L, "admin@example.com", UserGrade.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
 
-        assertThatThrownBy(() -> adminUserService.delete("admin", "admin"))
+        assertThatThrownBy(() -> adminUserService.delete("admin@example.com", "admin@example.com"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.SELF_DELETION_NOT_ALLOWED));
@@ -118,19 +166,19 @@ class AdminUserServiceTest {
     }
 
     @Test
-    void deleteRejectsUnknownLoginId() {
-        when(userRepository.findByLoginId("unknown-user")).thenReturn(Optional.empty());
+    void deleteRejectsUnknownEmail() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminUserService.delete("unknown-user", "admin"))
+        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", "admin@example.com"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
     }
 
-    private User user(Long id, String loginId, UserGrade grade) {
+    private User user(Long id, String email, UserGrade grade) {
         return User.builder()
                 .id(id)
-                .loginId(loginId)
+                .email(email)
                 .password("encoded-password")
                 .name("홍길동")
                 .nickname("길동")

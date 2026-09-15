@@ -1,0 +1,38 @@
+package com.haazy.org.backend.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", "이미 가입된 이메일 또는 간편 로그인 계정입니다."),
+    INVALID_GOOGLE_TOKEN(HttpStatus.UNAUTHORIZED, "INVALID_GOOGLE_TOKEN", "구글 인증이 유효하지 않습니다. 다시 인증해 주세요."),
+    GOOGLE_AUTH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "GOOGLE_AUTH_UNAVAILABLE", "현재 구글 인증을 사용할 수 없습니다."),
+    GOOGLE_ACCOUNT_NOT_REGISTERED(HttpStatus.NOT_FOUND, "GOOGLE_ACCOUNT_NOT_REGISTERED", "가입된 이메일이 아닙니다. 먼저 회원가입을 해주세요."),
+    GOOGLE_ACCOUNT_CONFLICT(HttpStatus.CONFLICT, "GOOGLE_ACCOUNT_CONFLICT", "다른 구글 계정에 이미 연결된 이메일입니다."),
+    INVALID_NAVER_TOKEN(HttpStatus.UNAUTHORIZED, "INVALID_NAVER_TOKEN", "네이버 인증이 유효하지 않습니다. 다시 인증해 주세요."),
+    NAVER_AUTH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "NAVER_AUTH_UNAVAILABLE", "현재 네이버 인증을 사용할 수 없습니다."),
+    NAVER_ACCOUNT_NOT_REGISTERED(HttpStatus.NOT_FOUND, "NAVER_ACCOUNT_NOT_REGISTERED", "가입된 이메일이 아닙니다. 먼저 같은 이메일로 회원가입을 해주세요."),
+    NAVER_ACCOUNT_CONFLICT(HttpStatus.CONFLICT, "NAVER_ACCOUNT_CONFLICT", "다른 네이버 계정에 이미 연결된 이메일입니다."),
+    EMAIL_AUTH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_AUTH_UNAVAILABLE", "현재 인증 메일을 보낼 수 없습니다."),
+    EMAIL_VERIFICATION_NOT_FOUND(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_NOT_FOUND", "인증번호를 먼저 요청해주세요."),
+    INVALID_EMAIL_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "INVALID_EMAIL_VERIFICATION_CODE", "인증번호가 올바르지 않습니다."),
+    EMAIL_VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_EXPIRED", "인증번호가 만료되었습니다. 다시 요청해주세요."),
+    EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
+    EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
+
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다."),
+    SELF_DELETION_NOT_ALLOWED(HttpStatus.CONFLICT, "SELF_DELETION_NOT_ALLOWED", "관리자는 본인 계정을 삭제할 수 없습니다."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 일치하지 않습니다."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "인증이 필요한 요청입니다."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "접근 권한이 없습니다."),
+    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "요청 값이 올바르지 않습니다."),
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+}
