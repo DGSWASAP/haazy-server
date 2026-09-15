@@ -35,4 +35,12 @@ out/
 
 ### VS Code ###
 .vscode/
+<<<<<<< Updated upstream
 .env
+=======
+
+### Environment Variables ###
+.env
+.env.local
+.env.*.local
+>>>>>>> Stashed changes
