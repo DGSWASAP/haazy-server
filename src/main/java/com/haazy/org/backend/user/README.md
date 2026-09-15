@@ -113,6 +113,17 @@ NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
 첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
 기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
 
+Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
+
+```http
+POST /auth/user/naver-login
+Content-Type: application/json
+
+{"naverAccessToken":"네이버 SDK에서 받은 access token"}
+```
+
+응답의 `accessToken`은 Haazy API 호출에 사용하는 JWT이며 네이버 접근 토큰과 다른 값입니다.
+
 ### 로그인
 
 ```http
