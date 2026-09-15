@@ -1,8 +1,5 @@
 package com.haazy.org.backend.chat.entity;
 
-<<<<<<< Updated upstream
-public class ChatRoom {
-=======
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -28,5 +25,4 @@ public class ChatRoom {
     public ChatRoom(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
->>>>>>> Stashed changes
 }
