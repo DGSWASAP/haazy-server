@@ -1,9 +1,19 @@
 spring:
   datasource:
-    url: jdbc:mariadb://svc.sel3.cloudtype.app:31473/back
-    username: root
-    password: 1234
+    url: ${DB_URL:jdbc:mariadb://svc.sel3.cloudtype.app:31473/back}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:1234}
     driver-class-name: org.mariadb.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MariaDBDialect
+        format_sql: true
+        show_sql: false
+    open-in-view: false
+
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
     port: ${MAIL_PORT:587}
@@ -31,3 +41,8 @@ naver:
 app:
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
+
+server:
+  error:
+    include-message: never
+    include-binding-errors: never
