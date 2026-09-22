@@ -7,6 +7,14 @@ import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
@@ -34,6 +42,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/auth/user/naver")
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "네이버 웹 로그인", description = "팝업 기반 네이버 OAuth 로그인 흐름. 브라우저가 시작 및 콜백 URL을 사용합니다.")
+@SecurityRequirements
 public class NaverAuthController {
 
     private static final String STATE_COOKIE = "HAAZY_NAVER_STATE";
@@ -47,12 +57,19 @@ public class NaverAuthController {
     private String allowedOrigins;
 
     @GetMapping("/config")
+    @Operation(summary = "네이버 웹 로그인 설정 확인", description = "네이버 OAuth 연동 설정 여부를 반환합니다. enabled가 false이면 웹 로그인 시작 요청을 사용할 수 없습니다.")
+    @ApiResponse(responseCode = "200", description = "설정 여부 반환")
     public ResponseEntity<NaverConfig> config() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new NaverConfig(naverOAuthClient.isConfigured()));
     }
 
     @GetMapping("/start")
+    @Operation(summary = "네이버 웹 로그인 시작", description = "5분 유효한 상태 확인 쿠키를 설정하고 네이버 인증 화면으로 리다이렉트합니다. 요청 본문과 필수 입력값은 없습니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "302", description = "네이버 인증 화면으로 이동. Location 및 Set-Cookie 헤더 반환"),
+            @ApiResponse(responseCode = "503", description = "네이버 인증 설정 또는 서비스를 사용할 수 없음")
+    })
     public ResponseEntity<Void> start(HttpServletRequest request) {
         String state = randomState();
         ResponseCookie cookie = ResponseCookie.from(STATE_COOKIE, state)
@@ -65,9 +82,17 @@ public class NaverAuthController {
     }
 
     @GetMapping(value = "/callback", produces = MediaType.TEXT_HTML_VALUE)
+    @Operation(summary = "네이버 웹 로그인 콜백", description = "네이버가 브라우저를 통해 호출하는 콜백입니다. 성공 시 code와 state를, 실패 시 error를 전달합니다. 서버는 상태 쿠키와 state를 검사한 뒤 결과를 팝업 HTML로 반환합니다. 클라이언트가 직접 호출하는 로그인 API가 아닙니다.")
+    @ApiResponse(responseCode = "200", description = "로그인 결과를 부모 창에 전달하는 HTML. 인증 실패도 HTML 안의 오류 메시지로 전달됩니다.")
     public ResponseEntity<String> callback(
+            @Parameter(name = "code", in = ParameterIn.QUERY, required = false,
+                    description = "네이버가 로그인 성공 시 발급하는 인가 코드. 성공 콜백에서 필요합니다.")
             @RequestParam(required = false) String code,
+            @Parameter(name = "state", in = ParameterIn.QUERY, required = false,
+                    description = "로그인 시작 시 생성한 상태값. 성공 콜백에서 필요하며 쿠키와 일치해야 합니다.")
             @RequestParam(required = false) String state,
+            @Parameter(name = "error", in = ParameterIn.QUERY, required = false,
+                    description = "네이버가 로그인 실패 시 전달하는 오류 코드")
             @RequestParam(required = false) String error,
             HttpServletRequest request
     ) {
@@ -146,6 +171,8 @@ public class NaverAuthController {
                 || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
     }
 
-    public record NaverConfig(boolean enabled) {
+    public record NaverConfig(
+            @Schema(description = "네이버 OAuth 설정 완료 여부") boolean enabled
+    ) {
     }
 }
