@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "chat_rooms")
@@ -18,11 +20,26 @@ public class ChatRoom {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, length = 100)
+    private String name;
+
+    // 채팅방 참여자 username 목록 (당근처럼 1:1 채팅 → 최대 2명)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "chat_room_participants", joinColumns = @JoinColumn(name = "chat_room_id"))
+    @Column(name = "username", nullable = false, length = 50)
+    private Set<String> participants = new HashSet<>();
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
     @Builder
-    public ChatRoom(LocalDateTime createdAt) {
+    public ChatRoom(String name, Set<String> participants, LocalDateTime createdAt) {
+        this.name = name;
+        this.participants = participants != null ? participants : new HashSet<>();
         this.createdAt = createdAt;
+    }
+
+    public void addParticipant(String username) {
+        this.participants.add(username);
     }
 }
