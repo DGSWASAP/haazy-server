@@ -10,30 +10,33 @@ import java.time.LocalDateTime;
 
 public class CommunityPostDto {
 
+    @Schema(name = "CommunityPostCreateRequest")
     public record CreateRequest(
             @NotNull(message = "카테고리 ID는 필수입니다.")
             @Positive(message = "카테고리 ID는 1 이상이어야 합니다.")
-            @Schema(description = "게시글 카테고리 ID", example = "4")
+            @Schema(description = "게시글 카테고리 ID", example = "4", requiredMode = Schema.RequiredMode.REQUIRED)
             Long categoryId,
             @NotBlank(message = "제목은 필수입니다.")
             @Size(max = 100, message = "제목은 100자 이하로 입력해 주세요.")
-            @Schema(description = "게시글 제목, 최대 100자", example = "테스트")
+            @Schema(description = "게시글 제목, 최대 100자", example = "테스트", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
             @NotBlank(message = "내용은 필수입니다.")
-            @Schema(description = "게시글 내용", example = "테스트1")
+            @Schema(description = "게시글 내용", example = "테스트1", requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {}
 
+    @Schema(name = "CommunityPostUpdateRequest")
     public record UpdateRequest(
             @NotBlank(message = "제목은 필수입니다.")
             @Size(max = 100, message = "제목은 100자 이하로 입력해 주세요.")
-            @Schema(description = "수정할 제목, 최대 100자", example = "수정한 제목")
+            @Schema(description = "수정할 제목, 최대 100자", example = "수정한 제목", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
             @NotBlank(message = "내용은 필수입니다.")
-            @Schema(description = "수정할 내용", example = "수정한 내용")
+            @Schema(description = "수정할 내용", example = "수정한 내용", requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {}
 
+    @Schema(name = "CommunityPostResponse")
     public record Response(
             @Schema(description = "게시글 ID")
             Long id,
