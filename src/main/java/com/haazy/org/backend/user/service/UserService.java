@@ -37,7 +37,6 @@ public class UserService {
     private final GoogleEmailVerifier googleEmailVerifier;
     private final EmailVerificationService emailVerificationService;
 
-    @Transactional
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
@@ -46,7 +45,6 @@ public class UserService {
         emailVerificationService.send(email);
     }
 
-    @Transactional
     public EmailVerificationConfirmResponse confirmEmailVerification(
             EmailVerificationConfirmRequest request
     ) {
@@ -66,7 +64,7 @@ public class UserService {
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
-                .grade(DEFAULT_GRADE.name())
+                .grade(DEFAULT_GRADE)
                 .build();
 
         try {

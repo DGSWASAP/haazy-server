@@ -51,7 +51,7 @@ public class UserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.signup(request));
     }
 
-    @GetMapping("/test")
+    @GetMapping("/check-email")
     public ResponseEntity<RegistrationStatusResponse> getRegistrationStatus(
             @RequestParam @NotBlank @Email @Size(max = 254) String email
     ) {

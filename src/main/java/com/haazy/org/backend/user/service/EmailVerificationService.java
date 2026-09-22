@@ -43,21 +43,17 @@ public class EmailVerificationService {
     @Value("${app.mail.from:}")
     private String mailFrom;
 
-    @Transactional
     public void send(String rawEmail) {
         if (mailUsername.isBlank() || mailPassword.isBlank() || mailFrom.isBlank()) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
         String email = normalize(rawEmail);
-        LocalDateTime now = LocalDateTime.now();
-        EmailVerification verification = repository.findByEmailForUpdate(email)
-                .orElseGet(() -> new EmailVerification(email));
-        if (verification.getLastSentAt() != null
-                && verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
-        }
-
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+
+        // DB 트랜잭션: rate-limit 검사 및 인증 코드 저장 (트랜잭션 커밋 후 메일 발송)
+        prepareCode(email, code);
+
+        // 트랜잭션 외부: 외부 SMTP 통신으로 DB 커넥션/락을 물고 있지 않음
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(email);
@@ -68,6 +64,17 @@ public class EmailVerificationService {
             mailSender.send(message);
         } catch (MailException exception) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
+        }
+    }
+
+    @Transactional
+    protected void prepareCode(String email, String code) {
+        LocalDateTime now = LocalDateTime.now();
+        EmailVerification verification = repository.findByEmailForUpdate(email)
+                .orElseGet(() -> new EmailVerification(email));
+        if (verification.getLastSentAt() != null
+                && verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)) {
+            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
         }
         verification.issueCode(passwordEncoder.encode(code), now, now.plusMinutes(CODE_VALID_MINUTES));
         repository.save(verification);
