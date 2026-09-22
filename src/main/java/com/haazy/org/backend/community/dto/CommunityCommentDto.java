@@ -17,6 +17,7 @@ public class CommunityCommentDto {
     public record Response(
             Long id,
             Long postId,
+            Long parentId,
             Long authorId,
             String content,
             LocalDateTime createdAt
@@ -25,6 +26,7 @@ public class CommunityCommentDto {
             return new Response(
                     comment.getId(),
                     comment.getPostId(),
+                    comment.getParentId(),
                     comment.getAuthorId(),
                     comment.getContent(),
                     comment.getCreatedAt()

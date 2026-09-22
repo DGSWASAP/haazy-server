@@ -6,5 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CommunityCommentRepository extends JpaRepository<CommunityComment, Long> {
 
-    List<CommunityComment> findAllByPostIdOrderByCreatedAtAsc(Long postId);
+    List<CommunityComment> findAllByPostIdOrderByCreatedAtAscIdAsc(Long postId);
+
+    List<CommunityComment> findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(
+            Long postId, Long parentId);
 }

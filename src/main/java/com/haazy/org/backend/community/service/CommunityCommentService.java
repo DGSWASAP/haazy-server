@@ -1,5 +1,6 @@
 package com.haazy.org.backend.community.service;
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
@@ -32,10 +33,37 @@ public class CommunityCommentService {
         return Response.from(communityCommentRepository.save(comment));
     }
 
+    @Transactional
+    public Response createReply(Long postId, Long parentId, Long authorId, Request request) {
+        validatePostExists(postId);
+        CommunityComment parent = getComment(postId, parentId);
+        if (parent.getParentId() != null) {
+            throw new ResponseStatusException(BAD_REQUEST, "대댓글에는 답글을 달 수 없습니다.");
+        }
+        CommunityComment reply = CommunityComment.builder()
+                .postId(postId)
+                .parentId(parentId)
+                .authorId(authorId)
+                .content(request.content().trim())
+                .build();
+        return Response.from(communityCommentRepository.save(reply));
+    }
+
     @Transactional(readOnly = true)
     public List<Response> findAll(Long postId) {
         validatePostExists(postId);
-        return communityCommentRepository.findAllByPostIdOrderByCreatedAtAsc(postId)
+        return communityCommentRepository.findAllByPostIdOrderByCreatedAtAscIdAsc(postId)
+                .stream()
+                .map(Response::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Response> findReplies(Long postId, Long parentId) {
+        validatePostExists(postId);
+        getTopLevelComment(postId, parentId);
+        return communityCommentRepository
+                .findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(postId, parentId)
                 .stream()
                 .map(Response::from)
                 .toList();
@@ -54,6 +82,24 @@ public class CommunityCommentService {
         CommunityComment comment = getComment(postId, commentId);
         validateAuthor(comment, authorId);
         communityCommentRepository.delete(comment);
+    }
+
+    @Transactional
+    public void deleteReply(Long postId, Long parentId, Long replyId, Long authorId) {
+        CommunityComment reply = getComment(postId, replyId);
+        if (!parentId.equals(reply.getParentId())) {
+            throw new ResponseStatusException(NOT_FOUND, "대댓글을 찾을 수 없습니다.");
+        }
+        validateAuthor(reply, authorId);
+        communityCommentRepository.delete(reply);
+    }
+
+    private CommunityComment getTopLevelComment(Long postId, Long commentId) {
+        CommunityComment comment = getComment(postId, commentId);
+        if (comment.getParentId() != null) {
+            throw new ResponseStatusException(NOT_FOUND, "댓글을 찾을 수 없습니다.");
+        }
+        return comment;
     }
 
     private CommunityComment getComment(Long postId, Long commentId) {
