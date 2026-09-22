@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -22,9 +23,9 @@ public class ChatService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
 
+    /** STOMP 메시지 전송 — 저장 후 ResponseDto 반환 */
     @Transactional
     public ChatMessageResponseDto sendMessage(Long chatRoomId, ChatMessageRequestDto request) {
-        // 채팅방 존재 여부 확인 ( foreign key 제약 조건을 위해)
         chatRoomRepository.findById(chatRoomId)
                 .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
 
@@ -36,21 +37,27 @@ public class ChatService {
                 .build();
 
         chatMessageRepository.save(chatMessage);
-
         return ChatMessageResponseDto.fromEntity(chatMessage);
     }
 
+    /** 채팅방 메시지 히스토리 조회 (시간 오름차순) */
     @Transactional(readOnly = true)
     public List<ChatMessageResponseDto> getMessages(Long chatRoomId) {
-        List<ChatMessage> messages = chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId);
-        return messages.stream()
+        chatRoomRepository.findById(chatRoomId)
+                .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
+
+        return chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId)
+                .stream()
                 .map(ChatMessageResponseDto::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    /** 채팅방 생성 */
     @Transactional
-    public ChatRoom createChatRoom(String name) {
+    public ChatRoom createChatRoom(String name, Set<String> participants) {
         ChatRoom chatRoom = ChatRoom.builder()
+                .name(name)
+                .participants(participants)
                 .createdAt(LocalDateTime.now())
                 .build();
         return chatRoomRepository.save(chatRoom);

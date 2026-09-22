@@ -2,6 +2,23 @@ package com.haazy.org.backend.chat.repository;
 
 import com.haazy.org.backend.chat.entity.ChatRoom;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
+
+    /** 특정 유저가 참여 중인 채팅방 목록 */
+    @Query("SELECT cr FROM ChatRoom cr JOIN cr.participants p WHERE p = :username")
+    List<ChatRoom> findAllByParticipant(@Param("username") String username);
+
+    /** 두 유저가 모두 참여 중인 1:1 채팅방 조회 */
+    @Query("""
+            SELECT cr FROM ChatRoom cr
+            WHERE :userA MEMBER OF cr.participants
+              AND :userB MEMBER OF cr.participants
+            """)
+    Optional<ChatRoom> findDirectRoom(@Param("userA") String userA, @Param("userB") String userB);
 }
