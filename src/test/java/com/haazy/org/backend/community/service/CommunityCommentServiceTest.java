@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.community.dto.CommunityCommentDto.Request;
@@ -69,16 +70,83 @@ class CommunityCommentServiceTest {
     @Test
     void returnsCommentsInRepositoryOrder() {
         when(communityPostRepository.existsById(10L)).thenReturn(true);
-        when(communityCommentRepository.findAllByPostIdOrderByCreatedAtAsc(10L))
+        when(communityCommentRepository.findAllByPostIdOrderByCreatedAtAscIdAsc(10L))
                 .thenReturn(List.of(
                         comment(1L, 10L, 3L, "첫 댓글"),
-                        comment(2L, 10L, 4L, "두 번째 댓글")
+                        reply(2L, 10L, 1L, 4L, "대댓글")
                 ));
 
         List<Response> responses = communityCommentService.findAll(10L);
 
         assertThat(responses).extracting(Response::content)
-                .containsExactly("첫 댓글", "두 번째 댓글");
+                .containsExactly("첫 댓글", "대댓글");
+        assertThat(responses).extracting(Response::parentId)
+                .containsExactly(null, 1L);
+    }
+
+    @Test
+    void createsReplyForTopLevelComment() {
+        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        when(communityCommentRepository.findById(1L))
+                .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
+        when(communityCommentRepository.save(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Response response = communityCommentService.createReply(
+                10L, 1L, 4L, new Request("  대댓글  "));
+
+        assertThat(response.parentId()).isEqualTo(1L);
+        assertThat(response.authorId()).isEqualTo(4L);
+        assertThat(response.content()).isEqualTo("대댓글");
+    }
+
+    @Test
+    void rejectsReplyToReply() {
+        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        when(communityCommentRepository.findById(2L))
+                .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
+
+        assertThatThrownBy(() -> communityCommentService.createReply(
+                10L, 2L, 3L, new Request("또 다른 답글")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void rejectsReplyToCommentOnDifferentPost() {
+        when(communityPostRepository.existsById(11L)).thenReturn(true);
+        when(communityCommentRepository.findById(1L))
+                .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
+
+        assertThatThrownBy(() -> communityCommentService.createReply(
+                11L, 1L, 4L, new Request("대댓글")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void rejectsReplyForMissingPost() {
+        when(communityPostRepository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> communityCommentService.createReply(
+                99L, 1L, 4L, new Request("대댓글")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(communityCommentRepository);
+    }
+
+    @Test
+    void returnsRepliesForComment() {
+        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        when(communityCommentRepository.findById(1L))
+                .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
+        when(communityCommentRepository.findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(10L, 1L))
+                .thenReturn(List.of(reply(2L, 10L, 1L, 4L, "대댓글")));
+
+        List<Response> responses = communityCommentService.findReplies(10L, 1L);
+
+        assertThat(responses).extracting(Response::content).containsExactly("대댓글");
+        assertThat(responses).extracting(Response::parentId).containsExactly(1L);
     }
 
     @Test
@@ -135,6 +203,38 @@ class CommunityCommentServiceTest {
     }
 
     @Test
+    void onlyReplyAuthorCanDeleteReply() {
+        when(communityCommentRepository.findById(2L))
+                .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
+
+        assertThatThrownBy(() -> communityCommentService.deleteReply(10L, 1L, 2L, 3L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(communityCommentRepository, never()).delete(any());
+    }
+
+    @Test
+    void rejectsReplyUnderDifferentParent() {
+        when(communityCommentRepository.findById(2L))
+                .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
+
+        assertThatThrownBy(() -> communityCommentService.deleteReply(10L, 3L, 2L, 4L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(communityCommentRepository, never()).delete(any());
+    }
+
+    @Test
+    void replyAuthorCanDeleteReply() {
+        CommunityComment reply = reply(2L, 10L, 1L, 4L, "대댓글");
+        when(communityCommentRepository.findById(2L)).thenReturn(Optional.of(reply));
+
+        communityCommentService.deleteReply(10L, 1L, 2L, 4L);
+
+        verify(communityCommentRepository).delete(reply);
+    }
+
+    @Test
     void authorCanDeleteComment() {
         CommunityComment comment = comment(1L, 10L, 3L, "댓글");
         when(communityCommentRepository.findById(1L)).thenReturn(Optional.of(comment));
@@ -142,6 +242,18 @@ class CommunityCommentServiceTest {
         communityCommentService.delete(10L, 1L, 3L);
 
         verify(communityCommentRepository).delete(comment);
+    }
+
+    private CommunityComment reply(Long id, Long postId, Long parentId, Long authorId,
+                                   String content) {
+        return CommunityComment.builder()
+                .id(id)
+                .postId(postId)
+                .parentId(parentId)
+                .authorId(authorId)
+                .content(content)
+                .createdAt(LocalDateTime.of(2026, 9, 15, 20, 0))
+                .build();
     }
 
     private CommunityComment comment(Long id, Long postId, Long authorId, String content) {

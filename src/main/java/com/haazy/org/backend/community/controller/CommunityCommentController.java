@@ -40,6 +40,36 @@ public class CommunityCommentController {
         return communityCommentService.findAll(postId);
     }
 
+    @PostMapping("/{commentId}/replies")
+    public ResponseEntity<Response> createReply(
+            @PathVariable Long postId,
+            @PathVariable Long commentId,
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @Valid @RequestBody Request request
+    ) {
+        return ResponseEntity.status(201)
+                .body(communityCommentService.createReply(postId, commentId, principal.id(), request));
+    }
+
+    @GetMapping("/{commentId}/replies")
+    public List<Response> findReplies(
+            @PathVariable Long postId,
+            @PathVariable Long commentId
+    ) {
+        return communityCommentService.findReplies(postId, commentId);
+    }
+
+    @DeleteMapping("/{commentId}/replies/{replyId}")
+    public ResponseEntity<Void> deleteReply(
+            @PathVariable Long postId,
+            @PathVariable Long commentId,
+            @PathVariable Long replyId,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        communityCommentService.deleteReply(postId, commentId, replyId, principal.id());
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/{commentId}")
     public Response update(
             @PathVariable Long postId,
