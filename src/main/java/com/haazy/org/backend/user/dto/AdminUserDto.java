@@ -15,6 +15,7 @@ public class AdminUserDto {
     private AdminUserDto() {
     }
 
+    @Schema(name = "AdminUserCreateRequest", description = "관리자가 새 사용자를 만들 때 필요한 값")
     public record CreateRequest(
             @Schema(description = "새 사용자의 이메일. 최대 254자이며 중복될 수 없습니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Email @Size(max = 254) String email,
@@ -35,6 +36,7 @@ public class AdminUserDto {
     ) {
     }
 
+    @Schema(name = "AdminUserUpdateRequest", description = "관리자가 수정할 값만 선택해서 보내는 요청")
     public record UpdateRequest(
             @Schema(description = "변경할 이름. 생략하거나 빈 문자열이면 기존 값을 유지합니다. 최대 30자입니다.", example = "홍길동", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
             @Size(max = 30) String name,
@@ -45,6 +47,7 @@ public class AdminUserDto {
     ) {
     }
 
+    @Schema(name = "AdminUserResponse", description = "관리자 사용자 조회·생성·수정 결과")
     public record Response(
             @Schema(description = "사용자 ID")
             Long id,

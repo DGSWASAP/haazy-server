@@ -22,7 +22,7 @@ public class AuthPageConfigController {
     }
 
     @GetMapping("/auth/user/google-config")
-    @Operation(summary = "Google 로그인 공개 설정 조회", description = "로그인 화면에 필요한 Google Client ID를 반환합니다. Client ID가 빈 문자열이면 Google 로그인이 설정되지 않은 상태입니다. 요청 본문과 필수 입력값은 없습니다.")
+    @Operation(summary = "Google 로그인 공개 설정 조회", description = "**필수 값:** 없음.\n\n로그인 화면에 필요한 Google Client ID를 반환합니다. Client ID가 빈 문자열이면 Google 로그인이 설정되지 않은 상태입니다.")
     @ApiResponse(responseCode = "200", description = "공개 Google Client ID 반환")
     public ResponseEntity<GoogleConfig> googleConfig() {
         // OAuth client IDs are public identifiers; never expose a client secret here.

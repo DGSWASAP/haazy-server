@@ -39,7 +39,7 @@ public class AdminUserController {
     private final AdminUserService adminUserService;
 
     @PostMapping("/users")
-    @Operation(summary = "사용자 생성", description = "관리자가 이메일, 비밀번호, 이름, 닉네임과 등급을 지정해 사용자를 만듭니다. 모든 요청 필드가 필수입니다.")
+    @Operation(summary = "사용자 생성", description = "**필수 값:** 요청 본문의 `email`, `password`, `name`, `nickname`, `grade`와 관리자 Bearer 토큰.\n\n관리자가 이메일, 비밀번호, 이름, 닉네임과 등급을 지정해 사용자를 만듭니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "사용자 생성 완료"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
@@ -52,7 +52,7 @@ public class AdminUserController {
     }
 
     @GetMapping("/users/{email}")
-    @Operation(summary = "이메일로 사용자 조회", description = "관리자가 이메일에 해당하는 사용자 정보를 조회합니다.")
+    @Operation(summary = "이메일로 사용자 조회", description = "**필수 값:** 경로 매개변수 `email`과 관리자 Bearer 토큰.\n\n관리자가 이메일에 해당하는 사용자 정보를 조회합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "사용자 정보 반환"),
             @ApiResponse(responseCode = "401", description = "로그인 필요"),
@@ -68,7 +68,7 @@ public class AdminUserController {
     }
 
     @PatchMapping("/users/{email}")
-    @Operation(summary = "사용자 정보 일부 수정", description = "관리자가 이름, 닉네임, 등급 중 변경할 필드만 보냅니다. 생략한 필드는 유지됩니다. 이름과 닉네임에 빈 문자열을 보내도 기존 값이 유지됩니다.")
+    @Operation(summary = "사용자 정보 일부 수정", description = "**필수 값:** 경로 매개변수 `email`, 요청 본문, 관리자 Bearer 토큰. 본문의 `name`, `nickname`, `grade`는 모두 선택 값입니다.\n\n관리자가 변경할 필드만 보냅니다. 생략한 필드는 유지됩니다. 이름과 닉네임에 빈 문자열을 보내도 기존 값이 유지됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정된 사용자 정보 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
@@ -94,7 +94,7 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/users/{email}")
-    @Operation(summary = "사용자 삭제", description = "관리자가 지정한 사용자를 삭제합니다. 현재 로그인한 관리자 본인은 삭제할 수 없습니다.")
+    @Operation(summary = "사용자 삭제", description = "**필수 값:** 경로 매개변수 `email`과 관리자 Bearer 토큰.\n\n관리자가 지정한 사용자를 삭제합니다. 현재 로그인한 관리자 본인은 삭제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문은 없습니다."),
             @ApiResponse(responseCode = "401", description = "로그인 필요"),
