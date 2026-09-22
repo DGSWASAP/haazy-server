@@ -182,7 +182,7 @@ class AdminUserServiceTest {
                 .password("encoded-password")
                 .name("홍길동")
                 .nickname("길동")
-                .grade(grade.name())
+                .grade(grade)
                 .build();
     }
 }

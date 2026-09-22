@@ -149,7 +149,7 @@ class UserControllerSecurityTest {
     void unrelatedEndpointsStillRequireAuthentication() throws Exception {
         mockMvc.perform(get("/account/private"))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/auth/admin/search/someone"))
+        mockMvc.perform(get("/auth/admin/users/someone"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -158,7 +158,7 @@ class UserControllerSecurityTest {
         when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
-        mockMvc.perform(get("/auth/user/test")
+        mockMvc.perform(get("/auth/user/check-email")
                         .queryParam("email", "haazy@example.com"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registered").value(true));
@@ -171,7 +171,7 @@ class UserControllerSecurityTest {
         when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
-        mockMvc.perform(get("/auth/user/test")
+        mockMvc.perform(get("/auth/user/check-email")
                         .queryParam("email", "haazy@example.com")
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
@@ -180,7 +180,7 @@ class UserControllerSecurityTest {
 
     @Test
     void preflightRequestAllowsConfiguredOriginAndMethod() throws Exception {
-        mockMvc.perform(options("/auth/user/test")
+        mockMvc.perform(options("/auth/user/check-email")
                         .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())

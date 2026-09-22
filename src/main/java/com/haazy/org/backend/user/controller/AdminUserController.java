@@ -15,9 +15,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,17 +29,17 @@ public class AdminUserController {
 
     private final AdminUserService adminUserService;
 
-    @PostMapping("/add")
+    @PostMapping("/users")
     public ResponseEntity<Response> create(@Valid @RequestBody CreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.create(request));
     }
 
-    @GetMapping("/search/{email}")
+    @GetMapping("/users/{email}")
     public ResponseEntity<Response> getByEmail(@PathVariable String email) {
         return ResponseEntity.ok(adminUserService.getByEmail(email));
     }
 
-    @PutMapping("revise/{email}")
+    @PatchMapping("/users/{email}")
     public ResponseEntity<Response> update(
             @PathVariable String email,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -54,7 +54,7 @@ public class AdminUserController {
         return ResponseEntity.ok(adminUserService.update(email, request));
     }
 
-    @DeleteMapping("delete/{email}")
+    @DeleteMapping("/users/{email}")
     public ResponseEntity<Void> delete(
             @PathVariable String email,
             @AuthenticationPrincipal JwtPrincipal principal
