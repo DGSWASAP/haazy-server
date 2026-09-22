@@ -1,4 +1,70 @@
 package com.haazy.org.backend.community.service;
 
+import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
+import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
+import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
+import com.haazy.org.backend.community.entity.CommunityPost;
+import com.haazy.org.backend.community.repository.CommunityPostRepository;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
+
+@Service
+@RequiredArgsConstructor
 public class CommunityPostService {
+
+    private final CommunityPostRepository communityPostRepository;
+
+    @Transactional
+    public Response create(Long authorId, CreateRequest request) {
+        CommunityPost post = CommunityPost.builder()
+                .authorId(authorId)
+                .categoryId(request.categoryId())
+                .title(request.title().trim())
+                .content(request.content().trim())
+                .build();
+        return Response.from(communityPostRepository.save(post));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Response> findAll() {
+        return communityPostRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+                .stream().map(Response::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Response findById(Long id) {
+        return Response.from(getPost(id));
+    }
+
+    @Transactional
+    public Response update(Long id, Long authorId, UpdateRequest request) {
+        CommunityPost post = getPost(id);
+        validateAuthor(post, authorId);
+        post.update(request.title().trim(), request.content().trim());
+        return Response.from(post);
+    }
+
+    @Transactional
+    public void delete(Long id, Long authorId) {
+        CommunityPost post = getPost(id);
+        validateAuthor(post, authorId);
+        communityPostRepository.delete(post);
+    }
+
+    private CommunityPost getPost(Long id) {
+        return communityPostRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다."));
+    }
+
+    private void validateAuthor(CommunityPost post, Long authorId) {
+        if (!post.getAuthorId().equals(authorId)) {
+            throw new ResponseStatusException(FORBIDDEN, "게시글 작성자만 수정하거나 삭제할 수 있습니다.");
+        }
+    }
 }

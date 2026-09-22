@@ -1,0 +1,188 @@
+package com.haazy.org.backend.user.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
+import com.haazy.org.backend.user.dto.AdminUserDto.Response;
+import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@ExtendWith(MockitoExtension.class)
+class AdminUserServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    private PasswordEncoder passwordEncoder;
+    private AdminUserService adminUserService;
+
+    @BeforeEach
+    void setUp() {
+        passwordEncoder = new BCryptPasswordEncoder();
+        adminUserService = new AdminUserService(userRepository, passwordEncoder);
+    }
+
+    @Test
+    void createEncryptsPasswordAndSavesRequestedGrade() {
+        CreateRequest request = new CreateRequest(
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.SILVER);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(User.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Response response = adminUserService.create(request);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(captor.capture());
+        User savedUser = captor.getValue();
+        assertThat(passwordEncoder.matches("Password1!", savedUser.getPassword())).isTrue();
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void createRejectsDuplicateEmail() {
+        CreateRequest request = new CreateRequest(
+                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.BRONZE);
+        when(userRepository.existsByEmail("managed@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> adminUserService.create(request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.DUPLICATE_EMAIL));
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void getByEmailReturnsExistingUser() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.getByEmail("managed@example.com");
+
+        assertThat(response.id()).isEqualTo(2L);
+        assertThat(response.email()).isEqualTo("managed@example.com");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void getByEmailRejectsUnknownUser() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.getByEmail("unknown@example.com"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
+    void updateChangesOnlyEditableFields() {
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
+
+        assertThat(response.email()).isEqualTo("managed@example.com");
+        assertThat(response.name()).isEqualTo("김관리");
+        assertThat(response.nickname()).isEqualTo("관리됨");
+        assertThat(response.grade()).isEqualTo("GOLD");
+    }
+
+    @Test
+    void updateChangesOnlyProvidedFieldAndKeepsExistingValues() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed@example.com", new UpdateRequest(null, "새 닉네임", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("새 닉네임");
+        assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void updateKeepsExistingValuesForBlankFields() {
+        User user = user(2L, "managed@example.com", UserGrade.GOLD);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        Response response = adminUserService.update(
+                "managed@example.com", new UpdateRequest("", "   ", null));
+
+        assertThat(response.name()).isEqualTo("홍길동");
+        assertThat(response.nickname()).isEqualTo("길동");
+        assertThat(response.grade()).isEqualTo("GOLD");
+    }
+
+    @Test
+    void updateRejectsUnknownUser() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.update(
+                "unknown@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
+    void deleteRemovesExistingUser() {
+        User user = user(2L, "managed@example.com", UserGrade.BRONZE);
+        when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
+
+        adminUserService.delete("managed@example.com", "admin@example.com");
+
+        verify(userRepository).delete(user);
+    }
+
+    @Test
+    void deleteRejectsAdminOwnAccount() {
+        User admin = user(1L, "admin@example.com", UserGrade.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> adminUserService.delete("admin@example.com", "admin@example.com"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.SELF_DELETION_NOT_ALLOWED));
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteRejectsUnknownEmail() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", "admin@example.com"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    private User user(Long id, String email, UserGrade grade) {
+        return User.builder()
+                .id(id)
+                .email(email)
+                .password("encoded-password")
+                .name("홍길동")
+                .nickname("길동")
+                .grade(grade.name())
+                .build();
+    }
+}
