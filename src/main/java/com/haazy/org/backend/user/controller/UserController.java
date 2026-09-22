@@ -41,7 +41,7 @@ public class UserController {
     private final NaverOAuthClient naverOAuthClient;
 
     @PostMapping("/email-verification/send")
-    @Operation(summary = "회원가입 인증번호 발송", description = "미가입 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효하며 같은 이메일로 재발송하려면 60초가 지나야 합니다.")
+    @Operation(summary = "회원가입 인증번호 발송", description = "**필수 값:** 요청 본문의 `email`.\n\n미가입 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효하며 같은 이메일로 재발송하려면 60초가 지나야 합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "202", description = "발송 요청 처리 완료. 응답 본문은 없습니다."),
             @ApiResponse(responseCode = "400", description = "이메일 형식 등 요청 값 오류"),
@@ -57,7 +57,7 @@ public class UserController {
     }
 
     @PostMapping("/email-verification/confirm")
-    @Operation(summary = "회원가입 인증번호 확인", description = "이메일로 받은 인증번호를 확인하고 회원가입에 사용할 일회용 토큰을 발급합니다. 인증번호는 최대 5번 시도할 수 있습니다.")
+    @Operation(summary = "회원가입 인증번호 확인", description = "**필수 값:** 요청 본문의 `email`, `code`.\n\n이메일로 받은 인증번호를 확인하고 회원가입에 사용할 일회용 토큰을 발급합니다. 인증번호는 최대 5번 시도할 수 있습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "인증 성공. 15분 유효한 회원가입 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류, 인증번호 없음·오류·만료")
@@ -69,7 +69,7 @@ public class UserController {
     }
 
     @PostMapping("/signup")
-    @Operation(summary = "이메일 회원가입", description = "인증한 이메일과 일회용 가입 토큰으로 계정을 만듭니다. 신규 계정의 기본 등급은 BRONZE입니다.")
+    @Operation(summary = "이메일 회원가입", description = "**필수 값:** 요청 본문의 `email`, `emailVerificationToken`, `password`, `name`, `nickname`.\n\n인증한 이메일과 일회용 가입 토큰으로 계정을 만듭니다. 신규 계정의 기본 등급은 BRONZE입니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "가입 완료. 생성된 사용자 정보 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류 또는 이메일 인증이 완료되지 않음"),
@@ -80,7 +80,7 @@ public class UserController {
     }
 
     @GetMapping("/check-email")
-    @Operation(summary = "이메일 가입 여부 확인", description = "이메일이 이미 등록돼 있는지 확인합니다. 이메일은 대소문자 구분 없이 조회합니다.")
+    @Operation(summary = "이메일 가입 여부 확인", description = "**필수 값:** 쿼리 매개변수 `email`.\n\n이메일이 이미 등록돼 있는지 확인합니다. 이메일은 대소문자 구분 없이 조회합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "가입 여부 반환"),
             @ApiResponse(responseCode = "400", description = "이메일 누락 또는 형식 오류")
@@ -94,7 +94,7 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "이메일과 비밀번호로 로그인", description = "등록된 이메일과 비밀번호를 확인하고 JWT 액세스 토큰을 발급합니다. 이후 인증이 필요한 API에는 Authorization: Bearer {accessToken} 헤더를 보냅니다.")
+    @Operation(summary = "이메일과 비밀번호로 로그인", description = "**필수 값:** 요청 본문의 `email`, `password`.\n\n등록된 이메일과 비밀번호를 확인하고 JWT 액세스 토큰을 발급합니다. 이후 인증이 필요한 API에는 Authorization: Bearer {accessToken} 헤더를 보냅니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. 액세스 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
@@ -105,7 +105,7 @@ public class UserController {
     }
 
     @PostMapping("/google-login")
-    @Operation(summary = "Google 계정으로 로그인", description = "Google ID 토큰을 검증합니다. 같은 이메일로 가입한 계정이 있으면 Google 계정을 연결하고 JWT 액세스 토큰을 발급합니다.")
+    @Operation(summary = "Google 계정으로 로그인", description = "**필수 값:** 요청 본문의 `googleIdToken`.\n\nGoogle ID 토큰을 검증합니다. 같은 이메일로 가입한 계정이 있으면 Google 계정을 연결하고 JWT 액세스 토큰을 발급합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. 액세스 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
@@ -119,7 +119,7 @@ public class UserController {
     }
 
     @PostMapping("/naver-login")
-    @Operation(summary = "네이버 SDK 토큰으로 로그인", description = "네이버 Android/iOS SDK에서 받은 액세스 토큰을 검증합니다. 같은 이메일로 가입한 계정이 있으면 네이버 계정을 연결하고 JWT 액세스 토큰을 발급합니다.")
+    @Operation(summary = "네이버 SDK 토큰으로 로그인", description = "**필수 값:** 요청 본문의 `naverAccessToken`.\n\n네이버 Android/iOS SDK에서 받은 액세스 토큰을 검증합니다. 같은 이메일로 가입한 계정이 있으면 네이버 계정을 연결하고 JWT 액세스 토큰을 발급합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. 액세스 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
