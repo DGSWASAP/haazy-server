@@ -16,34 +16,47 @@ public class AdminUserDto {
     }
 
     public record CreateRequest(
+            @Schema(description = "새 사용자의 이메일. 최대 254자이며 중복될 수 없습니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank
             @Size(min = 8, max = 72)
-            @Schema(example = "Password1!")
+            @Schema(description = "초기 비밀번호. 8~72자이며 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.", example = "Password1!", requiredMode = Schema.RequiredMode.REQUIRED)
             @Pattern(
                     regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
             )
             String password,
+            @Schema(description = "이름. 최대 30자입니다.", example = "홍길동", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Size(max = 30) String name,
+            @Schema(description = "닉네임. 최대 30자입니다.", example = "길동", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Size(max = 30) String nickname,
+            @Schema(description = "사용자 등급. BRONZE, SILVER, GOLD, VIP, ADMIN 중 하나입니다.", example = "BRONZE", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotNull UserGrade grade
     ) {
     }
 
     public record UpdateRequest(
+            @Schema(description = "변경할 이름. 생략하거나 빈 문자열이면 기존 값을 유지합니다. 최대 30자입니다.", example = "홍길동", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
             @Size(max = 30) String name,
+            @Schema(description = "변경할 닉네임. 생략하거나 빈 문자열이면 기존 값을 유지합니다. 최대 30자입니다.", example = "길동", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
             @Size(max = 30) String nickname,
+            @Schema(description = "변경할 등급. 생략하면 기존 값을 유지합니다.", example = "SILVER", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
             UserGrade grade
     ) {
     }
 
     public record Response(
+            @Schema(description = "사용자 ID")
             Long id,
+            @Schema(description = "이메일")
             String email,
+            @Schema(description = "이름")
             String name,
+            @Schema(description = "닉네임")
             String nickname,
+            @Schema(description = "등급", example = "BRONZE")
             String grade,
+            @Schema(description = "가입 시각")
             LocalDateTime createdAt
     ) {
         public static Response from(User user) {
