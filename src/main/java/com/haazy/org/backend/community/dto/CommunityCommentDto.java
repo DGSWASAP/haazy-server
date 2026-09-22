@@ -8,14 +8,17 @@ import java.time.LocalDateTime;
 
 public class CommunityCommentDto {
 
+    @Schema(name = "CommunityCommentRequest")
     public record Request(
             @NotBlank(message = "댓글 내용은 필수입니다.")
             @Size(max = 1000, message = "댓글은 1000자 이하로 입력해 주세요.")
-            @Schema(description = "댓글 또는 대댓글 내용, 최대 1000자", example = "댓글 내용")
+            @Schema(description = "댓글 또는 대댓글 내용, 최대 1000자", example = "댓글 내용",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {
     }
 
+    @Schema(name = "CommunityCommentResponse")
     public record Response(
             @Schema(description = "댓글 ID")
             Long id,
