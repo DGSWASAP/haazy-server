@@ -1,7 +1,10 @@
 package com.haazy.org.backend.user.dto;
 
 import com.haazy.org.backend.user.entity.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
@@ -11,39 +14,84 @@ public class UserDto {
     }
 
     public record SignupRequest(
-            @NotBlank @Size(max = 50) String loginId,
-            @NotBlank @Size(min = 8, max = 72) String password,
-            @NotBlank @Size(max = 50) String name,
-            @NotBlank @Size(max = 50) String nickname,
-            @Size(max = 255) String profileImg
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 128)
+            @Schema(description = "이메일 인증 완료 후 받은 일회용 가입 토큰")
+            String emailVerificationToken,
+            @NotBlank
+            @Size(min = 8, max = 72)
+            @Schema(example = "Password1!")
+            @Pattern(
+                    regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
+                    message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
+            )
+            String password,
+            @NotBlank @Size(max = 30) String name,
+            @NotBlank @Size(max = 30) String nickname
+    ) {
+    }
+
+    public record EmailVerificationSendRequest(
+            @NotBlank @Email @Size(max = 254) String email
+    ) {
+    }
+
+    public record EmailVerificationConfirmRequest(
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = "^\\d{6}$", message = "인증번호는 숫자 6자리입니다.") String code
+    ) {
+    }
+
+    public record EmailVerificationConfirmResponse(
+            String verificationToken,
+            long expiresIn
+    ) {
+    }
+
+    public record GoogleLoginRequest(
+            @NotBlank @Size(max = 8192)
+            @Schema(description = "Google Identity Services에서 받은 credential (ID token)")
+            String googleIdToken
+    ) {
+    }
+
+    public record NaverLoginRequest(
+            @NotBlank @Size(max = 8192)
+            @Schema(description = "네이버 Android/iOS SDK에서 받은 access token")
+            String naverAccessToken
     ) {
     }
 
     public record SignupResponse(
             Long id,
-            String loginId,
+            String email,
             String name,
             String nickname,
-            String profileImg,
             String grade,
             LocalDateTime createdAt
     ) {
         public static SignupResponse from(User user) {
             return new SignupResponse(
                     user.getId(),
-                    user.getLoginId(),
+                    user.getEmail(),
                     user.getName(),
                     user.getNickname(),
-                    user.getProfileImg(),
                     user.getGrade(),
                     user.getCreatedAt()
             );
         }
     }
 
+    public record RegistrationStatusResponse(
+            boolean registered
+    ) {
+    }
+
     public record LoginRequest(
-            @NotBlank String loginId,
-            @NotBlank String password
+            @NotBlank @Email @Size(max = 254)
+            @Schema(description = "가입한 이메일", example = "test@a")
+            String email,
+            @NotBlank @Schema(example = "qwer1234!") String password
     ) {
     }
 

@@ -26,8 +26,14 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "login_id", nullable = false, unique = true, length = 50)
-    private String loginId;
+    @Column(nullable = false, unique = true, length = 254)
+    private String email;
+
+    @Column(name = "google_subject", unique = true, length = 255)
+    private String googleSubject;
+
+    @Column(name = "naver_subject", unique = true, length = 255)
+    private String naverSubject;
 
     @Column(nullable = false, length = 255)
     private String password;
@@ -37,9 +43,6 @@ public class User {
 
     @Column(nullable = false, length = 50)
     private String nickname;
-
-    @Column(name = "profile_img", length = 255)
-    private String profileImg;
 
     @Column(nullable = false, length = 20)
     private String grade;
@@ -52,5 +55,31 @@ public class User {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
+    }
+
+    public void update(String name, String nickname, UserGrade grade) {
+        if (name != null && !name.isBlank()) {
+            this.name = name;
+        }
+        if (nickname != null && !nickname.isBlank()) {
+            this.nickname = nickname;
+        }
+        if (grade != null) {
+            this.grade = grade.name();
+        }
+    }
+
+    public void linkGoogleAccount(String subject) {
+        if (googleSubject != null && !googleSubject.equals(subject)) {
+            throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
+        }
+        this.googleSubject = subject;
+    }
+
+    public void linkNaverAccount(String subject) {
+        if (naverSubject != null && !naverSubject.equals(subject)) {
+            throw new IllegalStateException("이미 다른 네이버 계정에 연결되어 있습니다.");
+        }
+        this.naverSubject = subject;
     }
 }

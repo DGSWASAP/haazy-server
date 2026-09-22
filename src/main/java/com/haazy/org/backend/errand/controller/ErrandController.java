@@ -3,7 +3,7 @@ package com.haazy.org.backend.errand.controller;
 import com.haazy.org.backend.errand.dto.ErrandDto;
 import com.haazy.org.backend.errand.dto.ErrandListResponseDto;
 import com.haazy.org.backend.errand.service.ErrandService;
-import com.haazy.org.backend.user.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
