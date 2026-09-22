@@ -147,7 +147,7 @@ Authorization: Bearer {accessToken}
 ### 사용자 등록
 
 ```http
-POST /auth/admin/add
+POST /auth/admin/users
 Content-Type: application/json
 
 {
@@ -166,7 +166,7 @@ Content-Type: application/json
 ### 사용자 조회
 
 ```http
-GET /auth/admin/search/{email}
+GET /auth/admin/users/{email}
 ```
 
 - 성공: `200 OK`
@@ -176,7 +176,7 @@ GET /auth/admin/search/{email}
 ### 사용자 수정
 
 ```http
-PUT /auth/admin/revise/{email}
+PATCH /auth/admin/users/{email}
 Content-Type: application/json
 
 {
@@ -193,7 +193,7 @@ Content-Type: application/json
 ### 사용자 삭제
 
 ```http
-DELETE /auth/admin/delete/{email}
+DELETE /auth/admin/users/{email}
 ```
 
 - 성공: `204 No Content`
@@ -214,7 +214,7 @@ DELETE /auth/admin/delete/{email}
   "status": 403,
   "code": "FORBIDDEN",
   "message": "접근 권한이 없습니다.",
-  "path": "/auth/admin/add"
+  "path": "/auth/admin/users"
 }
 ```
 

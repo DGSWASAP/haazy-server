@@ -52,7 +52,7 @@ public class AdminUserDto {
                     user.getEmail(),
                     user.getName(),
                     user.getNickname(),
-                    user.getGrade(),
+                    user.getGrade().name(),
                     user.getCreatedAt()
             );
         }

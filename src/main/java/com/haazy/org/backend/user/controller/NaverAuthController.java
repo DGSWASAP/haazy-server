@@ -18,6 +18,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/auth/user/naver")
 @RequiredArgsConstructor
+@Slf4j
 public class NaverAuthController {
 
     private static final String STATE_COOKIE = "HAAZY_NAVER_STATE";
@@ -39,6 +42,9 @@ public class NaverAuthController {
     private final NaverOAuthClient naverOAuthClient;
     private final UserService userService;
     private final ObjectMapper objectMapper;
+
+    @Value("${cors.allowed-origins:http://localhost:3000}")
+    private String allowedOrigins;
 
     @GetMapping("/config")
     public ResponseEntity<NaverConfig> config() {
@@ -77,6 +83,7 @@ public class NaverAuthController {
         } catch (BusinessException exception) {
             failure = exception.getErrorCode();
         } catch (Exception exception) {
+            log.error("네이버 로그인 콜백 처리 중 예외 발생", exception);
             failure = ErrorCode.NAVER_AUTH_UNAVAILABLE;
         }
 
@@ -90,6 +97,7 @@ public class NaverAuthController {
     }
 
     private String popupPage(TokenResponse token, ErrorCode error) {
+        String targetOrigin = allowedOrigins.split(",")[0].trim();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "haazy:naver-login");
         if (token != null) {
@@ -102,10 +110,11 @@ public class NaverAuthController {
         }
         try {
             String json = objectMapper.writeValueAsString(payload).replace("<", "\\u003c");
+            String safeOrigin = targetOrigin.replace("\"", "\\\"").replace("<", "\\u003c");
             return "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
                     + "<meta name=\"viewport\" content=\"width=device-width\"><title>네이버 로그인</title></head>"
                     + "<body><p>로그인 결과를 전달하고 있습니다…</p><script>const result=" + json + ";"
-                    + "if(window.opener){window.opener.postMessage(result,window.location.origin);window.close();}"
+                    + "if(window.opener){window.opener.postMessage(result,\"" + safeOrigin + "\");window.close();}"
                     + "else{document.body.textContent=result.message||'로그인이 완료됐습니다. 이 창을 닫아주세요.';}"
                     + "</script></body></html>";
         } catch (JacksonException exception) {

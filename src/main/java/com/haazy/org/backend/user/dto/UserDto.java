@@ -76,7 +76,7 @@ public class UserDto {
                     user.getEmail(),
                     user.getName(),
                     user.getNickname(),
-                    user.getGrade(),
+                    user.getGrade().name(),
                     user.getCreatedAt()
             );
         }

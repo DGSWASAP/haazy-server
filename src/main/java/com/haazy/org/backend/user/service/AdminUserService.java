@@ -31,7 +31,7 @@ public class AdminUserService {
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
-                .grade(request.grade().name())
+                .grade(request.grade())
                 .build();
 
         try {
