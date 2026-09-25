@@ -3,6 +3,9 @@ package com.haazy.org.backend.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,12 +19,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTest {
@@ -29,15 +36,37 @@ class EmailVerificationServiceTest {
     private EmailVerificationRepository repository;
     @Mock
     private JavaMailSender mailSender;
+    @Mock
+    private PlatformTransactionManager transactionManager;
+    @Mock
+    private TransactionStatus transactionStatus;
 
     private EmailVerificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new EmailVerificationService(repository, mailSender, new BCryptPasswordEncoder());
+        lenient().when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
+        service = new EmailVerificationService(repository, mailSender, new BCryptPasswordEncoder(),
+                new TransactionTemplate(transactionManager));
         ReflectionTestUtils.setField(service, "mailUsername", "sender@gmail.com");
         ReflectionTestUtils.setField(service, "mailPassword", "app-password");
         ReflectionTestUtils.setField(service, "mailFrom", "sender@gmail.com");
+    }
+
+    @Test
+    void startsAndCommitsCodeTransactionBeforeSendingEmail() {
+        when(repository.findByEmailForUpdate("person@gmail.com"))
+                .thenReturn(Optional.empty());
+
+        service.send("person@gmail.com");
+
+        InOrder order = inOrder(transactionManager, repository, mailSender);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(repository).findByEmailForUpdate("person@gmail.com");
+        order.verify(repository).save(any(EmailVerification.class));
+        order.verify(transactionManager).commit(transactionStatus);
+        order.verify(mailSender).send(any(SimpleMailMessage.class));
+        verify(transactionManager, never()).rollback(transactionStatus);
     }
 
     @Test
@@ -78,6 +107,8 @@ class EmailVerificationServiceTest {
                         error -> assertThat(error.getErrorCode())
                                 .isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE));
         assertThat(verification.getAttempts()).isEqualTo(1);
+        verify(transactionManager).commit(transactionStatus);
+        verify(transactionManager, never()).rollback(transactionStatus);
     }
 
     @Test
