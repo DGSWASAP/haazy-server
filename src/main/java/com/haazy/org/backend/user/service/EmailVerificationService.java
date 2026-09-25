@@ -20,6 +20,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class EmailVerificationService {
     private final EmailVerificationRepository repository;
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -51,7 +53,7 @@ public class EmailVerificationService {
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
 
         // DB 트랜잭션: rate-limit 검사 및 인증 코드 저장 (트랜잭션 커밋 후 메일 발송)
-        prepareCode(email, code);
+        transactionTemplate.executeWithoutResult(status -> prepareCode(email, code));
 
         // 트랜잭션 외부: 외부 SMTP 통신으로 DB 커넥션/락을 물고 있지 않음
         SimpleMailMessage message = new SimpleMailMessage();
@@ -67,8 +69,7 @@ public class EmailVerificationService {
         }
     }
 
-    @Transactional
-    protected void prepareCode(String email, String code) {
+    private void prepareCode(String email, String code) {
         LocalDateTime now = LocalDateTime.now();
         EmailVerification verification = repository.findByEmailForUpdate(email)
                 .orElseGet(() -> new EmailVerification(email));
@@ -80,27 +81,41 @@ public class EmailVerificationService {
         repository.save(verification);
     }
 
-    @Transactional(noRollbackFor = BusinessException.class)
     public EmailVerificationConfirmResponse confirm(String rawEmail, String code) {
         String email = normalize(rawEmail);
+        ConfirmResult result = transactionTemplate.execute(status -> confirmCode(email, code));
+        if (result == null) {
+            throw new IllegalStateException("Email verification transaction returned no result");
+        }
+        if (result.errorCode() != null) {
+            throw new BusinessException(result.errorCode());
+        }
+        return result.response();
+    }
+
+    private ConfirmResult confirmCode(String email, String code) {
         EmailVerification verification = repository.findByEmailForUpdate(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND));
+                .orElse(null);
+        if (verification == null) {
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND);
+        }
         LocalDateTime now = LocalDateTime.now();
         if (verification.getCodeExpiresAt().isBefore(now)) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (verification.getAttempts() >= MAX_ATTEMPTS) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (!passwordEncoder.matches(code, verification.getCodeHash())) {
             verification.recordFailedAttempt();
-            throw new BusinessException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+            return ConfirmResult.failure(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
         }
         byte[] tokenBytes = new byte[32];
         RANDOM.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         verification.markVerified(hash(token), now.plusMinutes(TOKEN_VALID_MINUTES));
-        return new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L);
+        return ConfirmResult.success(
+                new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L));
     }
 
     @Transactional
@@ -129,6 +144,16 @@ public class EmailVerificationService {
             return java.util.HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    private record ConfirmResult(EmailVerificationConfirmResponse response, ErrorCode errorCode) {
+        private static ConfirmResult success(EmailVerificationConfirmResponse response) {
+            return new ConfirmResult(response, null);
+        }
+
+        private static ConfirmResult failure(ErrorCode errorCode) {
+            return new ConfirmResult(null, errorCode);
         }
     }
 }
