@@ -13,6 +13,33 @@
 - `security`: JWT 생성·검증과 401/403 처리
 - `service`: 사용자 관련 비즈니스 로직
 
+## DB SQL 적용 순서
+
+`docs/sql/google-email-signup.sql`은 이미 배포됐을 수 있는 기존 마이그레이션이므로
+내용을 변경하거나 이미 적용한 DB에 다시 실행하지 않습니다.
+
+### 신규 DB
+
+현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`, `google_subject`,
+`naver_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`,
+`user-id-to-email.sql`, `naver-login.sql`은 적용하지 않고 다음만 적용합니다.
+
+1. `docs/sql/email-verification.sql`
+
+### 기존 DB
+
+다음 순서로 적용합니다. 이미 적용한 단발성 SQL은 건너뜁니다.
+
+1. `docs/sql/google-email-signup.sql` — 아직 `user_id`만 있고 이 SQL을 적용한 적이 없는 DB에만 1회 적용
+2. `docs/sql/user-id-to-email.sql` — 모든 기존 DB에 적용; `user_id`/`email` 어느 상태에서도 재실행 가능
+3. `docs/sql/email-verification.sql` — 이메일 인증 테이블이 없는 경우 적용
+4. `docs/sql/naver-login.sql` — `naver_subject`가 없는 경우 1회 적용
+
+후속 `user-id-to-email.sql`은 두 컬럼이 함께 있으면 비어 있는 `email`에 `user_id`를
+복사한 뒤 `user_id`를 제거하고, `email`의 `NOT NULL` 및 유니크 제약을 보장합니다.
+두 컬럼에 서로 다른 값이 이미 들어 있거나 이메일 중복이 있으면 데이터 손실을 막기 위해
+중단되므로 해당 데이터를 정리한 뒤 다시 실행합니다.
+
 ## 사용자 등급
 
 - `BRONZE`
@@ -111,6 +138,8 @@ NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
 ```
 
 첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
+웹의 네이버 로그인 버튼은 기존 네이버 세션으로 자동 로그인하지 않고 다시 인증 화면을 열어
+다른 네이버 아이디를 입력할 수 있게 합니다.
 기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
 
 Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
@@ -304,7 +333,7 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
 - 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
-- 기존 DB에는 `docs/sql/google-email-signup.sql`, `docs/sql/email-verification.sql`, `docs/sql/naver-login.sql` 적용이 필요합니다.
+- 기존 DB의 SQL 적용 순서는 이 문서의 `DB SQL 적용 순서`를 따릅니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
   Swagger나 다른 화면으로 로그인 상태를 공유하지 않습니다.
 - 공개 설정 API `GET /auth/user/google-config`는 공개 식별자인 Client ID만 반환합니다.
