@@ -138,6 +138,8 @@ NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
 ```
 
 첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
+웹의 네이버 로그인 버튼은 기존 네이버 세션으로 자동 로그인하지 않고 다시 인증 화면을 열어
+다른 네이버 아이디를 입력할 수 있게 합니다.
 기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
 
 Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
