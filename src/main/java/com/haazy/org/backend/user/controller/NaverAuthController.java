@@ -18,12 +18,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class NaverAuthController {
 
     private static final String STATE_COOKIE = "HAAZY_NAVER_STATE";
+    private static final String ORIGIN_COOKIE = "HAAZY_NAVER_ORIGIN";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final NaverOAuthClient naverOAuthClient;
@@ -72,12 +75,16 @@ public class NaverAuthController {
     })
     public ResponseEntity<Void> start(HttpServletRequest request) {
         String state = randomState();
-        ResponseCookie cookie = ResponseCookie.from(STATE_COOKIE, state)
+        ResponseCookie stateCookie = ResponseCookie.from(STATE_COOKIE, state)
+                .httpOnly(true).secure(isHttps(request)).sameSite("Lax")
+                .path("/auth/user/naver").maxAge(Duration.ofMinutes(5)).build();
+        ResponseCookie originCookie = ResponseCookie.from(
+                        ORIGIN_COOKIE, encodeOrigin(resolveOpenerOrigin(request)))
                 .httpOnly(true).secure(isHttps(request)).sameSite("Lax")
                 .path("/auth/user/naver").maxAge(Duration.ofMinutes(5)).build();
         return ResponseEntity.status(302)
                 .location(URI.create(naverOAuthClient.authorizationUrl(state)))
-                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .header(HttpHeaders.SET_COOKIE, stateCookie.toString(), originCookie.toString())
                 .cacheControl(CacheControl.noStore()).build();
     }
 
@@ -98,6 +105,7 @@ public class NaverAuthController {
     ) {
         ErrorCode failure = null;
         TokenResponse token = null;
+        String targetOrigin = resolveCallbackOrigin(request);
         try {
             String savedState = cookieValue(request, STATE_COOKIE);
             if (error != null || code == null || state == null || savedState == null
@@ -112,17 +120,21 @@ public class NaverAuthController {
             failure = ErrorCode.NAVER_AUTH_UNAVAILABLE;
         }
 
-        ResponseCookie expiredState = ResponseCookie.from(STATE_COOKIE, "")
-                .httpOnly(true).secure(isHttps(request)).sameSite("Lax")
-                .path("/auth/user/naver").maxAge(Duration.ZERO).build();
+        ResponseCookie expiredState = expiredCookie(STATE_COOKIE, request);
+        ResponseCookie expiredOrigin = expiredCookie(ORIGIN_COOKIE, request);
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
                 .cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.SET_COOKIE, expiredState.toString())
-                .body(popupPage(token, failure));
+                .header(HttpHeaders.SET_COOKIE, expiredState.toString(), expiredOrigin.toString())
+                .body(popupPage(token, failure, targetOrigin));
     }
 
-    private String popupPage(TokenResponse token, ErrorCode error) {
-        String targetOrigin = allowedOrigins.split(",")[0].trim();
+    private ResponseCookie expiredCookie(String name, HttpServletRequest request) {
+        return ResponseCookie.from(name, "")
+                .httpOnly(true).secure(isHttps(request)).sameSite("Lax")
+                .path("/auth/user/naver").maxAge(Duration.ZERO).build();
+    }
+
+    private String popupPage(TokenResponse token, ErrorCode error, String targetOrigin) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "haazy:naver-login");
         if (token != null) {
@@ -153,6 +165,94 @@ public class NaverAuthController {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    private String resolveOpenerOrigin(HttpServletRequest request) {
+        String requestOrigin = requestOrigin(request);
+        String refererOrigin = normalizeOrigin(request.getHeader(HttpHeaders.REFERER));
+        if (refererOrigin != null
+                && (refererOrigin.equals(requestOrigin) || configuredOrigins().contains(refererOrigin))) {
+            return refererOrigin;
+        }
+        return requestOrigin;
+    }
+
+    private String resolveCallbackOrigin(HttpServletRequest request) {
+        String requestOrigin = requestOrigin(request);
+        String encodedOrigin = cookieValue(request, ORIGIN_COOKIE);
+        if (encodedOrigin == null) return requestOrigin;
+        try {
+            String savedOrigin = new String(Base64.getUrlDecoder().decode(encodedOrigin),
+                    StandardCharsets.UTF_8);
+            String normalizedOrigin = normalizeOrigin(savedOrigin);
+            if (normalizedOrigin != null
+                    && (normalizedOrigin.equals(requestOrigin)
+                    || configuredOrigins().contains(normalizedOrigin))) {
+                return normalizedOrigin;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 변조되거나 손상된 쿠키는 현재 요청 origin으로 안전하게 대체한다.
+        }
+        return requestOrigin;
+    }
+
+    private String encodeOrigin(String origin) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(origin.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private List<String> configuredOrigins() {
+        return java.util.Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .map(this::normalizeOrigin)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
+    private String requestOrigin(HttpServletRequest request) {
+        String forwardedProto = firstHeaderValue(request.getHeader("X-Forwarded-Proto"));
+        String scheme = forwardedProto == null ? request.getScheme() : forwardedProto;
+        String forwardedHost = firstHeaderValue(request.getHeader("X-Forwarded-Host"));
+        String host = forwardedHost == null ? request.getHeader(HttpHeaders.HOST) : forwardedHost;
+        if (host == null || host.isBlank()) {
+            host = request.getServerName();
+            int port = request.getServerPort();
+            if (!("http".equalsIgnoreCase(scheme) && port == 80)
+                    && !("https".equalsIgnoreCase(scheme) && port == 443)) {
+                host += ":" + port;
+            }
+        }
+        String origin = normalizeOrigin(scheme + "://" + host);
+        if (origin == null) {
+            throw new IllegalArgumentException("Invalid request origin");
+        }
+        return origin;
+    }
+
+    private String firstHeaderValue(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.split(",", 2)[0].trim();
+    }
+
+    private String normalizeOrigin(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            URI uri = URI.create(value.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null || uri.getHost() == null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            int port = uri.getPort();
+            if (("http".equalsIgnoreCase(scheme) && port == 80)
+                    || ("https".equalsIgnoreCase(scheme) && port == 443)) {
+                port = -1;
+            }
+            return new URI(scheme.toLowerCase(), null, uri.getHost().toLowerCase(), port,
+                    null, null, null).toString();
+        } catch (IllegalArgumentException | URISyntaxException exception) {
+            return null;
+        }
+    }
+
     private String cookieValue(HttpServletRequest request, String name) {
         if (request.getCookies() == null) return null;
         for (Cookie cookie : request.getCookies()) {
@@ -168,7 +268,8 @@ public class NaverAuthController {
 
     private boolean isHttps(HttpServletRequest request) {
         return request.isSecure()
-                || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+                || "https".equalsIgnoreCase(
+                        firstHeaderValue(request.getHeader("X-Forwarded-Proto")));
     }
 
     public record NaverConfig(
