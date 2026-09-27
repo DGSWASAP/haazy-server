@@ -28,6 +28,7 @@ import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
@@ -208,6 +209,11 @@ class UserControllerSecurityTest {
         @Bean
         JwtProvider jwtProvider() {
             return mock(JwtProvider.class);
+        }
+
+        @Bean
+        UserRepository userRepository() {
+            return mock(UserRepository.class);
         }
     }
 }
