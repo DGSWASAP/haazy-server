@@ -25,9 +25,11 @@ import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.AdminUserService;
 import jakarta.servlet.Filter;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,11 +80,15 @@ class AdminUserControllerSecurityTest {
     @Autowired
     private JwtProvider jwtProvider;
 
+    @Autowired
+    private UserRepository userRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         reset(adminUserService);
+        reset(userRepository);
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(springSecurityFilterChain)
                 .build();
@@ -110,6 +116,36 @@ class AdminUserControllerSecurityTest {
                         .content(CREATE_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void downgradedAdminTokenCannotCreateUser() throws Exception {
+        String token = jwtProvider.createAccessToken(user(UserGrade.ADMIN));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user(UserGrade.BRONZE)));
+
+        mockMvc.perform(post("/auth/admin/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void deletedUserTokenCannotCreateUser() throws Exception {
+        String token = jwtProvider.createAccessToken(user(UserGrade.ADMIN));
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/auth/admin/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
         verifyNoInteractions(adminUserService);
     }
@@ -193,7 +229,13 @@ class AdminUserControllerSecurityTest {
     }
 
     private String bearerToken(UserGrade grade) {
-        User user = User.builder()
+        User user = user(grade);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        return "Bearer " + jwtProvider.createAccessToken(user);
+    }
+
+    private User user(UserGrade grade) {
+        return User.builder()
                 .id(1L)
                 .email("requester@example.com")
                 .password("encoded-password")
@@ -201,7 +243,6 @@ class AdminUserControllerSecurityTest {
                 .nickname("요청자")
                 .grade(grade)
                 .build();
-        return "Bearer " + jwtProvider.createAccessToken(user);
     }
 
     private Response response() {
@@ -236,6 +277,11 @@ class AdminUserControllerSecurityTest {
         @Bean
         JwtProvider jwtProvider() {
             return new JwtProvider(SECRET, 3_600_000L);
+        }
+
+        @Bean
+        UserRepository userRepository() {
+            return mock(UserRepository.class);
         }
     }
 }
