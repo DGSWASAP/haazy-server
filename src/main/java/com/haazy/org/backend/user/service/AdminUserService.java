@@ -54,10 +54,10 @@ public class AdminUserService {
     }
 
     @Transactional
-    public void delete(String email, String adminEmail) {
+    public void delete(String email, Long adminId) {
         User user = findUser(email);
 
-        if (email.equals(adminEmail)) {
+        if (user.getId().equals(adminId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
