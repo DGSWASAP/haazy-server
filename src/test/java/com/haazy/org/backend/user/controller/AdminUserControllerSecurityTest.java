@@ -204,7 +204,7 @@ class AdminUserControllerSecurityTest {
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isNoContent());
 
-        verify(adminUserService).delete("managed@example.com", "requester@example.com");
+        verify(adminUserService).delete("managed@example.com", 1L);
     }
 
     @Test
