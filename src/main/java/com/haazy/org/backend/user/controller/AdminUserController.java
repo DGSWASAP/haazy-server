@@ -108,7 +108,7 @@ public class AdminUserController {
             @PathVariable String email,
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        adminUserService.delete(email, principal.email());
+        adminUserService.delete(email, principal.id());
         return ResponseEntity.noContent().build();
     }
 }

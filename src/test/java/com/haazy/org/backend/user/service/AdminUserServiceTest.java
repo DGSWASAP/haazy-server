@@ -148,7 +148,7 @@ class AdminUserServiceTest {
         User user = user(2L, "managed@example.com", UserGrade.BRONZE);
         when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        adminUserService.delete("managed@example.com", "admin@example.com");
+        adminUserService.delete("managed@example.com", 1L);
 
         verify(userRepository).delete(user);
     }
@@ -156,9 +156,9 @@ class AdminUserServiceTest {
     @Test
     void deleteRejectsAdminOwnAccount() {
         User admin = user(1L, "admin@example.com", UserGrade.ADMIN);
-        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("ADMIN@example.com")).thenReturn(Optional.of(admin));
 
-        assertThatThrownBy(() -> adminUserService.delete("admin@example.com", "admin@example.com"))
+        assertThatThrownBy(() -> adminUserService.delete("ADMIN@example.com", 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.SELF_DELETION_NOT_ALLOWED));
@@ -169,7 +169,7 @@ class AdminUserServiceTest {
     void deleteRejectsUnknownEmail() {
         when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", "admin@example.com"))
+        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
