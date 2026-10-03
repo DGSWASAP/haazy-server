@@ -1,7 +1,5 @@
 package com.haazy.org.backend.user.service;
 
-import java.util.Locale;
-
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
 import com.haazy.org.backend.security.NaverOAuthClient;
@@ -134,7 +132,7 @@ public class UserService {
     }
 
     private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return EmailNormalizer.normalize(email);
     }
 
     private TokenResponse tokenFor(User user) {
