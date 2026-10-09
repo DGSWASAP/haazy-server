@@ -57,4 +57,20 @@ public class EmailVerification {
         signupTokenHash = tokenHash;
         verifiedUntil = until;
     }
+
+    public void restore(
+            String codeHash,
+            LocalDateTime codeExpiresAt,
+            int attempts,
+            LocalDateTime lastSentAt,
+            String signupTokenHash,
+            LocalDateTime verifiedUntil
+    ) {
+        this.codeHash = codeHash;
+        this.codeExpiresAt = codeExpiresAt;
+        this.attempts = attempts;
+        this.lastSentAt = lastSentAt;
+        this.signupTokenHash = signupTokenHash;
+        this.verifiedUntil = verifiedUntil;
+    }
 }
