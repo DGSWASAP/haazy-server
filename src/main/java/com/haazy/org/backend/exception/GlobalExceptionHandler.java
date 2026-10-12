@@ -1,5 +1,6 @@
 package com.haazy.org.backend.exception;
 
+import com.haazy.org.backend.chat.exception.ChatException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,16 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = exception.getErrorCode();
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(ChatException.class)
+    public ResponseEntity<ErrorResponse> handleChatException(
+            ChatException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.CHAT_ROOM_NOT_FOUND;
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ErrorResponse.of(errorCode, exception.getMessage(), request.getRequestURI()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
