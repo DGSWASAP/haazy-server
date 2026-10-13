@@ -14,11 +14,15 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("SELECT cr FROM ChatRoom cr JOIN cr.participants p WHERE p = :username")
     List<ChatRoom> findAllByParticipant(@Param("username") String username);
 
-    /** 두 유저가 모두 참여 중인 1:1 채팅방 조회 */
+    /**
+     * 두 유저만 참여 중인 1:1 채팅방 조회.
+     * SIZE(cr.participants) = 2 조건으로 그룹 방이 잘못 반환되는 버그를 방지한다.
+     */
     @Query("""
             SELECT cr FROM ChatRoom cr
             WHERE :userA MEMBER OF cr.participants
               AND :userB MEMBER OF cr.participants
+              AND SIZE(cr.participants) = 2
             """)
     Optional<ChatRoom> findDirectRoom(@Param("userA") String userA, @Param("userB") String userB);
 }
