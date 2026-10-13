@@ -1,0 +1,237 @@
+package com.haazy.org.backend.user.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:profile-integration;MODE=MariaDB;DB_CLOSE_DELAY=-1")
+@AutoConfigureMockMvc
+class UserProfileIntegrationTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired JwtProvider jwt;
+    @Autowired PasswordEncoder encoder;
+    User owner;
+    User other;
+    String token;
+
+    @BeforeEach
+    void seed() {
+        owner = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
+                .password(encoder.encode("Current1!")).name("Owner").nickname("Original")
+                .googleSubject(UUID.randomUUID().toString()).naverSubject(UUID.randomUUID().toString())
+                .grade(UserGrade.BRONZE).build());
+        other = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
+                .password(encoder.encode("OtherPass1!")).name("Other").nickname("Other")
+                .grade(UserGrade.GOLD).build());
+        token = "Bearer " + jwt.createAccessToken(owner);
+    }
+
+    MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder request, String json) {
+        return request.header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+
+    @Test
+    void getReturnsOnlyAuthenticatedUsersPublicFields() throws Exception {
+        mvc.perform(get("/api/users/me").header("Authorization", token).param("id", other.getId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(owner.getId()))
+                .andExpect(jsonPath("$.email").value(owner.getEmail()))
+                .andExpect(jsonPath("$.grade").value("BRONZE"))
+                .andExpect(jsonPath("$.createdAt").exists())
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.googleSubject").doesNotExist())
+                .andExpect(jsonPath("$.naverSubject").doesNotExist());
+    }
+
+    @Test
+    void allProfileEndpointsRequireAuthentication() throws Exception {
+        mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/users/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nickname\":\"Changed\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/users/me/password").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"Current1!\",\"newPassword\":\"NextPass2!\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void malformedTokenIsRejected() throws Exception {
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deletedUsersTokenIsRejected() throws Exception {
+        users.deleteById(owner.getId());
+        mvc.perform(get("/api/users/me").header("Authorization", token)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void nicknameOnlyUpdatePersistsAndKeepsOtherFields() throws Exception {
+        mvc.perform(body(patch("/api/users/me"), "{\"nickname\":\" Changed \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("Changed"))
+                .andExpect(jsonPath("$.name").value("Owner"));
+        User saved = users.findById(owner.getId()).orElseThrow();
+        assertThat(saved.getNickname()).isEqualTo("Changed");
+        assertThat(saved.getPassword()).isEqualTo(owner.getPassword());
+        assertThat(saved.getEmail()).isEqualTo(owner.getEmail());
+        assertThat(saved.getGrade()).isEqualTo(UserGrade.BRONZE);
+        assertThat(users.findById(other.getId()).orElseThrow().getNickname()).isEqualTo("Other");
+    }
+
+    @Test
+    void bothProfileFieldsCanBeUpdated() throws Exception {
+        mvc.perform(body(patch("/api/users/me"), "{\"name\":\" New name \",\"nickname\":\"New nickname\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("New name"))
+                .andExpect(jsonPath("$.nickname").value("New nickname"));
+    }
+
+    @Test
+    void suppliedUserIdGradeEmailAndPasswordCannotModifyProtectedFields() throws Exception {
+        mvc.perform(body(patch("/api/users/me"), "{\"id\":" + other.getId()
+                + ",\"email\":\"attacker@example.com\",\"grade\":\"ADMIN\",\"password\":\"Injected1!\",\"nickname\":\"Changed\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(owner.getId()))
+                .andExpect(jsonPath("$.grade").value("BRONZE"));
+        User saved = users.findById(owner.getId()).orElseThrow();
+        assertThat(saved.getEmail()).isEqualTo(owner.getEmail());
+        assertThat(saved.getPassword()).isEqualTo(owner.getPassword());
+        assertThat(users.findById(other.getId()).orElseThrow().getNickname()).isEqualTo("Other");
+    }
+
+    @Test
+    void emptyAndNullOnlyUpdatesReturn400() throws Exception {
+        for (String json : new String[]{"{}", "{\"name\":null,\"nickname\":null}"}) {
+            mvc.perform(body(patch("/api/users/me"), json)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void blankAndOversizedProfileFieldsReturn400WithoutSaving() throws Exception {
+        for (String json : new String[]{"{\"nickname\":\" \"}", "{\"name\":\"\"}",
+                "{\"name\":\"" + "x".repeat(31) + "\"}"}) {
+            mvc.perform(body(patch("/api/users/me"), json)).andExpect(status().isBadRequest());
+        }
+        assertThat(users.findById(owner.getId()).orElseThrow().getName()).isEqualTo("Owner");
+    }
+
+    @Test
+    void invalidJsonReturns400() throws Exception {
+        mvc.perform(body(patch("/api/users/me"), "{")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void correctCurrentPasswordChangesHashAndLoginCredentials() throws Exception {
+        mvc.perform(body(patch("/api/users/me/password"),
+                        "{\"currentPassword\":\"Current1!\",\"newPassword\":\"NextPass2!\"}"))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        User saved = users.findById(owner.getId()).orElseThrow();
+        assertThat(saved.getPassword()).isNotEqualTo("NextPass2!").isNotEqualTo(owner.getPassword());
+        assertThat(encoder.matches("NextPass2!", saved.getPassword())).isTrue();
+        assertThat(users.findById(other.getId()).orElseThrow().getPassword()).isEqualTo(other.getPassword());
+        mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + owner.getEmail() + "\",\"password\":\"Current1!\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + owner.getEmail() + "\",\"password\":\"NextPass2!\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").exists());
+    }
+
+    @Test
+    void wrongCurrentPasswordCannotChangeHash() throws Exception {
+        mvc.perform(body(patch("/api/users/me/password"),
+                        "{\"currentPassword\":\"WrongPass1!\",\"newPassword\":\"NextPass2!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
+        assertThat(users.findById(owner.getId()).orElseThrow().getPassword()).isEqualTo(owner.getPassword());
+    }
+
+    @Test
+    void missingPasswordFieldsAndWeakPasswordsAreRejected() throws Exception {
+        for (String json : new String[]{"{}", "{\"newPassword\":\"NextPass2!\"}",
+                "{\"currentPassword\":\"Current1!\"}",
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"password123\"}",
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"Ab1!\"}"}) {
+            mvc.perform(body(patch("/api/users/me/password"), json)).andExpect(status().isBadRequest());
+        }
+        assertThat(users.findById(owner.getId()).orElseThrow().getPassword()).isEqualTo(owner.getPassword());
+    }
+
+    @Test
+    void utf8PasswordsBeyondBcryptByteLimitAreRejected() throws Exception {
+        mvc.perform(body(patch("/api/users/me/password"),
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"" + "가".repeat(24) + "A1!\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(users.findById(owner.getId()).orElseThrow().getPassword()).isEqualTo(owner.getPassword());
+    }
+
+    @Test
+    void passwordAtBcryptByteLimitWorks() throws Exception {
+        String password = "a".repeat(69) + "A1!";
+        mvc.perform(body(patch("/api/users/me/password"),
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"" + password + "\"}"))
+                .andExpect(status().isNoContent());
+        assertThat(encoder.matches(password, users.findById(owner.getId()).orElseThrow().getPassword())).isTrue();
+    }
+
+    @Test
+    void oldPasswordCannotBeReusedForAnotherChange() throws Exception {
+        mvc.perform(body(patch("/api/users/me/password"),
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"NextPass2!\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(body(patch("/api/users/me/password"),
+                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"LaterPass3!\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(encoder.matches("NextPass2!", users.findById(owner.getId()).orElseThrow().getPassword())).isTrue();
+    }
+
+    @Test
+    void concurrentChangesRequireTheLatestCurrentPassword() throws Exception {
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> changeConcurrently("FirstPass2!", ready, start));
+            var second = executor.submit(() -> changeConcurrently("SecondPass3!", ready, start));
+            assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(java.util.List.of(first.get(10, java.util.concurrent.TimeUnit.SECONDS),
+                            second.get(10, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 400);
+            String hash = users.findById(owner.getId()).orElseThrow().getPassword();
+            assertThat(encoder.matches("FirstPass2!", hash) ^ encoder.matches("SecondPass3!", hash)).isTrue();
+        }
+    }
+
+    private int changeConcurrently(String newPassword, java.util.concurrent.CountDownLatch ready,
+                                   java.util.concurrent.CountDownLatch start) throws Exception {
+        ready.countDown();
+        if (!start.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Concurrent test did not start");
+        }
+        return mvc.perform(body(patch("/api/users/me/password"),
+                        "{\"currentPassword\":\"Current1!\",\"newPassword\":\"" + newPassword + "\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void swaggerDocumentsAllThreeEndpoints() throws Exception {
+        mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/users/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/users/me'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/users/me/password'].patch").exists());
+    }
+}
