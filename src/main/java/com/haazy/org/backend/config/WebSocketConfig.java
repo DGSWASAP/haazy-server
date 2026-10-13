@@ -18,6 +18,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws");
+        registry.addEndpoint("/ws")           // 순수 WebSocket (Postman, 브라우저 파일 직접 열기)
+                .setAllowedOriginPatterns("*");
+        registry.addEndpoint("/ws-sockjs")    // SockJS fallback (브라우저)
+                .setAllowedOriginPatterns("*")
+                .withSockJS();
     }
 }

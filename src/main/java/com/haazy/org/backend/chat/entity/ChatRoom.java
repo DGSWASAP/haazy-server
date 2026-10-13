@@ -23,7 +23,7 @@ public class ChatRoom {
     @Column(nullable = false, length = 100)
     private String name;
 
-    // 채팅방 참여자 username 목록 (당근처럼 1:1 채팅 → 최대 2명)
+    // 채팅방 참여자 username 목록 (1:1 채팅은 2명으로 생성되며, addParticipant()로 추가 가능)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "chat_room_participants", joinColumns = @JoinColumn(name = "chat_room_id"))
     @Column(name = "username", nullable = false, length = 50)
