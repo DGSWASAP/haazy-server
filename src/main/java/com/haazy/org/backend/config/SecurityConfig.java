@@ -52,11 +52,10 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
-                                "/ws/**",
-                                "/ws",
-                                "/api/chat/**",
                                 "/stomp-test.html"
                         ).permitAll()
+                        // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
+                        .requestMatchers("/ws/**", "/ws").permitAll()
                         .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
