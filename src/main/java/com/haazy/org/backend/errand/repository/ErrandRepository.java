@@ -1,7 +1,33 @@
 package com.haazy.org.backend.errand.repository;
 
 import com.haazy.org.backend.errand.entity.Errand;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ErrandRepository extends JpaRepository<Errand, Long> {
+
+    Page<Errand> findByCategoryId(Long categoryId, Pageable pageable);
+
+    Page<Errand> findByTitleContainingIgnoreCaseOrContentContainingIgnoreCase(
+            String titleKeyword,
+            String contentKeyword,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT e FROM Errand e
+            WHERE e.categoryId = :categoryId
+              AND (LOWER(e.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(e.content) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            """)
+    Page<Errand> searchByCategoryIdAndKeyword(
+            @Param("categoryId") Long categoryId,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    Page<Errand> findByRequesterId(Long requesterId, Pageable pageable);
 }

@@ -2,14 +2,19 @@ package com.haazy.org.backend.exception;
 
 import com.haazy.org.backend.chat.exception.ChatException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice
 @Slf4j
@@ -33,6 +38,10 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = ErrorCode.CHAT_ROOM_NOT_FOUND;
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, exception.getMessage(), request.getRequestURI()));
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, request.getRequestURI()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -59,9 +68,50 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(errorCode, message, request.getRequestURI()));
     }
 
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingRequestParameter(
+            MissingServletRequestParameterException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.VALIDATION_FAILED;
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ErrorResponse.of(errorCode, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleMethodValidationException(
+            HandlerMethodValidationException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = exception.isForReturnValue()
+                ? ErrorCode.INTERNAL_SERVER_ERROR
+                : ErrorCode.VALIDATION_FAILED;
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ErrorResponse.of(errorCode, request.getRequestURI()));
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<Void> handleNoResourceFoundException() {
         return ResponseEntity.notFound().build();
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatusException(
+            ResponseStatusException exception,
+            HttpServletRequest request
+    ) {
+        int status = exception.getStatusCode().value();
+        HttpStatus httpStatus = HttpStatus.resolve(status);
+        String code = httpStatus == null ? "HTTP_ERROR" : httpStatus.name();
+        String message = exception.getReason() == null ? "요청을 처리할 수 없습니다." : exception.getReason();
+        ErrorResponse response = new ErrorResponse(
+                LocalDateTime.now(),
+                status,
+                code,
+                message,
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(exception.getStatusCode()).body(response);
     }
 
     @ExceptionHandler(Exception.class)

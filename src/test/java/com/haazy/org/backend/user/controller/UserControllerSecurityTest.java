@@ -28,10 +28,13 @@ import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -149,7 +152,7 @@ class UserControllerSecurityTest {
     void unrelatedEndpointsStillRequireAuthentication() throws Exception {
         mockMvc.perform(get("/account/private"))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/auth/admin/search/someone"))
+        mockMvc.perform(get("/auth/admin/users/someone"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -158,7 +161,7 @@ class UserControllerSecurityTest {
         when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
-        mockMvc.perform(get("/auth/user/test")
+        mockMvc.perform(get("/auth/user/check-email")
                         .queryParam("email", "haazy@example.com"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.registered").value(true));
@@ -167,11 +170,42 @@ class UserControllerSecurityTest {
     }
 
     @Test
+    void registrationStatusRejectsMissingEmail() throws Exception {
+        mockMvc.perform(get("/auth/user/check-email"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.path").value("/auth/user/check-email"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "", "   "})
+    void registrationStatusRejectsInvalidEmail(String email) throws Exception {
+        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void registrationStatusRejectsEmailLongerThan254Characters() throws Exception {
+        String email = "a".repeat(64) + "@" + "b".repeat(63) + "."
+                + "c".repeat(63) + "." + "d".repeat(58) + ".com";
+        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
     void registrationStatusAllowsConfiguredOrigin() throws Exception {
         when(userService.getRegistrationStatus("haazy@example.com"))
                 .thenReturn(new RegistrationStatusResponse(true));
 
-        mockMvc.perform(get("/auth/user/test")
+        mockMvc.perform(get("/auth/user/check-email")
                         .queryParam("email", "haazy@example.com")
                         .header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
@@ -180,7 +214,7 @@ class UserControllerSecurityTest {
 
     @Test
     void preflightRequestAllowsConfiguredOriginAndMethod() throws Exception {
-        mockMvc.perform(options("/auth/user/test")
+        mockMvc.perform(options("/auth/user/check-email")
                         .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
@@ -208,6 +242,11 @@ class UserControllerSecurityTest {
         @Bean
         JwtProvider jwtProvider() {
             return mock(JwtProvider.class);
+        }
+
+        @Bean
+        UserRepository userRepository() {
+            return mock(UserRepository.class);
         }
     }
 }

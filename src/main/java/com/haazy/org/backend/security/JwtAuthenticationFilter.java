@@ -1,5 +1,7 @@
 package com.haazy.org.backend.security;
 
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -23,6 +25,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtProvider jwtProvider;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -35,14 +38,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null) {
             try {
                 Claims claims = jwtProvider.parseClaims(token);
-                JwtPrincipal principal = jwtProvider.getPrincipal(claims);
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                principal,
-                                null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + principal.grade()))
-                        );
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
+                User user = userRepository.findById(tokenPrincipal.id()).orElse(null);
+                if (user != null) {
+                    JwtPrincipal principal = new JwtPrincipal(
+                            user.getId(), user.getEmail(), user.getGrade().name());
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                    principal,
+                                    null,
+                                    List.of(new SimpleGrantedAuthority("ROLE_" + principal.grade()))
+                            );
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    SecurityContextHolder.clearContext();
+                }
             } catch (JwtException | IllegalArgumentException exception) {
                 SecurityContextHolder.clearContext();
             }

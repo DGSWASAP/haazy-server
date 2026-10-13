@@ -47,7 +47,7 @@ public class SecurityConfig {
                                 "/auth/user/naver-login",
                                 "/auth/user/naver/**",
                                 "/auth/user/signup",
-                                "/auth/user/test",
+                                "/auth/user/check-email",
                                 "/auth/user/login",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
