@@ -1,5 +1,6 @@
 package com.haazy.org.backend.exception;
 
+import com.haazy.org.backend.chat.exception.ChatException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
@@ -29,6 +30,14 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(errorCode, request.getRequestURI()));
     }
 
+    @ExceptionHandler(ChatException.class)
+    public ResponseEntity<ErrorResponse> handleChatException(
+            ChatException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.CHAT_ROOM_NOT_FOUND;
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ErrorResponse.of(errorCode, exception.getMessage(), request.getRequestURI()));
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(HttpServletRequest request) {
         return ResponseEntity.badRequest()
