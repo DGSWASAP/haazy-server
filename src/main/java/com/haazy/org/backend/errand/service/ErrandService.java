@@ -40,7 +40,11 @@ public class ErrandService {
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getErrands(String keyword, Long categoryId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = createPageable(page, size);
+        if (categoryId != null && categoryId < 1) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        keyword = keyword == null ? null : keyword.strip();
         Page<Errand> errands;
         boolean hasKeyword = keyword != null && !keyword.isBlank();
 
@@ -64,7 +68,7 @@ public class ErrandService {
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getMyErrands(Long requesterId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = createPageable(page, size);
         return errandRepository.findByRequesterId(requesterId, pageable)
                 .map(ErrandListResponseDto::from);
     }
@@ -82,6 +86,14 @@ public class ErrandService {
         Errand errand = findErrand(errandId);
         validateOwnerAndEditable(errand, requesterId);
         errandRepository.delete(errand);
+    }
+
+    private Pageable createPageable(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        return PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
     }
 
     private Errand findErrand(Long errandId) {
