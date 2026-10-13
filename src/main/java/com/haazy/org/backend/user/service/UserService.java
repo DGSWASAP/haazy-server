@@ -1,7 +1,5 @@
 package com.haazy.org.backend.user.service;
 
-import java.util.Locale;
-
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
 import com.haazy.org.backend.security.NaverOAuthClient;
@@ -37,7 +35,6 @@ public class UserService {
     private final GoogleEmailVerifier googleEmailVerifier;
     private final EmailVerificationService emailVerificationService;
 
-    @Transactional
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
@@ -46,7 +43,6 @@ public class UserService {
         emailVerificationService.send(email);
     }
 
-    @Transactional
     public EmailVerificationConfirmResponse confirmEmailVerification(
             EmailVerificationConfirmRequest request
     ) {
@@ -66,7 +62,7 @@ public class UserService {
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
-                .grade(DEFAULT_GRADE.name())
+                .grade(DEFAULT_GRADE)
                 .build();
 
         try {
@@ -136,7 +132,7 @@ public class UserService {
     }
 
     private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return EmailNormalizer.normalize(email);
     }
 
     private TokenResponse tokenFor(User user) {

@@ -20,6 +20,7 @@ import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
@@ -132,7 +133,7 @@ class UserServiceTest {
     @Test
     void googleLoginLinksMatchingVerifiedEmailAndReturnsToken() {
         User user = User.builder().id(1L).email("haazy@gmail.com")
-                .password("encoded").grade("BRONZE").build();
+                .password("encoded").grade(UserGrade.BRONZE).build();
         when(googleEmailVerifier.verify("token"))
                 .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-sub", "haazy@gmail.com"));
         when(userRepository.findByGoogleSubject("google-sub")).thenReturn(Optional.empty());
@@ -149,7 +150,7 @@ class UserServiceTest {
     @Test
     void naverLoginLinksMatchingVerifiedEmailAndReturnsToken() {
         User user = User.builder().id(1L).email("haazy@naver.com")
-                .password("encoded").grade("BRONZE").build();
+                .password("encoded").grade(UserGrade.BRONZE).build();
         var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
         when(userRepository.findByNaverSubject("naver-sub")).thenReturn(Optional.empty());
         when(userRepository.findByEmail("haazy@naver.com")).thenReturn(Optional.of(user));
@@ -164,7 +165,7 @@ class UserServiceTest {
     @Test
     void loginNormalizesEmail() {
         User user = User.builder().email("haazy@gmail.com")
-                .password(passwordEncoder.encode("Password1!")).grade("BRONZE").build();
+                .password(passwordEncoder.encode("Password1!")).grade(UserGrade.BRONZE).build();
         when(userRepository.findByEmail("haazy@gmail.com")).thenReturn(Optional.of(user));
         when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
         assertThat(userService.login(new LoginRequest("HAAZY@gmail.com", "Password1!")).accessToken())
@@ -197,7 +198,7 @@ class UserServiceTest {
                 .password(passwordEncoder.encode("password123"))
                 .name("홍길동")
                 .nickname("길동")
-                .grade("BRONZE")
+                .grade(UserGrade.BRONZE)
                 .build();
         when(userRepository.findByEmail("haazy@example.com")).thenReturn(Optional.of(user));
         when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
@@ -215,7 +216,7 @@ class UserServiceTest {
         User user = User.builder()
                 .email("haazy@example.com")
                 .password(passwordEncoder.encode("password123"))
-                .grade("BRONZE")
+                .grade(UserGrade.BRONZE)
                 .build();
         when(userRepository.findByEmail("haazy@example.com")).thenReturn(Optional.of(user));
 
