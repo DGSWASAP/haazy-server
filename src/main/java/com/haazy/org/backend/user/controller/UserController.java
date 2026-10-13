@@ -26,13 +26,11 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/auth/user")
 @RequiredArgsConstructor
-@Validated
 @Tag(name = "사용자 인증", description = "이메일 인증, 회원가입, 가입 여부 확인 및 로그인 API. 모두 인증 없이 호출할 수 있습니다.")
 @SecurityRequirements
 public class UserController {
