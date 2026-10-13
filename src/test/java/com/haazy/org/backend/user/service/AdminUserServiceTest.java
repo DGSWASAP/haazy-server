@@ -43,7 +43,7 @@ class AdminUserServiceTest {
     @Test
     void createEncryptsPasswordAndSavesRequestedGrade() {
         CreateRequest request = new CreateRequest(
-                "managed@example.com", "Password1!", "홍길동", "길동", UserGrade.SILVER);
+                " Managed@Example.COM ", "Password1!", "홍길동", "길동", UserGrade.SILVER);
         when(userRepository.existsByEmail("managed@example.com")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -53,6 +53,7 @@ class AdminUserServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
         User savedUser = captor.getValue();
+        assertThat(savedUser.getEmail()).isEqualTo("managed@example.com");
         assertThat(passwordEncoder.matches("Password1!", savedUser.getPassword())).isTrue();
         assertThat(response.grade()).isEqualTo("SILVER");
     }
@@ -75,7 +76,7 @@ class AdminUserServiceTest {
         User user = user(2L, "managed@example.com", UserGrade.SILVER);
         when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        Response response = adminUserService.getByEmail("managed@example.com");
+        Response response = adminUserService.getByEmail(" Managed@Example.COM ");
 
         assertThat(response.id()).isEqualTo(2L);
         assertThat(response.email()).isEqualTo("managed@example.com");
@@ -98,7 +99,7 @@ class AdminUserServiceTest {
         when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
         Response response = adminUserService.update(
-                "managed@example.com", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
+                " Managed@Example.COM ", new UpdateRequest("김관리", "관리됨", UserGrade.GOLD));
 
         assertThat(response.email()).isEqualTo("managed@example.com");
         assertThat(response.name()).isEqualTo("김관리");
@@ -148,7 +149,7 @@ class AdminUserServiceTest {
         User user = user(2L, "managed@example.com", UserGrade.BRONZE);
         when(userRepository.findByEmail("managed@example.com")).thenReturn(Optional.of(user));
 
-        adminUserService.delete("managed@example.com", "admin@example.com");
+        adminUserService.delete(" Managed@Example.COM ", 1L);
 
         verify(userRepository).delete(user);
     }
@@ -158,7 +159,7 @@ class AdminUserServiceTest {
         User admin = user(1L, "admin@example.com", UserGrade.ADMIN);
         when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
 
-        assertThatThrownBy(() -> adminUserService.delete("admin@example.com", "admin@example.com"))
+        assertThatThrownBy(() -> adminUserService.delete(" ADMIN@example.com ", 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.SELF_DELETION_NOT_ALLOWED));
@@ -169,7 +170,7 @@ class AdminUserServiceTest {
     void deleteRejectsUnknownEmail() {
         when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", "admin@example.com"))
+        assertThatThrownBy(() -> adminUserService.delete("unknown@example.com", 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.USER_NOT_FOUND));
@@ -182,7 +183,7 @@ class AdminUserServiceTest {
                 .password("encoded-password")
                 .name("홍길동")
                 .nickname("길동")
-                .grade(grade.name())
+                .grade(grade)
                 .build();
     }
 }

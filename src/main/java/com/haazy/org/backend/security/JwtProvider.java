@@ -34,7 +34,7 @@ public class JwtProvider {
                 .subject(user.getEmail())
                 .claim("id", user.getId())
                 .claim("email", user.getEmail())
-                .claim("grade", user.getGrade())
+                .claim("grade", user.getGrade().name())
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
                 .signWith(secretKey)
