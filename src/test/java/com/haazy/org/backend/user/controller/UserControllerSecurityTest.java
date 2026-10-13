@@ -33,6 +33,8 @@ import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -165,6 +167,37 @@ class UserControllerSecurityTest {
                 .andExpect(jsonPath("$.registered").value(true));
 
         verify(userService).getRegistrationStatus("haazy@example.com");
+    }
+
+    @Test
+    void registrationStatusRejectsMissingEmail() throws Exception {
+        mockMvc.perform(get("/auth/user/check-email"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.path").value("/auth/user/check-email"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "", "   "})
+    void registrationStatusRejectsInvalidEmail(String email) throws Exception {
+        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void registrationStatusRejectsEmailLongerThan254Characters() throws Exception {
+        String email = "a".repeat(64) + "@" + "b".repeat(63) + "."
+                + "c".repeat(63) + "." + "d".repeat(58) + ".com";
+        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verifyNoInteractions(userService);
     }
 
     @Test
