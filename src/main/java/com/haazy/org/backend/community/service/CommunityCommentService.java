@@ -81,6 +81,7 @@ public class CommunityCommentService {
     public void delete(Long postId, Long commentId, Long authorId) {
         CommunityComment comment = getComment(postId, commentId);
         validateAuthor(comment, authorId);
+        communityCommentRepository.deleteAllByParentId(commentId);
         communityCommentRepository.delete(comment);
     }
 

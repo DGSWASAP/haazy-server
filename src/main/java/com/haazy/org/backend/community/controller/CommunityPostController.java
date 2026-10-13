@@ -40,7 +40,8 @@ public class CommunityPostController {
             @ApiResponse(responseCode = "201", description = "작성 완료",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = Response.class))),
             @ApiResponse(responseCode = "400", description = "필수 입력값이 없거나 형식이 잘못됨"),
-            @ApiResponse(responseCode = "401", description = "인증 필요")
+            @ApiResponse(responseCode = "401", description = "인증 필요"),
+            @ApiResponse(responseCode = "404", description = "카테고리 없음")
     })
     public ResponseEntity<Response> create(
             @AuthenticationPrincipal JwtPrincipal principal,
@@ -87,7 +88,7 @@ public class CommunityPostController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "게시글 삭제", description = "작성자만 삭제할 수 있습니다.")
+    @Operation(summary = "게시글 삭제", description = "작성자만 삭제할 수 있습니다. 댓글·대댓글·좋아요도 함께 삭제됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 완료"),
             @ApiResponse(responseCode = "403", description = "작성자가 아님"),
