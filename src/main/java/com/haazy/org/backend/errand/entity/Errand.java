@@ -55,4 +55,11 @@ public class Errand {
         this.status = "MATCHING";
         this.createdAt = LocalDateTime.now();
     }
+
+    public void update(Long categoryId, String title, String content, Integer price) {
+        this.categoryId = categoryId;
+        this.title = title;
+        this.content = content;
+        this.price = price;
+    }
 }
