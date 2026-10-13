@@ -38,6 +38,8 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = ErrorCode.CHAT_ROOM_NOT_FOUND;
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, exception.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(HttpServletRequest request) {
         return ResponseEntity.badRequest()

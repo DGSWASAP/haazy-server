@@ -82,6 +82,14 @@ public class User {
         }
     }
 
+    public void updateProfile(String name, String nickname) {
+        update(name, nickname, null);
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
     public void linkGoogleAccount(String subject) {
         if (googleSubject != null && !googleSubject.equals(subject)) {
             throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
