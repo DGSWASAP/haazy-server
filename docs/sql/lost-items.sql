@@ -1,3 +1,11 @@
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS name VARCHAR(100) NULL AFTER id;
+
+UPDATE categories
+SET name = CONCAT(type, '-', id)
+WHERE name IS NULL OR TRIM(name) = '';
+
+ALTER TABLE categories MODIFY COLUMN name VARCHAR(100) NOT NULL;
+
 INSERT INTO categories (name, type)
 SELECT '전자기기', 'LOST'
 WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = '전자기기' AND UPPER(type) = 'LOST');

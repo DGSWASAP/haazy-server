@@ -17,6 +17,9 @@ public class Category {
     @Id
     private Long id;
 
+    @Column(nullable = false, length = 100)
+    private String name;
+
     @Column(nullable = false)
     private String type;
 }
