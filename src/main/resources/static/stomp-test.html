@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>STOMP 채팅 테스트</title>
+  <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+  <style>
+    body { font-family: monospace; max-width: 700px; margin: 40px auto; padding: 0 20px; }
+    #log { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 10px; background: #f9f9f9; margin-bottom: 12px; }
+    .recv { color: #0070f3; } .sent { color: #333; } .err { color: red; } .sys { color: green; }
+    input, button { padding: 6px 10px; margin: 4px 2px; }
+    input[type=text] { width: 180px; }
+    #msgInput { width: 300px; }
+  </style>
+</head>
+<body>
+  <h2>STOMP 채팅 테스트</h2>
+
+  <div>
+    <input type="text" id="roomId" value="2" placeholder="채팅방 ID" />
+    <input type="text" id="username" value="userA" placeholder="username" />
+    <button onclick="connect()">Connect & Subscribe</button>
+    <button onclick="disconnect()">Disconnect</button>
+  </div>
+
+  <div style="margin-top:12px">
+    <input type="text" id="msgInput" value="안녕하세요" placeholder="메시지 입력" />
+    <button onclick="sendMsg()">Send</button>
+  </div>
+
+  <div id="log" style="margin-top:12px"></div>
+
+  <script>
+    let client;
+
+    function log(msg, cls = '') {
+      const el = document.getElementById('log');
+      el.innerHTML += `<div class="${cls}">${new Date().toLocaleTimeString()} ${msg}</div>`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function connect() {
+      const roomId = document.getElementById('roomId').value;
+      client = new StompJs.Client({
+        brokerURL: 'ws://localhost:8080/ws',
+        onConnect: () => {
+          log('✅ CONNECTED', 'sys');
+          client.subscribe(`/topic/chat.${roomId}`, (msg) => {
+            log('📩 수신: ' + msg.body, 'recv');
+          });
+          log(`📌 SUBSCRIBED → /topic/chat.${roomId}`, 'sys');
+        },
+        onStompError: (frame) => log('❌ STOMP ERROR: ' + frame.headers['message'], 'err'),
+        onDisconnect: () => log('🔌 DISCONNECTED', 'sys'),
+        onWebSocketError: (e) => log('❌ WS ERROR: ' + e, 'err'),
+      });
+      client.activate();
+      log('🔄 Connecting...', 'sys');
+    }
+
+    function disconnect() {
+      if (client) client.deactivate();
+    }
+
+    function sendMsg() {
+      if (!client || !client.connected) { log('먼저 Connect 하세요', 'err'); return; }
+      const roomId = document.getElementById('roomId').value;
+      const username = document.getElementById('username').value;
+      const content = document.getElementById('msgInput').value;
+      const body = JSON.stringify({ username, content });
+      client.publish({ destination: `/app/chat.${roomId}`, body });
+      log('⬆️ 전송: ' + body, 'sent');
+    }
+  </script>
+</body>
+</html>
