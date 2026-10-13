@@ -4,6 +4,8 @@ import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
 import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
 import com.haazy.org.backend.community.entity.CommunityPost;
+import com.haazy.org.backend.community.repository.CommunityCommentRepository;
+import com.haazy.org.backend.community.repository.CommunityLikeRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +21,12 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 public class CommunityPostService {
 
     private final CommunityPostRepository communityPostRepository;
+    private final CommunityCommentRepository communityCommentRepository;
+    private final CommunityLikeRepository communityLikeRepository;
 
     @Transactional
     public Response create(Long authorId, CreateRequest request) {
+        validateCategoryExists(request.categoryId());
         CommunityPost post = CommunityPost.builder()
                 .authorId(authorId)
                 .categoryId(request.categoryId())
@@ -54,7 +59,15 @@ public class CommunityPostService {
     public void delete(Long id, Long authorId) {
         CommunityPost post = getPost(id);
         validateAuthor(post, authorId);
+        communityCommentRepository.deleteAllByPostId(id);
+        communityLikeRepository.deleteAllByPostId(id);
         communityPostRepository.delete(post);
+    }
+
+    private void validateCategoryExists(Long categoryId) {
+        if (communityPostRepository.countCategoryById(categoryId) == 0) {
+            throw new ResponseStatusException(NOT_FOUND, "카테고리를 찾을 수 없습니다.");
+        }
     }
 
     private CommunityPost getPost(Long id) {
