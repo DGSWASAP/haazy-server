@@ -241,6 +241,7 @@ class CommunityCommentServiceTest {
 
         communityCommentService.delete(10L, 1L, 3L);
 
+        verify(communityCommentRepository).deleteAllByParentId(1L);
         verify(communityCommentRepository).delete(comment);
     }
 
