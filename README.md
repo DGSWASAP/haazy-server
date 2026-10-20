@@ -12,3 +12,9 @@
 `user-id-to-email.sql`은 `user_id`만 있는 상태, `email`만 있는 상태, 두 컬럼이 함께 있는
 상태를 처리하며 재실행할 수 있습니다. 두 컬럼의 값이 충돌하거나 이메일 중복이 있으면
 데이터 손실을 막기 위해 중단됩니다. 자세한 내용은 `src/main/java/com/haazy/org/backend/user/README.md`를 참고합니다.
+
+## AI 사진 글쓰기
+
+Gemma 4로 사진에서 게시글 제목·본문 초안을 생성합니다.
+로그인 후 `/account/index.html`에서 사용할 수 있습니다.
+Google Gemini API 키 설정과 API 사용법은 [AI 사진 글쓰기 안내](docs/ai-photo-drafts.md)를 참고하세요.

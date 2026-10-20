@@ -14,6 +14,11 @@ spring:
         show_sql: false
     open-in-view: false
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
     port: ${MAIL_PORT:587}
@@ -39,6 +44,12 @@ naver:
   redirect-uri: ${NAVER_REDIRECT_URI:http://localhost:8080/auth/user/naver/callback}
 
 app:
+  ai:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemma-4-26b-a4b-it}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    min-request-interval: 10s
+    max-concurrent-requests: 2
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
 

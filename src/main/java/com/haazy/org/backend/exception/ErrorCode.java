@@ -24,6 +24,17 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
     EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
 
+    AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "AI 글쓰기를 사용할 수 없습니다. 서버의 API 설정을 확인하거나 잠시 후 다시 시도해주세요."),
+    AI_INVALID_IMAGE(HttpStatus.BAD_REQUEST, "AI_INVALID_IMAGE", "정상적인 JPEG 또는 PNG 사진을 선택해주세요. 최대 2000만 화소까지 지원합니다."),
+    AI_IMAGE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "AI_IMAGE_TOO_LARGE", "사진 용량은 5MiB 이하여야 합니다."),
+    AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMITED", "AI 요청이 많습니다. 10초 이상 기다린 뒤 다시 시도해주세요."),
+    AI_PROVIDER_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_RATE_LIMITED", "Google AI 서비스의 호출 한도를 초과했습니다. 잠시 후 다시 시도하거나 Google AI Studio에서 사용량과 한도를 확인해주세요."),
+    AI_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "AI_TIMEOUT", "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해주세요."),
+    AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_ERROR", "AI 서비스에서 오류가 발생했습니다. 잠시 후 다시 시도해주세요."),
+    AI_INVALID_RESPONSE(HttpStatus.BAD_GATEWAY, "AI_INVALID_RESPONSE", "AI가 올바른 초안을 만들지 못했습니다. 다시 시도해주세요."),
+    AI_RESPONSE_INCOMPLETE(HttpStatus.BAD_GATEWAY, "AI_RESPONSE_INCOMPLETE", "AI 응답이 중간에 끊겼습니다. 추가 메모를 짧게 줄이거나 잠시 후 다시 시도해주세요."),
+    AI_CONTENT_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY, "AI_CONTENT_REJECTED", "AI 서비스가 이 사진을 처리하지 못했습니다. 다른 사진을 선택해주세요."),
+
     CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_ROOM_NOT_FOUND", "채팅방을 찾을 수 없습니다."),
     CHAT_ROOM_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_ROOM_NAME_REQUIRED", "채팅방 이름은 필수입니다."),
     CHAT_MESSAGE_CONTENT_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_MESSAGE_CONTENT_REQUIRED", "메시지 내용은 필수입니다."),
