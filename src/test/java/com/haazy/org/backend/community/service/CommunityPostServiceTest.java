@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.haazy.org.backend.category.repository.CategoryRepository;
 import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
 import com.haazy.org.backend.community.entity.CommunityPost;
@@ -30,6 +31,9 @@ import org.springframework.web.server.ResponseStatusException;
 class CommunityPostServiceTest {
 
     @Mock
+    private CategoryRepository categoryRepository;
+
+    @Mock
     private CommunityPostRepository communityPostRepository;
 
     @Mock
@@ -43,6 +47,7 @@ class CommunityPostServiceTest {
     @BeforeEach
     void setUp() {
         communityPostService = new CommunityPostService(
+                categoryRepository,
                 communityPostRepository,
                 communityCommentRepository,
                 communityLikeRepository
@@ -51,7 +56,7 @@ class CommunityPostServiceTest {
 
     @Test
     void createsPostWhenCategoryExists() {
-        when(communityPostRepository.countCategoryById(4L)).thenReturn(1L);
+        when(categoryRepository.existsById(4L)).thenReturn(true);
         when(communityPostRepository.save(any(CommunityPost.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -66,7 +71,7 @@ class CommunityPostServiceTest {
 
     @Test
     void rejectsPostWhenCategoryDoesNotExist() {
-        when(communityPostRepository.countCategoryById(999L)).thenReturn(0L);
+        when(categoryRepository.existsById(999L)).thenReturn(false);
 
         assertThatThrownBy(() -> communityPostService.create(
                 7L, new CreateRequest(999L, "제목", "내용")))

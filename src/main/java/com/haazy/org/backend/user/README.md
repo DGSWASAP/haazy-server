@@ -13,6 +13,33 @@
 - `security`: JWT 생성·검증과 401/403 처리
 - `service`: 사용자 관련 비즈니스 로직
 
+## DB SQL 적용 순서
+
+`docs/sql/google-email-signup.sql`은 이미 배포됐을 수 있는 기존 마이그레이션이므로
+내용을 변경하거나 이미 적용한 DB에 다시 실행하지 않습니다.
+
+### 신규 DB
+
+현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`, `google_subject`,
+`naver_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`,
+`user-id-to-email.sql`, `naver-login.sql`은 적용하지 않고 다음만 적용합니다.
+
+1. `docs/sql/email-verification.sql`
+
+### 기존 DB
+
+다음 순서로 적용합니다. 이미 적용한 단발성 SQL은 건너뜁니다.
+
+1. `docs/sql/google-email-signup.sql` — 아직 `user_id`만 있고 이 SQL을 적용한 적이 없는 DB에만 1회 적용
+2. `docs/sql/user-id-to-email.sql` — 모든 기존 DB에 적용; `user_id`/`email` 어느 상태에서도 재실행 가능
+3. `docs/sql/email-verification.sql` — 이메일 인증 테이블이 없는 경우 적용
+4. `docs/sql/naver-login.sql` — `naver_subject`가 없는 경우 1회 적용
+
+후속 `user-id-to-email.sql`은 두 컬럼이 함께 있으면 비어 있는 `email`에 `user_id`를
+복사한 뒤 `user_id`를 제거하고, `email`의 `NOT NULL` 및 유니크 제약을 보장합니다.
+두 컬럼에 서로 다른 값이 이미 들어 있거나 이메일 중복이 있으면 데이터 손실을 막기 위해
+중단되므로 해당 데이터를 정리한 뒤 다시 실행합니다.
+
 ## 사용자 등급
 
 - `BRONZE`
@@ -111,6 +138,8 @@ NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
 ```
 
 첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
+웹의 네이버 로그인 버튼은 기존 네이버 세션으로 자동 로그인하지 않고 다시 인증 화면을 열어
+다른 네이버 아이디를 입력할 수 있게 합니다.
 기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
 
 Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
@@ -147,7 +176,7 @@ Authorization: Bearer {accessToken}
 ### 사용자 등록
 
 ```http
-POST /auth/admin/add
+POST /auth/admin/users
 Content-Type: application/json
 
 {
@@ -166,7 +195,7 @@ Content-Type: application/json
 ### 사용자 조회
 
 ```http
-GET /auth/admin/search/{email}
+GET /auth/admin/users/{email}
 ```
 
 - 성공: `200 OK`
@@ -176,7 +205,7 @@ GET /auth/admin/search/{email}
 ### 사용자 수정
 
 ```http
-PUT /auth/admin/revise/{email}
+PATCH /auth/admin/users/{email}
 Content-Type: application/json
 
 {
@@ -193,7 +222,7 @@ Content-Type: application/json
 ### 사용자 삭제
 
 ```http
-DELETE /auth/admin/delete/{email}
+DELETE /auth/admin/users/{email}
 ```
 
 - 성공: `204 No Content`
@@ -214,7 +243,7 @@ DELETE /auth/admin/delete/{email}
   "status": 403,
   "code": "FORBIDDEN",
   "message": "접근 권한이 없습니다.",
-  "path": "/auth/admin/add"
+  "path": "/auth/admin/users"
 }
 ```
 
@@ -304,8 +333,51 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
 - 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
-- 기존 DB에는 `docs/sql/google-email-signup.sql`, `docs/sql/email-verification.sql`, `docs/sql/naver-login.sql` 적용이 필요합니다.
+- 기존 DB의 SQL 적용 순서는 이 문서의 `DB SQL 적용 순서`를 따릅니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
   Swagger나 다른 화면으로 로그인 상태를 공유하지 않습니다.
 - 공개 설정 API `GET /auth/user/google-config`는 공개 식별자인 Client ID만 반환합니다.
   Google 서명과 이메일은 Google 간편 로그인 API에서 검증합니다.
+
+
+## 내 정보 관리 (마이페이지)
+
+모든 요청에 `Authorization: Bearer {accessToken}`이 필요합니다. 사용자 ID는 JWT에서
+가져오며 다른 회원의 ID를 지정하는 매개변수는 받지 않습니다.
+
+| 메서드 | 경로 | 동작 | 성공 응답 |
+|---|---|---|---|
+| GET | `/api/users/me` | 본인 정보 조회 | 200, ID·이메일·이름·닉네임·등급·가입일 |
+| PATCH | `/api/users/me` | 이름·닉네임 일부 수정 | 200, 수정된 본인 정보 |
+| PATCH | `/api/users/me/password` | 현재 비밀번호 확인 후 변경 | 204, 본문 없음 |
+
+이름과 닉네임은 최대 30자이며 앞뒤 공백을 제거합니다. 둘 중 최소 한 개 값을
+보내야 하며 공백만 있는 값은 400입니다. 생략하거나 null로 보낸 필드는 유지됩니다.
+이메일·등급·비밀번호·다른 회원의 ID는 프로필 수정으로 변경할 수 없습니다.
+
+```json
+{"nickname": "새별명"}
+```
+
+비밀번호 변경은 현재 비밀번호와 새 비밀번호를 함께 보냅니다. JWT 인증만으로는
+변경할 수 없으며, 현재 비밀번호를 저장된 BCrypt 해시와 비교한 뒤 변경합니다.
+현재 비밀번호가 다르면 400과 `INVALID_CURRENT_PASSWORD`를 반환하고 기존 값은
+유지합니다. 새 비밀번호는 가입 정책과 같이 8~72자이며 영문·숫자·특수문자를
+각각 포함해야 합니다. BCrypt 제한에 따라 UTF-8 인코딩 길이도 72바이트 이하여야 합니다.
+
+```json
+{"currentPassword": "Current1!", "newPassword": "NextPass2!"}
+```
+
+동시에 비밀번호 변경을 요청하면 사용자 행을 잠가 현재 비밀번호 확인과 변경을
+같은 트랜잭션에서 처리합니다. 비밀번호 변경 후 기존 비밀번호 로그인은 거부됩니다.
+이미 발급한 JWT의 만료/무효화 정책은 기존 동작을 따릅니다.
+
+추가 DB 컬럼이나 운영 DB 마이그레이션은 필요하지 않습니다.
+
+### 테스트
+
+Java 21에서 `./gradlew test`로 실행합니다. `src/test/resources/application.yml`은
+테스트 전용 H2 DB와 테스트 JWT 키를 사용하므로 운영 DB와 .env가 필요하지 않습니다.
+마이페이지 검증에는 비인증 요청·비공개 필드 제외·본인만 수정·입력값 오류·암호화
+저장·잘못된 현재 비밀번호·변경 후 로그인·동시 비밀번호 변경을 포함합니다.

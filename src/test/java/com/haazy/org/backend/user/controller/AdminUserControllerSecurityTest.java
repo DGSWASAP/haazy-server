@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,9 +25,11 @@ import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.AdminUserService;
 import jakarta.servlet.Filter;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,11 +80,15 @@ class AdminUserControllerSecurityTest {
     @Autowired
     private JwtProvider jwtProvider;
 
+    @Autowired
+    private UserRepository userRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         reset(adminUserService);
+        reset(userRepository);
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(springSecurityFilterChain)
                 .build();
@@ -92,7 +98,7 @@ class AdminUserControllerSecurityTest {
     void adminCanCreateUser() throws Exception {
         when(adminUserService.create(any(CreateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(post("/auth/admin/add")
+        mockMvc.perform(post("/auth/admin/users")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
@@ -104,7 +110,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotCreateUser() throws Exception {
-        mockMvc.perform(post("/auth/admin/add")
+        mockMvc.perform(post("/auth/admin/users")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
@@ -115,10 +121,40 @@ class AdminUserControllerSecurityTest {
     }
 
     @Test
+    void downgradedAdminTokenCannotCreateUser() throws Exception {
+        String token = jwtProvider.createAccessToken(user(UserGrade.ADMIN));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user(UserGrade.BRONZE)));
+
+        mockMvc.perform(post("/auth/admin/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void deletedUserTokenCannotCreateUser() throws Exception {
+        String token = jwtProvider.createAccessToken(user(UserGrade.ADMIN));
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/auth/admin/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
     void adminCanGetUserByEmail() throws Exception {
         when(adminUserService.getByEmail("managed@example.com")).thenReturn(response());
 
-        mockMvc.perform(get("/auth/admin/search/managed@example.com")
+        mockMvc.perform(get("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("managed@example.com"));
@@ -128,7 +164,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotGetUserByEmail() throws Exception {
-        mockMvc.perform(get("/auth/admin/search/managed@example.com")
+        mockMvc.perform(get("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -140,7 +176,7 @@ class AdminUserControllerSecurityTest {
     void adminCanUpdateUser() throws Exception {
         when(adminUserService.update(eq("managed@example.com"), any(UpdateRequest.class))).thenReturn(response());
 
-        mockMvc.perform(put("/auth/admin/revise/managed@example.com")
+        mockMvc.perform(patch("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -152,7 +188,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void regularUserCannotUpdateUser() throws Exception {
-        mockMvc.perform(put("/auth/admin/revise/managed@example.com")
+        mockMvc.perform(patch("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY))
@@ -164,16 +200,16 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void adminCanDeleteUser() throws Exception {
-        mockMvc.perform(delete("/auth/admin/delete/managed@example.com")
+        mockMvc.perform(delete("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isNoContent());
 
-        verify(adminUserService).delete("managed@example.com", "requester@example.com");
+        verify(adminUserService).delete("managed@example.com", 1L);
     }
 
     @Test
     void regularUserCannotDeleteUser() throws Exception {
-        mockMvc.perform(delete("/auth/admin/delete/managed@example.com")
+        mockMvc.perform(delete("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.BRONZE)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -183,7 +219,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void unauthenticatedRequestReturnsUnauthorized() throws Exception {
-        mockMvc.perform(post("/auth/admin/add")
+        mockMvc.perform(post("/auth/admin/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
                 .andExpect(status().isUnauthorized())
@@ -193,15 +229,20 @@ class AdminUserControllerSecurityTest {
     }
 
     private String bearerToken(UserGrade grade) {
-        User user = User.builder()
+        User user = user(grade);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        return "Bearer " + jwtProvider.createAccessToken(user);
+    }
+
+    private User user(UserGrade grade) {
+        return User.builder()
                 .id(1L)
                 .email("requester@example.com")
                 .password("encoded-password")
                 .name("요청자")
                 .nickname("요청자")
-                .grade(grade.name())
+                .grade(grade)
                 .build();
-        return "Bearer " + jwtProvider.createAccessToken(user);
     }
 
     private Response response() {
@@ -236,6 +277,11 @@ class AdminUserControllerSecurityTest {
         @Bean
         JwtProvider jwtProvider() {
             return new JwtProvider(SECRET, 3_600_000L);
+        }
+
+        @Bean
+        UserRepository userRepository() {
+            return mock(UserRepository.class);
         }
     }
 }

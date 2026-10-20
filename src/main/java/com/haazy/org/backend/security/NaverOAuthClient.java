@@ -53,6 +53,7 @@ public class NaverOAuthClient {
                 .queryParam("client_id", clientId)
                 .queryParam("redirect_uri", redirectUri)
                 .queryParam("state", state)
+                .queryParam("auth_type", "reauthenticate")
                 .build().encode(StandardCharsets.UTF_8).toUriString();
     }
 

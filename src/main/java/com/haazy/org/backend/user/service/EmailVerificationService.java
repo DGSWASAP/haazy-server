@@ -11,7 +11,6 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -20,6 +19,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +33,7 @@ public class EmailVerificationService {
     private final EmailVerificationRepository repository;
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -43,21 +44,20 @@ public class EmailVerificationService {
     @Value("${app.mail.from:}")
     private String mailFrom;
 
-    @Transactional
     public void send(String rawEmail) {
         if (mailUsername.isBlank() || mailPassword.isBlank() || mailFrom.isBlank()) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
         String email = normalize(rawEmail);
-        LocalDateTime now = LocalDateTime.now();
-        EmailVerification verification = repository.findByEmailForUpdate(email)
-                .orElseGet(() -> new EmailVerification(email));
-        if (verification.getLastSentAt() != null
-                && verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
+        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+
+        // DB 트랜잭션: rate-limit 검사 및 인증 코드 저장 (트랜잭션 커밋 후 메일 발송)
+        PreparedCode preparedCode = transactionTemplate.execute(status -> prepareCode(email, code));
+        if (preparedCode == null) {
+            throw new IllegalStateException("Email verification transaction returned no result");
         }
 
-        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        // 트랜잭션 외부: 외부 SMTP 통신으로 DB 커넥션/락을 물고 있지 않음
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(email);
@@ -67,33 +67,85 @@ public class EmailVerificationService {
         try {
             mailSender.send(message);
         } catch (MailException exception) {
+            transactionTemplate.executeWithoutResult(
+                    status -> restorePreviousState(email, preparedCode));
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
-        verification.issueCode(passwordEncoder.encode(code), now, now.plusMinutes(CODE_VALID_MINUTES));
-        repository.save(verification);
     }
 
-    @Transactional(noRollbackFor = BusinessException.class)
+    private PreparedCode prepareCode(String email, String code) {
+        LocalDateTime now = LocalDateTime.now();
+        EmailVerification verification = repository.findByEmailForUpdate(email).orElse(null);
+        if (verification != null && verification.getLastSentAt() != null
+                && verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)) {
+            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
+        }
+        VerificationState previousState = verification == null
+                ? null
+                : VerificationState.from(verification);
+        if (verification == null) {
+            verification = new EmailVerification(email);
+        }
+        String codeHash = passwordEncoder.encode(code);
+        verification.issueCode(codeHash, now, now.plusMinutes(CODE_VALID_MINUTES));
+        repository.save(verification);
+        return new PreparedCode(codeHash, previousState);
+    }
+
+    private void restorePreviousState(String email, PreparedCode preparedCode) {
+        EmailVerification verification = repository.findByEmailForUpdate(email).orElse(null);
+        if (verification == null || !verification.getCodeHash().equals(preparedCode.codeHash())) {
+            return;
+        }
+        VerificationState previousState = preparedCode.previousState();
+        if (previousState == null) {
+            repository.delete(verification);
+            return;
+        }
+        verification.restore(
+                previousState.codeHash(),
+                previousState.codeExpiresAt(),
+                previousState.attempts(),
+                previousState.lastSentAt(),
+                previousState.signupTokenHash(),
+                previousState.verifiedUntil());
+    }
+
     public EmailVerificationConfirmResponse confirm(String rawEmail, String code) {
         String email = normalize(rawEmail);
+        ConfirmResult result = transactionTemplate.execute(status -> confirmCode(email, code));
+        if (result == null) {
+            throw new IllegalStateException("Email verification transaction returned no result");
+        }
+        if (result.errorCode() != null) {
+            throw new BusinessException(result.errorCode());
+        }
+        return result.response();
+    }
+
+    private ConfirmResult confirmCode(String email, String code) {
         EmailVerification verification = repository.findByEmailForUpdate(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND));
+                .orElse(null);
+        if (verification == null) {
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND);
+        }
         LocalDateTime now = LocalDateTime.now();
         if (verification.getCodeExpiresAt().isBefore(now)) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (verification.getAttempts() >= MAX_ATTEMPTS) {
-            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (!passwordEncoder.matches(code, verification.getCodeHash())) {
             verification.recordFailedAttempt();
-            throw new BusinessException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+            return ConfirmResult.failure(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
         }
         byte[] tokenBytes = new byte[32];
         RANDOM.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         verification.markVerified(hash(token), now.plusMinutes(TOKEN_VALID_MINUTES));
-        return new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L);
+        return ConfirmResult.success(
+                new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L));
     }
 
     @Transactional
@@ -112,7 +164,7 @@ public class EmailVerificationService {
     }
 
     public String normalize(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return EmailNormalizer.normalize(email);
     }
 
     private String hash(String value) {
@@ -122,6 +174,38 @@ public class EmailVerificationService {
             return java.util.HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    private record ConfirmResult(EmailVerificationConfirmResponse response, ErrorCode errorCode) {
+        private static ConfirmResult success(EmailVerificationConfirmResponse response) {
+            return new ConfirmResult(response, null);
+        }
+
+        private static ConfirmResult failure(ErrorCode errorCode) {
+            return new ConfirmResult(null, errorCode);
+        }
+    }
+
+    private record PreparedCode(String codeHash, VerificationState previousState) {
+    }
+
+    private record VerificationState(
+            String codeHash,
+            LocalDateTime codeExpiresAt,
+            int attempts,
+            LocalDateTime lastSentAt,
+            String signupTokenHash,
+            LocalDateTime verifiedUntil
+    ) {
+        private static VerificationState from(EmailVerification verification) {
+            return new VerificationState(
+                    verification.getCodeHash(),
+                    verification.getCodeExpiresAt(),
+                    verification.getAttempts(),
+                    verification.getLastSentAt(),
+                    verification.getSignupTokenHash(),
+                    verification.getVerifiedUntil());
         }
     }
 }

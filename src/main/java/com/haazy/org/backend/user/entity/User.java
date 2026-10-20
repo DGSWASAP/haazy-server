@@ -2,10 +2,13 @@ package com.haazy.org.backend.user.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
@@ -44,17 +47,27 @@ public class User {
     @Column(nullable = false, length = 50)
     private String nickname;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private String grade;
+    private UserGrade grade;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 
     @PrePersist
     void setCreatedAt() {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
+        updatedAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    void setUpdatedAt() {
+        updatedAt = LocalDateTime.now();
     }
 
     public void update(String name, String nickname, UserGrade grade) {
@@ -65,8 +78,16 @@ public class User {
             this.nickname = nickname;
         }
         if (grade != null) {
-            this.grade = grade.name();
+            this.grade = grade;
         }
+    }
+
+    public void updateProfile(String name, String nickname) {
+        update(name, nickname, null);
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
     }
 
     public void linkGoogleAccount(String subject) {

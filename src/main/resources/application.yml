@@ -24,11 +24,11 @@ spring:
       mail.smtp.starttls.enable: true
 
 jwt:
-  secret: ${JWT_SECRET}
+  secret: ${JWT_SECRET:YZyITZUt472K7mywi803H6CApbzjsBQAo6xN0KRf9Yk}
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
 
 cors:
-  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
 
 google:
   client-id: ${GOOGLE_CLIENT_ID:}
