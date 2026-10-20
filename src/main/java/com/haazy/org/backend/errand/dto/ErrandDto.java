@@ -1,5 +1,6 @@
 package com.haazy.org.backend.errand.dto;
 
+import tools.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Positive;
@@ -18,7 +19,8 @@ public class ErrandDto {
 
     @NotNull(message = "카테고리는 필수입니다.")
     @Positive(message = "카테고리 ID는 1 이상이어야 합니다.")
-    @Schema(description = "DB에 존재하는 카테고리 ID", example = "1")
+    @Schema(description = "DB에 존재하는 카테고리 ID(소수 불가)", example = "1")
+    @JsonDeserialize(using = ErrandIntegerDeserializers.CategoryId.class)
     private Long categoryId;
 
     @NotBlank(message = "제목은 필수입니다.")
@@ -31,6 +33,7 @@ public class ErrandDto {
 
     @NotNull(message = "보상금은 필수입니다.")
     @Min(value = 0, message = "보상금은 0 이상이어야 합니다.")
-    @Schema(description = "보상금(원, 0 이상)", example = "2000")
+    @Schema(description = "보상금(원, 0 이상 정수, 소수 불가)", example = "2000")
+    @JsonDeserialize(using = ErrandIntegerDeserializers.Price.class)
     private Integer price;
 }
