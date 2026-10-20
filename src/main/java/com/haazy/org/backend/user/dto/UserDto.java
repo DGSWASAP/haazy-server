@@ -15,7 +15,15 @@ public class UserDto {
 
     public record SignupRequest(
             @Schema(description = "가입할 이메일. 인증을 완료한 이메일과 같아야 합니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank
+            @Email
+            @Size(max = 254)
+            @Pattern(
+                    regexp = "^[^@\\s]+@dgsw\\.hs\\.kr$",
+                    flags = Pattern.Flag.CASE_INSENSITIVE,
+                    message = "@dgsw.hs.kr 이메일만 사용할 수 있습니다."
+            )
+            String email,
             @NotBlank @Size(max = 128)
             @Schema(description = "이메일 인증 완료 후 받은 일회용 가입 토큰. 유효 시간은 15분입니다.", requiredMode = Schema.RequiredMode.REQUIRED)
             String emailVerificationToken,
@@ -36,13 +44,29 @@ public class UserDto {
 
     public record EmailVerificationSendRequest(
             @Schema(description = "인증번호를 받을 미가입 이메일. 최대 254자입니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-            @NotBlank @Email @Size(max = 254) String email
+            @NotBlank
+            @Email
+            @Size(max = 254)
+            @Pattern(
+                    regexp = "^[^@\\s]+@dgsw\\.hs\\.kr$",
+                    flags = Pattern.Flag.CASE_INSENSITIVE,
+                    message = "@dgsw.hs.kr 이메일만 사용할 수 있습니다."
+            )
+            String email
     ) {
     }
 
     public record EmailVerificationConfirmRequest(
             @Schema(description = "인증번호를 받은 이메일. 최대 254자입니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank
+            @Email
+            @Size(max = 254)
+            @Pattern(
+                    regexp = "^[^@\\s]+@dgsw\\.hs\\.kr$",
+                    flags = Pattern.Flag.CASE_INSENSITIVE,
+                    message = "@dgsw.hs.kr 이메일만 사용할 수 있습니다."
+            )
+            String email,
             @Schema(description = "이메일로 받은 숫자 6자리 인증번호. 발송 후 1분 안에 입력해야 합니다.", example = "123456", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Pattern(regexp = "^\\d{6}$", message = "인증번호는 숫자 6자리입니다.") String code
     ) {
