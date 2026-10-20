@@ -8,7 +8,6 @@ import com.haazy.org.backend.lost.dto.LostItemDto.Response;
 import com.haazy.org.backend.lost.dto.LostItemDto.UpdateRequest;
 import com.haazy.org.backend.lost.entity.LostItem;
 import com.haazy.org.backend.lost.entity.LostItemStatus;
-import com.haazy.org.backend.lost.entity.LostItemType;
 import com.haazy.org.backend.lost.repository.LostCategoryRepository;
 import com.haazy.org.backend.lost.repository.LostItemRepository;
 import java.util.List;
@@ -21,12 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class LostItemService {
 
+    private static final String LOST_CATEGORY_TYPE = "LOST";
+
     private final LostItemRepository lostItemRepository;
     private final LostCategoryRepository lostCategoryRepository;
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> findCategories() {
-        return lostCategoryRepository.findAllLostCategories().stream()
+        return lostCategoryRepository.findAllByTypeIgnoreCaseOrderByIdAsc(LOST_CATEGORY_TYPE).stream()
                 .map(category -> new CategoryResponse(category.getId(), category.getName()))
                 .toList();
     }
@@ -38,8 +39,7 @@ public class LostItemService {
                 .authorId(authorId)
                 .categoryId(request.categoryId())
                 .type(request.type())
-                .status(request.type() == LostItemType.FOUND
-                        ? LostItemStatus.KEEPING : LostItemStatus.SEARCHING)
+                .status(LostItemStatus.initialFor(request.type()))
                 .title(request.title().trim())
                 .content(request.content().trim())
                 .location(request.location().trim())
@@ -89,7 +89,7 @@ public class LostItemService {
     }
 
     private void validateCategory(Long categoryId) {
-        if (!lostCategoryRepository.existsByIdAndTypeIgnoreCase(categoryId, "LOST")) {
+        if (!lostCategoryRepository.existsByIdAndTypeIgnoreCase(categoryId, LOST_CATEGORY_TYPE)) {
             throw new BusinessException(ErrorCode.CATEGORY_NOT_FOUND);
         }
     }
