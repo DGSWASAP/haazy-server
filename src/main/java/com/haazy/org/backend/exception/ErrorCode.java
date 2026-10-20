@@ -28,7 +28,7 @@ public enum ErrorCode {
     AI_INVALID_IMAGE(HttpStatus.BAD_REQUEST, "AI_INVALID_IMAGE", "정상적인 JPEG 또는 PNG 사진을 선택해주세요. 최대 2000만 화소까지 지원합니다."),
     AI_IMAGE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "AI_IMAGE_TOO_LARGE", "사진 용량은 5MiB 이하여야 합니다."),
     AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMITED", "AI 요청이 많습니다. 10초 이상 기다린 뒤 다시 시도해주세요."),
-    AI_PROVIDER_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_RATE_LIMITED", "Google AI 서비스의 호출 한도를 초과했습니다. 잠시 후 다시 시도하거나 Google AI Studio에서 사용량과 한도를 확인해주세요."),
+    AI_PROVIDER_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_RATE_LIMITED", "선택한 AI 서비스의 호출 한도를 초과했습니다. 잠시 후 다시 시도하거나 해당 서비스에서 사용량과 한도를 확인해주세요."),
     AI_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "AI_TIMEOUT", "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해주세요."),
     AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_ERROR", "AI 서비스에서 오류가 발생했습니다. 잠시 후 다시 시도해주세요."),
     AI_INVALID_RESPONSE(HttpStatus.BAD_GATEWAY, "AI_INVALID_RESPONSE", "AI가 올바른 초안을 만들지 못했습니다. 다시 시도해주세요."),

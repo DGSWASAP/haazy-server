@@ -62,7 +62,7 @@ class PhotoDraftAiClientTest {
                     assertThat(body.path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
                             .isEqualTo("minimal");
                     assertThat(body.path("systemInstruction").path("parts").path(0).path("text").asText())
-                            .isNotBlank();
+                            .contains("Korean (ko-KR)", "중국어·일본어");
                     assertThat(body.path("contents").path(0).path("role").asText()).isEqualTo("user");
                     var parts = body.path("contents").path(0).path("parts");
                     assertThat(parts.path(0).path("text").asText())
@@ -76,6 +76,14 @@ class PhotoDraftAiClientTest {
 
         assertThat(client.generate(image, PostType.LOST, "도서관에서 잃어버렸어요"))
                 .isEqualTo(new DraftResponse("검은 지갑", "검은색 지갑을 찾습니다."));
+    }
+
+    @Test
+    void rejectsChineseWordsMixedIntoKoreanDraft() {
+        expectCompletion("STOP", "{\"title\":\"KitKat F1 포장지\",\"content\":\"빨간 포장에 大约의 제품이 보입니다.\"}");
+        assertThatThrownBy(() -> client.generate(image, PostType.COMMUNITY, ""))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.AI_INVALID_RESPONSE));
     }
 
     @Test

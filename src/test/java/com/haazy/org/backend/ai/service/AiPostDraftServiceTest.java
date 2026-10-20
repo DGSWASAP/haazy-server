@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,7 +21,7 @@ import org.springframework.mock.web.MockMultipartFile;
 
 class AiPostDraftServiceTest {
     private final ImagePreprocessor images = mock(ImagePreprocessor.class);
-    private final PhotoDraftAiClient client = mock(PhotoDraftAiClient.class);
+    private final PhotoDraftClient client = mock(PhotoDraftClient.class);
     private final AiRequestLimiter limiter = new AiRequestLimiter(Duration.ZERO, 1);
     private final AiPostDraftService service = new AiPostDraftService(images, client, limiter);
     private final MockMultipartFile image = new MockMultipartFile("image", new byte[] {1});
@@ -51,6 +52,47 @@ class AiPostDraftServiceTest {
         when(client.generate(prepared, PostType.ERRAND, "부탁해요")).thenReturn(draft);
         assertThat(service.generate(1L, image, PostType.ERRAND, "  부탁해요  ")).isEqualTo(draft);
         verify(client).generate(prepared, PostType.ERRAND, "부탁해요");
+        limiter.acquire(2L).close();
+    }
+
+    @Test
+    void retriesLanguageFailureOnceWithoutReprocessingTheImage() {
+        PreparedImage prepared = new PreparedImage("image/jpeg", "cHJlcGFyZWQ=");
+        DraftResponse draft = new DraftResponse("KitKat F1 포장지", "빨간 포장지에 자동차 모양이 보입니다.");
+        when(client.isConfigured()).thenReturn(true);
+        when(images.prepare(image)).thenReturn(prepared);
+        when(client.generate(prepared, PostType.COMMUNITY, "간식"))
+                .thenThrow(new PhotoDraftContent.NonKoreanDraftException()).thenReturn(draft);
+
+        assertThat(service.generate(1L, image, PostType.COMMUNITY, "  간식  ")).isEqualTo(draft);
+        verify(images).prepare(image);
+        verify(client, times(2)).generate(prepared, PostType.COMMUNITY, "간식");
+        limiter.acquire(2L).close();
+    }
+
+    @Test
+    void stopsAfterSecondLanguageFailureAndReleasesConcurrency() {
+        PreparedImage prepared = new PreparedImage("image/jpeg", "cHJlcGFyZWQ=");
+        when(client.isConfigured()).thenReturn(true);
+        when(images.prepare(image)).thenReturn(prepared);
+        when(client.generate(prepared, PostType.COMMUNITY, ""))
+                .thenThrow(new PhotoDraftContent.NonKoreanDraftException());
+
+        assertError(() -> service.generate(1L, image, PostType.COMMUNITY, ""), ErrorCode.AI_INVALID_RESPONSE);
+        verify(client, times(2)).generate(prepared, PostType.COMMUNITY, "");
+        limiter.acquire(2L).close();
+    }
+
+    @Test
+    void doesNotRetryOtherInvalidProviderResponses() {
+        PreparedImage prepared = new PreparedImage("image/jpeg", "cHJlcGFyZWQ=");
+        when(client.isConfigured()).thenReturn(true);
+        when(images.prepare(image)).thenReturn(prepared);
+        when(client.generate(prepared, PostType.COMMUNITY, ""))
+                .thenThrow(new BusinessException(ErrorCode.AI_INVALID_RESPONSE));
+
+        assertError(() -> service.generate(1L, image, PostType.COMMUNITY, ""), ErrorCode.AI_INVALID_RESPONSE);
+        verify(client).generate(prepared, PostType.COMMUNITY, "");
         limiter.acquire(2L).close();
     }
 
