@@ -25,12 +25,7 @@ public class CommunityCommentService {
     @Transactional
     public Response create(Long postId, Long authorId, Request request) {
         validatePostExists(postId);
-        CommunityComment comment = CommunityComment.builder()
-                .postId(postId)
-                .authorId(authorId)
-                .content(request.content().trim())
-                .build();
-        return Response.from(communityCommentRepository.save(comment));
+        return saveComment(postId, null, authorId, request.content());
     }
 
     @Transactional
@@ -40,13 +35,17 @@ public class CommunityCommentService {
         if (parent.getParentId() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "대댓글에는 답글을 달 수 없습니다.");
         }
-        CommunityComment reply = CommunityComment.builder()
+        return saveComment(postId, parentId, authorId, request.content());
+    }
+
+    private Response saveComment(Long postId, Long parentId, Long authorId, String content) {
+        CommunityComment comment = CommunityComment.builder()
                 .postId(postId)
                 .parentId(parentId)
                 .authorId(authorId)
-                .content(request.content().trim())
+                .content(content.trim())
                 .build();
-        return Response.from(communityCommentRepository.save(reply));
+        return Response.from(communityCommentRepository.save(comment));
     }
 
     @Transactional(readOnly = true)

@@ -1,5 +1,6 @@
 package com.haazy.org.backend.community.service;
 
+import com.haazy.org.backend.category.repository.CategoryRepository;
 import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
 import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
@@ -20,6 +21,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @RequiredArgsConstructor
 public class CommunityPostService {
 
+    private final CategoryRepository categoryRepository;
     private final CommunityPostRepository communityPostRepository;
     private final CommunityCommentRepository communityCommentRepository;
     private final CommunityLikeRepository communityLikeRepository;
@@ -65,7 +67,7 @@ public class CommunityPostService {
     }
 
     private void validateCategoryExists(Long categoryId) {
-        if (communityPostRepository.countCategoryById(categoryId) == 0) {
+        if (!categoryRepository.existsById(categoryId)) {
             throw new ResponseStatusException(NOT_FOUND, "카테고리를 찾을 수 없습니다.");
         }
     }

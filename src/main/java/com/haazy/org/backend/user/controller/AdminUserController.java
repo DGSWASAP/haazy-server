@@ -8,6 +8,13 @@ import com.haazy.org.backend.user.service.AdminUserService;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,9 +22,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,25 +32,57 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/auth/admin")
 @RequiredArgsConstructor
+@Tag(name = "관리자 사용자 관리", description = "관리자 등급의 JWT가 필요한 사용자 생성·조회·수정·삭제 API")
+@SecurityRequirement(name = "bearerAuth")
 public class AdminUserController {
 
     private final AdminUserService adminUserService;
 
-    @PostMapping("/add")
+    @PostMapping("/users")
+    @Operation(summary = "사용자 생성", description = "**필수 값:** 요청 본문의 `email`, `password`, `name`, `nickname`, `grade`와 관리자 Bearer 토큰.\n\n관리자가 이메일, 비밀번호, 이름, 닉네임과 등급을 지정해 사용자를 만듭니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "사용자 생성 완료"),
+            @ApiResponse(responseCode = "400", description = "요청 값 오류"),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "관리자 권한 없음"),
+            @ApiResponse(responseCode = "409", description = "이미 가입된 이메일")
+    })
     public ResponseEntity<Response> create(@Valid @RequestBody CreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.create(request));
     }
 
-    @GetMapping("/search/{email}")
-    public ResponseEntity<Response> getByEmail(@PathVariable String email) {
+    @GetMapping("/users/{email}")
+    @Operation(summary = "이메일로 사용자 조회", description = "**필수 값:** 경로 매개변수 `email`과 관리자 Bearer 토큰.\n\n관리자가 이메일에 해당하는 사용자 정보를 조회합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "사용자 정보 반환"),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "관리자 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음")
+    })
+    public ResponseEntity<Response> getByEmail(
+            @Parameter(name = "email", in = ParameterIn.PATH, required = true,
+                    description = "조회할 사용자의 이메일", example = "user@example.com")
+            @PathVariable String email
+    ) {
         return ResponseEntity.ok(adminUserService.getByEmail(email));
     }
 
-    @PutMapping("revise/{email}")
+    @PatchMapping("/users/{email}")
+    @Operation(summary = "사용자 정보 일부 수정", description = "**필수 값:** 경로 매개변수 `email`, 요청 본문, 관리자 Bearer 토큰. 본문의 `name`, `nickname`, `grade`는 모두 선택 값입니다.\n\n관리자가 변경할 필드만 보냅니다. 생략한 필드는 유지됩니다. 이름과 닉네임에 빈 문자열을 보내도 기존 값이 유지됩니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "수정된 사용자 정보 반환"),
+            @ApiResponse(responseCode = "400", description = "요청 값 오류"),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "관리자 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음")
+    })
     public ResponseEntity<Response> update(
+            @Parameter(name = "email", in = ParameterIn.PATH, required = true,
+                    description = "수정할 사용자의 이메일", example = "user@example.com")
             @PathVariable String email,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "수정할 필드만 전송합니다. 빠진 필드는 기존 값을 유지합니다.",
+                    required = true,
                     content = @Content(
                             schema = @Schema(implementation = UpdateRequest.class),
                             examples = @ExampleObject(value = "{\"nickname\": \"새 닉네임\"}")
@@ -54,12 +93,22 @@ public class AdminUserController {
         return ResponseEntity.ok(adminUserService.update(email, request));
     }
 
-    @DeleteMapping("delete/{email}")
+    @DeleteMapping("/users/{email}")
+    @Operation(summary = "사용자 삭제", description = "**필수 값:** 경로 매개변수 `email`과 관리자 Bearer 토큰.\n\n관리자가 지정한 사용자를 삭제합니다. 현재 로그인한 관리자 본인은 삭제할 수 없습니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문은 없습니다."),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "관리자 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "관리자 본인 삭제는 허용되지 않음")
+    })
     public ResponseEntity<Void> delete(
+            @Parameter(name = "email", in = ParameterIn.PATH, required = true,
+                    description = "삭제할 사용자의 이메일", example = "user@example.com")
             @PathVariable String email,
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        adminUserService.delete(email, principal.email());
+        adminUserService.delete(email, principal.id());
         return ResponseEntity.noContent().build();
     }
 }

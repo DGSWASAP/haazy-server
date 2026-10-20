@@ -22,16 +22,17 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
+        String email = EmailNormalizer.normalize(request.email());
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         User user = User.builder()
-                .email(request.email())
+                .email(email)
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name())
                 .nickname(request.nickname())
-                .grade(request.grade().name())
+                .grade(request.grade())
                 .build();
 
         try {
@@ -54,10 +55,10 @@ public class AdminUserService {
     }
 
     @Transactional
-    public void delete(String email, String adminEmail) {
+    public void delete(String email, Long adminId) {
         User user = findUser(email);
 
-        if (email.equals(adminEmail)) {
+        if (user.getId().equals(adminId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
@@ -65,7 +66,7 @@ public class AdminUserService {
     }
 
     private User findUser(String email) {
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmail(EmailNormalizer.normalize(email))
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 
