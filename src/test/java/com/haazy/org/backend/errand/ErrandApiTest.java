@@ -142,4 +142,34 @@ class ErrandApiTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ERRAND_NOT_EDITABLE"));
         mvc.perform(delete("/api/errands/1")).andExpect(status().isBadRequest());
     }
+
+    @Test
+    void invalidNumericValuesReturn400OnCreateAndUpdateBeforeRepositoryAccess() throws Exception {
+        login(10L);
+        for (String value : List.of("2000.9", "-0.9", "2000.0", "2e3", "\"2000\"", "true", "2147483648", "null")) {
+            String json = body("보상금 검증").replace("2000", value);
+            mvc.perform(post("/api/errands").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+        for (String value : List.of("1.9", "1.0", "1e0", "\"1\"", "true", "9223372036854775808", "null")) {
+            String json = body("카테고리 검증").replace("\"categoryId\":1", "\"categoryId\":" + value);
+            mvc.perform(post("/api/errands").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+        verifyNoInteractions(repository, categories);
+    }
+
+    @Test
+    void zeroAndMaximumIntegerPricesRemainValid() throws Exception {
+        login(10L);
+        for (String value : List.of("0", "2147483647")) {
+            mvc.perform(post("/api/errands").contentType(MediaType.APPLICATION_JSON)
+                    .content(body("정수 보상금").replace("2000", value)))
+                    .andExpect(status().isCreated());
+        }
+    }
 }
