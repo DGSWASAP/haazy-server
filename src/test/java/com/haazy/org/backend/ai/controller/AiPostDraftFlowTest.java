@@ -1,11 +1,18 @@
 package com.haazy.org.backend.ai.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haazy.org.backend.ai.dto.AiPostDto.PostType;
+import com.haazy.org.backend.ai.service.ImagePreprocessor.PreparedImage;
+import com.haazy.org.backend.ai.service.PhotoDraftAiClient;
+import com.haazy.org.backend.ai.service.PhotoDraftClient;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.lost.repository.LostItemRepository;
@@ -32,6 +39,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -39,6 +47,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,6 +66,9 @@ class AiPostDraftFlowTest {
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
     @Autowired ObjectMapper mapper;
+    @Autowired @Qualifier("photoDraftAiClient") PhotoDraftAiClient googleClient;
+    // Keep the real Google HTTP flow independent of the developer's selected MODE.
+    @MockitoBean(name = "activePhotoDraftAiClient") PhotoDraftClient activeClient;
     @Autowired CommunityPostRepository communityPosts;
     @Autowired LostItemRepository lostItems;
     @Autowired ErrandRepository errands;
@@ -73,6 +85,10 @@ class AiPostDraftFlowTest {
     @BeforeEach
     void seed() {
         REQUESTS.clear();
+        when(activeClient.isConfigured()).thenAnswer(invocation -> googleClient.isConfigured());
+        when(activeClient.generate(any(PreparedImage.class), any(PostType.class), anyString()))
+                .thenAnswer(invocation -> googleClient.generate(
+                        invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
         var owner = users.saveAndFlush(User.builder()
                 .email(UUID.randomUUID() + "@dgsw.hs.kr")
                 .password("unused-test-password-hash")

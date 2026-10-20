@@ -24,7 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/ai")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "AI 게시글 초안", description = "로그인한 사용자의 사진으로 Gemma 4가 제목·본문 초안을 만듭니다.")
+@Tag(name = "AI 게시글 초안", description = "로그인한 사용자의 사진으로 서버에서 선택한 AI가 제목·본문 초안을 만듭니다.")
 public class AiPostController {
     private final AiPostDraftService service;
 

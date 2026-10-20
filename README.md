@@ -15,6 +15,6 @@
 
 ## AI 사진 글쓰기
 
-Gemma 4로 사진에서 게시글 제목·본문 초안을 생성합니다.
+서버의 AiConfiguration.MODE 설정에 따라 Google API(0) 또는 OpenRouter API(1)로 사진 게시글 초안을 생성합니다.
 로그인 후 `/account/index.html`에서 사용할 수 있습니다.
-Google Gemini API 키 설정과 API 사용법은 [AI 사진 글쓰기 안내](docs/ai-photo-drafts.md)를 참고하세요.
+서비스 선택, API 키 설정과 API 사용법은 [AI 사진 글쓰기 안내](docs/ai-photo-drafts.md)를 참고하세요.
