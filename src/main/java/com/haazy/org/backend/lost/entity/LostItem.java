@@ -73,7 +73,7 @@ public class LostItem {
     void onCreate() {
         LocalDateTime now = LocalDateTime.now();
         if (status == null) {
-            status = initialStatus(type);
+            status = LostItemStatus.initialFor(type);
         }
         if (createdAt == null) {
             createdAt = now;
@@ -97,7 +97,7 @@ public class LostItem {
             String characteristics
     ) {
         if (this.type != type && (status == LostItemStatus.SEARCHING || status == LostItemStatus.KEEPING)) {
-            status = initialStatus(type);
+            status = LostItemStatus.initialFor(type);
         }
         this.type = type;
         this.categoryId = categoryId;
@@ -109,7 +109,4 @@ public class LostItem {
         this.characteristics = characteristics;
     }
 
-    private static LostItemStatus initialStatus(LostItemType type) {
-        return type == LostItemType.FOUND ? LostItemStatus.KEEPING : LostItemStatus.SEARCHING;
-    }
 }

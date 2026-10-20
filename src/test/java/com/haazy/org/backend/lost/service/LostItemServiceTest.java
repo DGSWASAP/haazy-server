@@ -66,7 +66,8 @@ class LostItemServiceTest {
         LostCategoryView category = org.mockito.Mockito.mock(LostCategoryView.class);
         when(category.getId()).thenReturn(9L);
         when(category.getName()).thenReturn("전자기기");
-        when(lostCategoryRepository.findAllLostCategories()).thenReturn(List.of(category));
+        when(lostCategoryRepository.findAllByTypeIgnoreCaseOrderByIdAsc("LOST"))
+                .thenReturn(List.of(category));
 
         List<CategoryResponse> response = service.findCategories();
 

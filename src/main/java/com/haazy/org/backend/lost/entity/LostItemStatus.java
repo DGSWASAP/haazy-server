@@ -5,5 +5,9 @@ public enum LostItemStatus {
     KEEPING,
     MATCHED,
     COMPLETED,
-    CLOSED
+    CLOSED;
+
+    public static LostItemStatus initialFor(LostItemType type) {
+        return type == LostItemType.FOUND ? KEEPING : SEARCHING;
+    }
 }
