@@ -45,7 +45,7 @@ public class PhotoDraftAiClient implements PhotoDraftClient {
     public DraftResponse generate(PreparedImage image, PostType postType, String context) {
         if (!isConfigured()) throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
         Map<String, Object> request = Map.of(
-                "systemInstruction", Map.of("parts", List.of(Map.of("text", PhotoDraftContent.instructions()))),
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", PhotoDraftContent.instructions(postType, context)))),
                 "contents", List.of(Map.of("role", "user", "parts", List.of(
                         Map.of("text", PhotoDraftContent.userMessage(postType, context)),
                         Map.of("inlineData", Map.of("mimeType", image.mimeType(), "data", image.base64()))))),
