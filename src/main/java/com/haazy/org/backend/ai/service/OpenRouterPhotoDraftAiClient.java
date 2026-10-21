@@ -49,7 +49,7 @@ public class OpenRouterPhotoDraftAiClient implements PhotoDraftClient {
                 "max_tokens", 4096,
                 "reasoning", Map.of("effort", "minimal", "exclude", true),
                 "messages", List.of(
-                        Map.of("role", "system", "content", PhotoDraftContent.instructions()),
+                        Map.of("role", "system", "content", PhotoDraftContent.instructions(postType, context)),
                         Map.of("role", "user", "content", List.of(
                                 Map.of("type", "text", "text", PhotoDraftContent.userMessage(postType, context)),
                                 Map.of("type", "image_url", "image_url", Map.of("url",
