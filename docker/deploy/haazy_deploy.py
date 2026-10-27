@@ -111,7 +111,10 @@ def check_image(directory, revision):
         raw = archive.extractfile(config_member).read()
         if 'sha256:' + hashlib.sha256(raw).hexdigest() != image_id:
             raise ValueError('Image configuration digest mismatch')
-        cfg = json.loads(raw)['config']
+        source_config = json.loads(raw)
+        if source_config.get('architecture') != 'amd64' or source_config.get('os') != 'linux':
+            raise ValueError('Expected a Linux x86_64 image')
+        cfg = source_config['config']
         if cfg.get('User') != '10001:10001' or cfg.get('Entrypoint') != ['java', '-jar', '/app/app.jar'] or cfg.get('Volumes'):
             raise ValueError('Unexpected image runtime configuration')
         labels = cfg.get('Labels', {})
@@ -138,6 +141,7 @@ def check_image(directory, revision):
             info = tarfile.TarInfo('manifest.json')
             info.size = len(data)
             safe.addfile(info, io.BytesIO(data))
+        (directory / 'verified-config.json').write_bytes(raw)
     return image_id
 
 
@@ -183,8 +187,16 @@ def deploy(revision, directory):
     image_id = check_image(directory, revision)
     run([DOCKER, 'image', 'load', '--input', str(directory / 'verified-image.tar')])
     actual = json.loads(run([DOCKER, 'image', 'inspect', 'haazy-backend:' + revision]).stdout)[0]
-    if actual['Id'] != image_id:
-        raise ValueError('Loaded image does not match the verified artifact')
+    source_config = json.loads((directory / 'verified-config.json').read_bytes())
+    def normalized(value):
+        return {k: v for k, v in value.items() if v not in (None, '', [], {}, False)}
+    # Docker's classic and containerd stores report different image ID types.
+    # Compare the actual filesystem diff IDs and runtime config instead.
+    if (actual.get('Architecture') != source_config['architecture'] or
+            actual.get('Os') != source_config['os'] or
+            actual.get('RootFS', {}).get('Layers', []) != source_config['rootfs']['diff_ids'] or
+            normalized(actual['Config']) != normalized(source_config['config'])):
+        raise ValueError('Loaded image does not match the verified filesystem and config')
     old_id = run(BASE + ['ps', '-a', '-q', 'app']).stdout.strip()
     old = json.loads(run([DOCKER, 'inspect', old_id]).stdout)[0] if old_id else None
     old_ref = config['services']['app']['image']
@@ -205,7 +217,7 @@ def deploy(revision, directory):
         else:
             run(BASE + ['stop', '--timeout', '15', 'app'], check=False)
         raise
-    state = {'commit': revision, 'image_id': image_id,
+    state = {'commit': revision, 'image_id': actual['Id'], 'config_digest': image_id,
              'deployed_at_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     (ROOT / 'deploy-state.json').write_text(json.dumps(state, indent=2) + '\n')
     print('PASS: deployed ' + revision + '; DB and application secrets preserved.', flush=True)
