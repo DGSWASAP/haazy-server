@@ -70,16 +70,14 @@ public class CommunityCommentService {
 
     @Transactional
     public Response update(Long postId, Long commentId, Long authorId, Request request) {
-        CommunityComment comment = getComment(postId, commentId);
-        validateAuthor(comment, authorId);
+        CommunityComment comment = getOwnedComment(postId, commentId, authorId);
         comment.update(request.content().trim());
         return Response.from(comment);
     }
 
     @Transactional
     public void delete(Long postId, Long commentId, Long authorId) {
-        CommunityComment comment = getComment(postId, commentId);
-        validateAuthor(comment, authorId);
+        CommunityComment comment = getOwnedComment(postId, commentId, authorId);
         communityCommentRepository.deleteAllByParentId(commentId);
         communityCommentRepository.delete(comment);
     }
@@ -108,6 +106,12 @@ public class CommunityCommentService {
         if (!comment.getPostId().equals(postId)) {
             throw new ResponseStatusException(NOT_FOUND, "댓글을 찾을 수 없습니다.");
         }
+        return comment;
+    }
+
+    private CommunityComment getOwnedComment(Long postId, Long commentId, Long authorId) {
+        CommunityComment comment = getComment(postId, commentId);
+        validateAuthor(comment, authorId);
         return comment;
     }
 
