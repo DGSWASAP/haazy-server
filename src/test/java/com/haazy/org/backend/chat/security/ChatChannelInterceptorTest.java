@@ -1,0 +1,136 @@
+package com.haazy.org.backend.chat.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.haazy.org.backend.chat.entity.ChatRoom;
+import com.haazy.org.backend.chat.repository.ChatRoomRepository;
+import com.haazy.org.backend.security.JwtPrincipal;
+import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.repository.UserRepository;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.MalformedJwtException;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessagingException;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
+
+class ChatChannelInterceptorTest {
+
+    private JwtProvider jwtProvider;
+    private UserRepository userRepository;
+    private ChatRoomRepository chatRoomRepository;
+    private ChatChannelInterceptor interceptor;
+
+    @BeforeEach
+    void setUp() {
+        jwtProvider = mock(JwtProvider.class);
+        userRepository = mock(UserRepository.class);
+        chatRoomRepository = mock(ChatRoomRepository.class);
+        interceptor = new ChatChannelInterceptor(jwtProvider, userRepository, chatRoomRepository);
+    }
+
+    private Message<byte[]> frame(StompCommand command, String destination,
+                                  String authorization, StompUser user) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        if (destination != null) {
+            accessor.setDestination(destination);
+        }
+        if (authorization != null) {
+            accessor.addNativeHeader("Authorization", authorization);
+        }
+        if (user != null) {
+            accessor.setUser(user);
+        }
+        accessor.setLeaveMutable(true);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    private void room(Long id, String... participants) {
+        ChatRoom room = mock(ChatRoom.class);
+        when(room.getParticipants()).thenReturn(Set.of(participants));
+        when(chatRoomRepository.findById(id)).thenReturn(Optional.of(room));
+    }
+
+    @Test
+    void connectWithoutTokenIsRejected() {
+        assertThatThrownBy(() -> interceptor.preSend(frame(StompCommand.CONNECT, null, null, null), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void connectWithInvalidTokenIsRejected() {
+        when(jwtProvider.parseClaims("bad")).thenThrow(new MalformedJwtException("bad"));
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.CONNECT, null, "Bearer bad", null), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void connectWithValidTokenSetsUser() {
+        Claims claims = mock(Claims.class);
+        when(jwtProvider.parseClaims("good")).thenReturn(claims);
+        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "a@x.com", "USER"));
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(1L);
+        when(user.getEmail()).thenReturn("a@x.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        Message<?> result = interceptor.preSend(
+                frame(StompCommand.CONNECT, null, "Bearer good", null), null);
+
+        StompHeaderAccessor accessor = StompHeaderAccessor.wrap(result);
+        assertThat(accessor.getUser()).isNotNull();
+        assertThat(accessor.getUser().getName()).isEqualTo("a@x.com");
+    }
+
+    @Test
+    void sendWithoutLoginIsRejected() {
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SEND, "/app/chat.1", null, null), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void participantCanSubscribeAndSend() {
+        room(1L, "a@x.com", "b@x.com");
+        StompUser user = new StompUser(1L, "a@x.com");
+        assertThat(interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/chat.1", null, user), null)).isNotNull();
+        assertThat(interceptor.preSend(
+                frame(StompCommand.SEND, "/app/chat.1", null, user), null)).isNotNull();
+    }
+
+    @Test
+    void nonParticipantCannotSubscribeOrSend() {
+        room(1L, "b@x.com", "c@x.com");
+        StompUser user = new StompUser(1L, "a@x.com");
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/chat.1", null, user), null))
+                .isInstanceOf(MessagingException.class);
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SEND, "/app/chat.1", null, user), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void unknownRoomAndUnknownDestinationAreRejected() {
+        when(chatRoomRepository.findById(any())).thenReturn(Optional.empty());
+        StompUser user = new StompUser(1L, "a@x.com");
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SEND, "/app/chat.99", null, user), null))
+                .isInstanceOf(MessagingException.class);
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/other", null, user), null))
+                .isInstanceOf(MessagingException.class);
+    }
+}

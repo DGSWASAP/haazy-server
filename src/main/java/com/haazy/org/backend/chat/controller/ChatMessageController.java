@@ -48,8 +48,12 @@ public class ChatMessageController {
             ChatMessageRequestDto request,
             Principal principal          // STOMP CONNECT 시 설정된 인증 주체
     ) {
+        // 로그인하지 않은 세션은 인터셉터에서 차단되지만, 방어적으로 한 번 더 확인한다.
+        if (principal == null) {
+            throw new org.springframework.messaging.MessagingException("로그인이 필요합니다.");
+        }
         // JWT에서 추출한 email을 sender로 사용 (body의 username 무시)
-        String sender = (principal != null) ? principal.getName() : request.username();
+        String sender = principal.getName();
         ChatMessageRequestDto secureRequest = new ChatMessageRequestDto(sender, request.content());
         try {
             ChatMessageResponseDto response = chatService.sendMessage(chatRoomId, secureRequest);
