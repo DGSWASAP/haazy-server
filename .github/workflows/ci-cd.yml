@@ -1,0 +1,111 @@
+name: Haazy CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: haazy-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle cache and validate wrapper
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+
+      - name: Run tests and build executable JAR
+        run: bash ./gradlew --no-daemon clean test bootJar
+
+      - name: Verify deployment helper safeguards
+        run: python3 -m unittest discover -s docker/deploy/tests -v
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: build/reports/tests/test/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+
+      - name: Prepare verified runtime JAR
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/prepare_image.py
+
+      - name: Build and export x86_64 image
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --build-arg BUILD_REVISION="$GITHUB_SHA" \
+            --tag "haazy-backend:$GITHUB_SHA" .
+          mkdir -p image-artifact
+          docker image inspect --format '{{.Id}}' "haazy-backend:$GITHUB_SHA" > image-artifact/image.id
+          printf '%s\n' "$GITHUB_SHA" > image-artifact/commit.sha
+          docker image save "haazy-backend:$GITHUB_SHA" | gzip -1 > image-artifact/app-image.tar.gz
+          cd image-artifact
+          sha256sum app-image.tar.gz > image.sha256
+
+      - name: Upload image for this workflow run
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: haazy-image
+          path: image-artifact/
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    name: Deploy verified main image
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      vars.HAAZY_DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, Linux, X64, haazy-prod]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # No source checkout and no PR tests run on the deployment machine.
+      - name: Download the image from the successful build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: haazy-image
+          path: deploy-artifact
+          digest-mismatch: error
+
+      - name: Run the restricted deployment helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/haazy-deploy \
+            "$GITHUB_WORKSPACE/deploy-artifact" "$GITHUB_SHA"
