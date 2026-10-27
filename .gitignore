@@ -49,3 +49,4 @@ src/main/resources/.env
 # Python deployment helper bytecode
 __pycache__/
 *.py[cod]
+image-artifact/

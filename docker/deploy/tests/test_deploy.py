@@ -17,7 +17,8 @@ SHA = 'a' * 40
 
 
 def artifact(folder, tag=None, index=None):
-    config = json.dumps({'config': {
+    config = json.dumps({'architecture': 'amd64', 'os': 'linux',
+                        'rootfs': {'type': 'layers', 'diff_ids': []}, 'config': {
         'User': '10001:10001', 'Entrypoint': ['java', '-jar', '/app/app.jar'],
         'Labels': {'org.opencontainers.image.revision': SHA,
                    'org.opencontainers.image.source': 'https://github.com/DGSWASAP/haazy-server'}}}).encode()
