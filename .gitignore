@@ -41,3 +41,11 @@ out/
 src/main/resources/.env
 .env.local
 .env.*.local
+
+# Keep deployment credentials and environment variants private.
+.env.*
+!**/.env.example
+
+# Python deployment helper bytecode
+__pycache__/
+*.py[cod]
