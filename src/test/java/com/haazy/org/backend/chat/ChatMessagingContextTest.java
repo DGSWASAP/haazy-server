@@ -45,9 +45,5 @@ class ChatMessagingContextTest {
             return mock(ChatService.class);
         }
 
-        @Bean
-        ChatMessageService chatMessageService() {
-            return mock(ChatMessageService.class);
-        }
     }
 }
