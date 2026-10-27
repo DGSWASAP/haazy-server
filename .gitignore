@@ -41,3 +41,4 @@ out/
 src/main/resources/.env
 .env.local
 .env.*.local
+.env
