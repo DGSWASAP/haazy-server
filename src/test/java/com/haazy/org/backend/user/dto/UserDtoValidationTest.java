@@ -20,7 +20,7 @@ class UserDtoValidationTest {
     @Test
     void signupPasswordAcceptsEnglishNumberAndSpecialCharacter() {
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
+                "haazy@dgsw.hs.kr", "verification-token", "password123!", "홍길동", "길동");
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -48,7 +48,7 @@ class UserDtoValidationTest {
 
     private int passwordViolations(String password) {
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", password, "홍길동", "길동");
+                "haazy@dgsw.hs.kr", "verification-token", password, "홍길동", "길동");
 
         return (int) validator.validate(request).stream()
                 .filter(violation -> violation.getPropertyPath().toString().equals("password"))

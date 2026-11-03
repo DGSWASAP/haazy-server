@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import com.haazy.org.backend.chat.controller.ChatMessageController;
 import com.haazy.org.backend.chat.service.ChatMessageService;
 import com.haazy.org.backend.chat.service.ChatService;
-import com.haazy.org.backend.chat.service.ChatMessageService;
 import com.haazy.org.backend.config.WebSocketConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
