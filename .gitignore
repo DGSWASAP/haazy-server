@@ -42,6 +42,11 @@ src/main/resources/.env
 .env.local
 .env.*.local
 
-# Keep deployment environment variants private; examples contain placeholders.
+# Keep deployment credentials and environment variants private.
 .env.*
 !**/.env.example
+
+# Python deployment helper bytecode
+__pycache__/
+*.py[cod]
+image-artifact/
