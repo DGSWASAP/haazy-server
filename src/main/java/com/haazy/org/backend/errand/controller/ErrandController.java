@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "대신해드림", description = "대신해요 일 등록·목록·검색·카테고리 필터·내 글·상세·수정·삭제 API. 모든 요청에 Bearer JWT가 필요합니다. 로그인 후 Authorize에 accessToken을 입력하세요.")
+@Tag(name = "대신해드림", description = "대신해요 일 등록·목록·검색·카테고리 필터·상세·수정·삭제 API. 모든 요청에 Bearer JWT가 필요합니다. 로그인 후 Authorize에 accessToken을 입력하세요.")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/errands")
@@ -141,6 +141,16 @@ public class ErrandController {
             @Parameter(description = "한 페이지 크기(1~100)", example = "20", schema = @Schema(minimum = "1", maximum = "100")) @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(errandService.getMyErrands(principal.id(), page, size));
+    }
+
+    @GetMapping("/me/history")
+    @Operation(summary = "내 심부름 내역", description = "내가 요청했거나 수행자로 지정된 심부름을 등록 최신순으로 조회합니다.")
+    public ResponseEntity<Page<ErrandListResponseDto>> getMyHistory(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(errandService.getMyHistory(principal.id(), page, size));
     }
 
     @Operation(summary = "일 상세 조회", description = """

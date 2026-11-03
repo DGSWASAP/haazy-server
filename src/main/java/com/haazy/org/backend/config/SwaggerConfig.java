@@ -4,6 +4,7 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import java.util.List;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,12 @@ public class SwaggerConfig {
                             openApi.addSecurityItem(
                                     new SecurityRequirement().addList("bearerAuth")
                             );
+                            for (String path : List.of("/api/errands/me", "/api/errands/me/history")) {
+                                var pathItem = openApi.getPaths().get(path);
+                                if (pathItem != null && pathItem.getGet() != null) {
+                                    pathItem.getGet().setTags(List.of("마이페이지"));
+                                }
+                            }
                         }
                 )
                 .build();
