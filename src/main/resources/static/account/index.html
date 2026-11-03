@@ -43,38 +43,7 @@
           <button id="login-submit" class="primary" type="submit">로그인</button></form>
       </div>
       <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
-      <div id="session" hidden>
-        <p>로그인되었습니다. 이 화면을 새로고침하거나 닫으면 로그인 정보가 초기화돼요.</p>
-        <section class="photo-draft" aria-labelledby="photo-draft-heading">
-          <h2 id="photo-draft-heading">사진으로 글 초안 만들기</h2>
-          <p class="muted">사진을 선택하면 AI가 제목과 본문을 작성해요. 내용을 확인하고 수정해서 사용하세요. 자동으로 게시되지는 않아요.</p>
-          <form id="draft-form">
-            <label for="draft-image">사진 촬영 또는 선택</label>
-            <input id="draft-image" name="image" type="file" accept="image/jpeg,image/png" capture="environment" required aria-describedby="draft-image-help">
-            <small id="draft-image-help">JPEG·PNG 사진 1장, 최대 5MB. 선택한 사진은 초안 생성을 위해 외부 AI 서비스로 전송됩니다.</small>
-            <label for="draft-post-type">글 유형</label>
-            <select id="draft-post-type" name="postType">
-              <option value="COMMUNITY">동네 이야기</option>
-              <option value="LOST">분실물 찾기</option>
-              <option value="FOUND">습득물 알림</option>
-              <option value="ERRAND">심부름 부탁</option>
-            </select>
-            <label for="draft-context">추가 메모 <span class="optional">(선택)</span></label>
-            <textarea id="draft-context" name="context" rows="3" maxlength="1000" placeholder="사진만으로 알기 어려운 장소나 상황을 알려주세요."></textarea>
-            <button id="draft-submit" class="primary" type="submit">사진으로 초안 만들기</button>
-          </form>
-          <p id="draft-status" class="inline-status" role="status" aria-live="polite"></p>
-          <div id="draft-result" hidden>
-            <label for="draft-title">제목</label>
-            <input id="draft-title" type="text" autocomplete="off" maxlength="100">
-            <label for="draft-content">본문</label>
-            <textarea id="draft-content" rows="8" maxlength="2000"></textarea>
-            <small>장소·날짜 등 사실이 맞는지 확인하고, 필요한 내용을 직접 보완해주세요.</small>
-            <button id="draft-copy" class="secondary draft-copy" type="button">제목과 본문 복사</button>
-          </div>
-        </section>
-        <button id="logout" class="text-button session-logout" type="button">로그아웃</button>
-      </div>
+      <div id="session" hidden><p>로그인되었습니다. 이 화면을 새로고침하거나 닫으면 로그인 정보가 초기화돼요.</p><button id="logout" class="primary" type="button">로그아웃</button></div>
     </section>
   </main><footer>HAAZY · 함께하는 일상</footer>
 </body>

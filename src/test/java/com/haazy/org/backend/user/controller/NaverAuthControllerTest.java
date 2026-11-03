@@ -48,7 +48,7 @@ class NaverAuthControllerTest {
         var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "person@naver.com");
         when(naverOAuthClient.authenticate("code", state)).thenReturn(identity);
         when(userService.naverLogin(identity)).thenReturn(
-                new TokenResponse("service-token", "Bearer", 3600));
+                new TokenResponse("service-token", "Bearer", 3600, "refresh-token"));
         MockHttpServletRequest callbackRequest = request();
         callbackRequest.setCookies(
                 new Cookie("HAAZY_NAVER_STATE", state),
