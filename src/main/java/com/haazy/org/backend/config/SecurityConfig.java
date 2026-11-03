@@ -47,17 +47,15 @@ public class SecurityConfig {
                                 "/auth/user/naver-login",
                                 "/auth/user/naver/**",
                                 "/auth/user/signup",
-                                "/auth/user/check-email",
                                 "/auth/user/login",
                                 "/auth/user/refresh",
                                 "/auth/user/logout",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/stomp-test.html"
+                                "/v3/api-docs/**"
                         ).permitAll()
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
-                        .requestMatchers("/ws/**", "/ws").permitAll()
+                        .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
                         .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

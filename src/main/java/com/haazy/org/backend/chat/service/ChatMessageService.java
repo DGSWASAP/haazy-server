@@ -35,8 +35,10 @@ public class ChatMessageService {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
 
-        return chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId)
-                .stream()
+        var cutoff = chatRoom.getHistoryCutoffs().get(callerEmail);
+        var messages = cutoff == null ? chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId)
+                : chatMessageRepository.findByChatRoomIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(chatRoomId, cutoff);
+        return messages.stream()
                 .map(ChatMessageResponseDto::fromEntity)
                 .collect(Collectors.toList());
     }

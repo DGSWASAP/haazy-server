@@ -139,6 +139,7 @@ public class NaverAuthController {
         payload.put("type", "haazy:naver-login");
         if (token != null) {
             payload.put("accessToken", token.accessToken());
+            payload.put("refreshToken", token.refreshToken());
             payload.put("tokenType", token.tokenType());
             payload.put("expiresIn", token.expiresIn());
         } else {

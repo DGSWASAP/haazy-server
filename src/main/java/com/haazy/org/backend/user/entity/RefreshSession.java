@@ -36,8 +36,12 @@ public class RefreshSession {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    @Column(name = "security_version", nullable = false, updatable = false)
+    private long securityVersion;
+
     public RefreshSession(User user, String tokenHash, Instant expiresAt) {
         this.user = user;
+        this.securityVersion = user.getSecurityVersion();
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
     }

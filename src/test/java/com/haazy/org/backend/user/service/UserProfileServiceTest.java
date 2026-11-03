@@ -8,12 +8,14 @@ import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class UserProfileServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final UserProfileService service = new UserProfileService(users, encoder);
+    private final UserProfileService service = new UserProfileService(users, encoder,
+            mock(ApplicationEventPublisher.class));
 
     @Test
     void unknownProfileReturnsUserNotFound() {

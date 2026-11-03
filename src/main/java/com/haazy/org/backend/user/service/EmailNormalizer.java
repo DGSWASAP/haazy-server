@@ -2,12 +2,12 @@ package com.haazy.org.backend.user.service;
 
 import java.util.Locale;
 
-final class EmailNormalizer {
+public final class EmailNormalizer {
 
     private EmailNormalizer() {
     }
 
-    static String normalize(String email) {
+    public static String normalize(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 }
