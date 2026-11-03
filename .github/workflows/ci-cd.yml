@@ -39,6 +39,9 @@ jobs:
       - name: Run tests and build executable JAR
         run: bash ./gradlew --no-daemon clean test bootJar
 
+      - name: Verify deployment helper safeguards
+        run: python3 -m unittest discover -s docker/deploy/tests -v
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -50,23 +53,16 @@ jobs:
           retention-days: 7
 
       - name: Prepare verified runtime JAR
-        if: github.event_name != 'pull_request'
         run: python3 scripts/prepare_image.py
 
       - name: Build and export x86_64 image
-        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
           docker build --platform linux/amd64 \
             --build-arg BUILD_REVISION="$GITHUB_SHA" \
             --tag "haazy-backend:$GITHUB_SHA" .
-          mkdir -p image-artifact
-          docker image inspect --format '{{.Id}}' "haazy-backend:$GITHUB_SHA" > image-artifact/image.id
-          printf '%s\n' "$GITHUB_SHA" > image-artifact/commit.sha
-          docker image save "haazy-backend:$GITHUB_SHA" | gzip -1 > image-artifact/app-image.tar.gz
-          cd image-artifact
-          sha256sum app-image.tar.gz > image.sha256
+          python3 scripts/prepare_image_artifact.py "$GITHUB_SHA"
 
       - name: Upload image for this workflow run
         if: github.event_name != 'pull_request'
@@ -98,6 +94,7 @@ jobs:
         with:
           name: haazy-image
           path: deploy-artifact
+          digest-mismatch: error
 
       - name: Run the restricted deployment helper
         shell: bash
