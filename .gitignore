@@ -41,3 +41,7 @@ out/
 src/main/resources/.env
 .env.local
 .env.*.local
+
+# Keep deployment environment variants private; examples contain placeholders.
+.env.*
+!**/.env.example
