@@ -73,6 +73,12 @@ public class ErrandService {
                 .map(ErrandListResponseDto::from);
     }
 
+    @Transactional(readOnly = true)
+    public Page<ErrandListResponseDto> getMyHistory(Long userId, int page, int size) {
+        return errandRepository.findByRequesterIdOrPerformerId(userId, userId, createPageable(page, size))
+                .map(ErrandListResponseDto::from);
+    }
+
     @Transactional
     public void updateErrand(Long errandId, Long requesterId, ErrandDto dto) {
         Errand errand = findErrand(errandId);
