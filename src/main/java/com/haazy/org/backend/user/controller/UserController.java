@@ -24,6 +24,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -99,7 +100,7 @@ public class UserController {
             @ApiResponse(responseCode = "401", description = "이메일 또는 비밀번호 불일치")
     })
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(userService.login(request));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.login(request));
     }
 
     @PostMapping("/google-login")
@@ -113,7 +114,7 @@ public class UserController {
             @ApiResponse(responseCode = "503", description = "Google 인증 서비스를 사용할 수 없음")
     })
     public ResponseEntity<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
-        return ResponseEntity.ok(userService.googleLogin(request));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.googleLogin(request));
     }
 
     @PostMapping("/naver-login")
@@ -127,7 +128,7 @@ public class UserController {
             @ApiResponse(responseCode = "503", description = "네이버 인증 서비스를 사용할 수 없음")
     })
     public ResponseEntity<TokenResponse> naverLogin(@Valid @RequestBody NaverLoginRequest request) {
-        return ResponseEntity.ok(userService.naverLogin(
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.naverLogin(
                 naverOAuthClient.verifyAccessToken(request.naverAccessToken())));
     }
 }
