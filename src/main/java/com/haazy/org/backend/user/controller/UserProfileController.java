@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/users/me")
 @RequiredArgsConstructor
-@Tag(name = "내 정보 관리", description = "로그인한 본인의 정보 조회·수정 및 현재 비밀번호 확인 후 비밀번호 변경")
+@Tag(name = "마이페이지", description = "본인 정보 조회·수정, 비밀번호 변경, 심부름 및 포인트 거래 내역 조회")
 @SecurityRequirement(name = "bearerAuth")
 @ApiResponse(responseCode = "401", description = "유효한 Bearer JWT가 필요합니다.")
 @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없습니다.")
