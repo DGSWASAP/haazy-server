@@ -117,6 +117,32 @@ class EmailVerificationServiceTest {
     }
 
     @Test
+    void sendsThroughAnUnauthenticatedInternalRelayWithoutCredentials() {
+        ReflectionTestUtils.setField(service, "smtpAuth", false);
+        ReflectionTestUtils.setField(service, "mailUsername", "");
+        ReflectionTestUtils.setField(service, "mailPassword", "");
+        when(repository.findByEmailForUpdate("person@gmail.com")).thenReturn(Optional.empty());
+
+        service.send("person@gmail.com");
+
+        verify(mailSender).send(any(SimpleMailMessage.class));
+    }
+
+    @Test
+    void aVerifiedEmailCodeCannotIssueAnotherSignupToken() {
+        var verification = new EmailVerification("person@gmail.com");
+        var now = java.time.LocalDateTime.now();
+        verification.issueCode(new BCryptPasswordEncoder().encode("123456"), now, now.plusMinutes(1));
+        when(repository.findByEmailForUpdate("person@gmail.com")).thenReturn(Optional.of(verification));
+
+        service.confirm("person@gmail.com", "123456");
+        String firstTokenHash = verification.getSignupTokenHash();
+        assertThatThrownBy(() -> service.confirm("person@gmail.com", "123456"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(verification.getSignupTokenHash()).isEqualTo(firstTokenHash);
+    }
+
+    @Test
     void refusesToSendWhenMailAccountIsNotConfigured() {
         ReflectionTestUtils.setField(service, "mailPassword", "");
         assertThatThrownBy(() -> service.send("person@gmail.com"))

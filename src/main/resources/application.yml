@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: ${DB_URL:jdbc:mariadb://svc.sel3.cloudtype.app:31473/back}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:1234}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.mariadb.jdbc.Driver
   jpa:
     hibernate:
@@ -20,11 +20,16 @@ spring:
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     properties:
-      mail.smtp.auth: true
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
       mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
 jwt:
-  secret: ${JWT_SECRET:YZyITZUt472K7mywi803H6CApbzjsBQAo6xN0KRf9Yk}
+  secret: ${JWT_SECRET}
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
 
 cors:
@@ -39,6 +44,8 @@ naver:
   redirect-uri: ${NAVER_REDIRECT_URI:http://localhost:8080/auth/user/naver/callback}
 
 app:
+  auth:
+    trusted-proxy: ${AUTH_TRUSTED_PROXY:}
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
 

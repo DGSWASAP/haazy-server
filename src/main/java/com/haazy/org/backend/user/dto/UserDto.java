@@ -43,7 +43,7 @@ public class UserDto {
     }
 
     public record EmailVerificationSendRequest(
-            @Schema(description = "인증번호를 받을 미가입 이메일. 최대 254자입니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "인증번호를 받을 학교 이메일. 최대 254자입니다.", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank
             @Email
             @Size(max = 254)
@@ -88,11 +88,11 @@ public class UserDto {
     }
 
     public record NaverLoginRequest(
-            @NotBlank @Size(max = 8192)
-            @Schema(description = "네이버 Android/iOS SDK에서 받은 액세스 토큰. 최대 8192자입니다.", requiredMode = Schema.RequiredMode.REQUIRED)
-            String naverAccessToken
+            @NotBlank @Size(max = 4096) String code,
+            @NotBlank @Size(max = 256) String state
     ) {
     }
+
 
     public record SignupResponse(
             @Schema(description = "생성된 사용자 ID")
@@ -120,11 +120,7 @@ public class UserDto {
         }
     }
 
-    public record RegistrationStatusResponse(
-            @Schema(description = "해당 이메일의 가입 여부")
-            boolean registered
-    ) {
-    }
+
 
     public record LoginRequest(
             @NotBlank @Email @Size(max = 254)

@@ -8,12 +8,15 @@ import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
+import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.MalformedJwtException;
+import java.time.Instant;
+import java.util.Date;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +39,7 @@ class ChatChannelInterceptorTest {
         jwtProvider = mock(JwtProvider.class);
         userRepository = mock(UserRepository.class);
         chatRoomRepository = mock(ChatRoomRepository.class);
-        interceptor = new ChatChannelInterceptor(jwtProvider, userRepository, chatRoomRepository);
+        interceptor = new ChatChannelInterceptor(jwtProvider, userRepository, chatRoomRepository, mock(ChatSessionExpiry.class), new AccessSessionValidator(null, true));
     }
 
     private Message<byte[]> frame(StompCommand command, String destination,
@@ -84,6 +87,8 @@ class ChatChannelInterceptorTest {
         when(user.getId()).thenReturn(1L);
         when(user.getEmail()).thenReturn("a@x.com");
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(jwtProvider.matchesSecurityVersion(claims, user)).thenReturn(true);
+        when(claims.getExpiration()).thenReturn(Date.from(Instant.now().plusSeconds(60)));
 
         Message<?> result = interceptor.preSend(
                 frame(StompCommand.CONNECT, null, "Bearer good", null), null);
@@ -103,7 +108,7 @@ class ChatChannelInterceptorTest {
     @Test
     void participantCanSubscribeAndSend() {
         room(1L, "a@x.com", "b@x.com");
-        StompUser user = new StompUser(1L, "a@x.com");
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
         assertThat(interceptor.preSend(
                 frame(StompCommand.SUBSCRIBE, "/topic/chat.1", null, user), null)).isNotNull();
         assertThat(interceptor.preSend(
@@ -113,7 +118,7 @@ class ChatChannelInterceptorTest {
     @Test
     void nonParticipantCannotSubscribeOrSend() {
         room(1L, "b@x.com", "c@x.com");
-        StompUser user = new StompUser(1L, "a@x.com");
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
         assertThatThrownBy(() -> interceptor.preSend(
                 frame(StompCommand.SUBSCRIBE, "/topic/chat.1", null, user), null))
                 .isInstanceOf(MessagingException.class);
@@ -125,7 +130,7 @@ class ChatChannelInterceptorTest {
     @Test
     void unknownRoomAndUnknownDestinationAreRejected() {
         when(chatRoomRepository.findById(any())).thenReturn(Optional.empty());
-        StompUser user = new StompUser(1L, "a@x.com");
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
         assertThatThrownBy(() -> interceptor.preSend(
                 frame(StompCommand.SEND, "/app/chat.99", null, user), null))
                 .isInstanceOf(MessagingException.class);

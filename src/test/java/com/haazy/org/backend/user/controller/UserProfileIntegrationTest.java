@@ -190,13 +190,20 @@ class UserProfileIntegrationTest {
     }
 
     @Test
-    void oldPasswordCannotBeReusedForAnotherChange() throws Exception {
+    void passwordChangeInvalidatesExistingAccessAndRefreshTokens() throws Exception {
+        String login = mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + owner.getEmail() + "\",\"password\":\"Current1!\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String refresh = com.jayway.jsonpath.JsonPath.read(login, "$.refreshToken");
         mvc.perform(body(patch("/api/users/me/password"),
                 "{\"currentPassword\":\"Current1!\",\"newPassword\":\"NextPass2!\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(body(patch("/api/users/me/password"),
-                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"LaterPass3!\"}"))
-                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/users/me").header("Authorization", token))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/user/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
         assertThat(encoder.matches("NextPass2!", users.findById(owner.getId()).orElseThrow().getPassword())).isTrue();
     }
 
@@ -209,9 +216,10 @@ class UserProfileIntegrationTest {
             var second = executor.submit(() -> changeConcurrently("SecondPass3!", ready, start));
             assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             start.countDown();
-            assertThat(java.util.List.of(first.get(10, java.util.concurrent.TimeUnit.SECONDS),
-                            second.get(10, java.util.concurrent.TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(204, 400);
+            int firstStatus = first.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            int secondStatus = second.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(java.util.List.of(firstStatus, secondStatus)).contains(204);
+            assertThat(firstStatus == 204 ? secondStatus : firstStatus).isIn(400, 401);
             String hash = users.findById(owner.getId()).orElseThrow().getPassword();
             assertThat(encoder.matches("FirstPass2!", hash) ^ encoder.matches("SecondPass3!", hash)).isTrue();
         }

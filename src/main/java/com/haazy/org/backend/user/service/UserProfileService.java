@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.service;
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.dto.UserProfileDto.Response;
 import com.haazy.org.backend.user.dto.UserProfileDto.UpdateRequest;
@@ -9,6 +10,7 @@ import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +21,7 @@ public class UserProfileService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public Response getProfile(Long userId) {
@@ -51,6 +54,7 @@ public class UserProfileService {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
         }
         user.changePassword(passwordEncoder.encode(request.newPassword()));
+        events.publishEvent(new UserSecurityChanged(userId, user.getSecurityVersion()));
     }
 
     private User findForUpdate(Long userId) {
