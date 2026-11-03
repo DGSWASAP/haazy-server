@@ -136,13 +136,22 @@ public class UserDto {
     ) {
     }
 
+    public record RefreshTokenRequest(
+            @Pattern(regexp = "[A-Za-z0-9_-]{43}")
+            @NotBlank
+            String refreshToken
+    ) {
+    }
+
     public record TokenResponse(
             @Schema(description = "API 요청의 Authorization 헤더에 사용할 JWT 액세스 토큰")
             String accessToken,
             @Schema(description = "토큰 종류", example = "Bearer")
             String tokenType,
             @Schema(description = "토큰 유효 시간(초)", example = "3600")
-            long expiresIn
+            long expiresIn,
+            @Schema(description = "액세스 토큰 갱신에 사용할 리프레시 토큰")
+            String refreshToken
     ) {
     }
 }

@@ -49,6 +49,9 @@ class UserServiceTest {
     @Mock
     private EmailVerificationService emailVerificationService;
 
+    @Mock
+    private RefreshSessionService refreshSessionService;
+
     private PasswordEncoder passwordEncoder;
     private UserService userService;
 
@@ -56,7 +59,7 @@ class UserServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
         userService = new UserService(userRepository, passwordEncoder, jwtProvider,
-                googleEmailVerifier, emailVerificationService);
+                googleEmailVerifier, emailVerificationService, refreshSessionService);
     }
 
     @Test
