@@ -95,7 +95,7 @@ class UserControllerSecurityTest {
     void loginAcceptsEmail() throws Exception {
         var request = new LoginRequest("haazy@gmail.com", "Password1!");
         when(userService.login(request)).thenReturn(
-                new TokenResponse("access-token", "Bearer", 3600));
+                new TokenResponse("access-token", "Bearer", 3600, "refresh-token"));
         mockMvc.perform(post("/auth/user/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"haazy@gmail.com\",\"password\":\"Password1!\"}"))
@@ -129,7 +129,7 @@ class UserControllerSecurityTest {
         var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
         when(naverOAuthClient.verifyAccessToken("naver-access-token")).thenReturn(identity);
         when(userService.naverLogin(identity)).thenReturn(
-                new TokenResponse("service-access-token", "Bearer", 3600));
+                new TokenResponse("service-access-token", "Bearer", 3600, "refresh-token"));
 
         mockMvc.perform(post("/auth/user/naver-login")
                         .contentType(MediaType.APPLICATION_JSON)

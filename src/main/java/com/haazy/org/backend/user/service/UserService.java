@@ -34,6 +34,7 @@ public class UserService {
     private final JwtProvider jwtProvider;
     private final GoogleEmailVerifier googleEmailVerifier;
     private final EmailVerificationService emailVerificationService;
+    private final RefreshSessionService refreshSessionService;
 
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
@@ -78,7 +79,7 @@ public class UserService {
         return new RegistrationStatusResponse(userRepository.existsByEmail(normalizeEmail(email)));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public TokenResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(normalizeEmail(request.email()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
@@ -137,7 +138,8 @@ public class UserService {
 
     private TokenResponse tokenFor(User user) {
         String accessToken = jwtProvider.createAccessToken(user);
-        return new TokenResponse(accessToken, "Bearer", jwtProvider.getAccessTokenExpirationSeconds());
+        return new TokenResponse(accessToken, "Bearer", jwtProvider.getAccessTokenExpirationSeconds(),
+                refreshSessionService.issue(user));
     }
 
 }
