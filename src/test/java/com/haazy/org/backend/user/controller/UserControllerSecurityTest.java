@@ -79,14 +79,14 @@ class UserControllerSecurityTest {
     void emailVerificationEndpointsArePublic() throws Exception {
         mockMvc.perform(post("/auth/user/email-verification/send")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"haazy@gmail.com\"}"))
+                        .content("{\"email\":\"haazy@dgsw.hs.kr\"}"))
                 .andExpect(status().isAccepted());
 
         when(userService.confirmEmailVerification(any())).thenReturn(
                 new com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse("token", 900));
         mockMvc.perform(post("/auth/user/email-verification/confirm")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"haazy@gmail.com\",\"code\":\"123456\"}"))
+                        .content("{\"email\":\"haazy@dgsw.hs.kr\",\"code\":\"123456\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verificationToken").value("token"));
     }
