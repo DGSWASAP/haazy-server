@@ -1,6 +1,7 @@
 package com.haazy.org.backend.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -228,10 +229,14 @@ class UserProfileIntegrationTest {
     }
 
     @Test
-    void swaggerDocumentsAllThreeEndpoints() throws Exception {
+    void swaggerGroupsProfileAndHistoryEndpointsUnderMyPage() throws Exception {
         mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/users/me'].get").exists())
-                .andExpect(jsonPath("$.paths['/api/users/me'].patch").exists())
-                .andExpect(jsonPath("$.paths['/api/users/me/password'].patch").exists());
+                .andExpect(jsonPath("$.paths['/api/users/me'].get.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/users/me'].patch.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/users/me/password'].patch.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/errands/me'].get.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/errands/me/history'].get.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/points/me/transactions'].get.tags").value(contains("마이페이지")))
+                .andExpect(jsonPath("$.paths['/api/errands'].get.tags").value(contains("대신해드림")));
     }
 }
