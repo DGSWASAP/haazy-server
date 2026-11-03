@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "대신해드림", description = "대신해요 일 등록·목록·검색·카테고리 필터·내 글·상세·수정·삭제 API. 모든 요청에 Bearer JWT가 필요합니다. 로그인 후 Authorize에 accessToken을 입력하세요.")
+@Tag(name = "대신해드림", description = "대신해요 일 등록·목록·검색·카테고리 필터·상세·수정·삭제 API. 모든 요청에 Bearer JWT가 필요합니다. 로그인 후 Authorize에 accessToken을 입력하세요.")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/errands")
@@ -141,6 +141,59 @@ public class ErrandController {
             @Parameter(description = "한 페이지 크기(1~100)", example = "20", schema = @Schema(minimum = "1", maximum = "100")) @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(errandService.getMyErrands(principal.id(), page, size));
+    }
+
+    @GetMapping("/me/history")
+    @Operation(summary = "내 심부름 내역", description = """
+            ### 사용 방법
+            로그인 후 **Authorize**에 `accessToken`을 입력하고 실행합니다. 사용자 ID는 토큰에서 확인합니다.
+
+            ### 응답
+            내가 요청했거나 수행자로 지정된 심부름을 등록 최신순으로 반환합니다.
+            `requesterId`는 요청자, `performerId`는 수행자입니다. 수행자가 정해지기 전에는 `performerId`가 `null`입니다.
+            `price`는 보상금(원)이고 `createdAt`은 글 등록 시각입니다. 내역이 없으면 `content`는 빈 배열입니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "내 심부름 내역과 페이지 정보 반환",
+            content = @Content(mediaType = "application/json",
+                    examples = @ExampleObject(name = "심부름 내역", value = """
+                            {
+                              "content": [
+                                {
+                                  "id": 15,
+                                  "requesterId": 10,
+                                  "performerId": null,
+                                  "categoryId": 1,
+                                  "title": "편의점에서 물 사다 주세요",
+                                  "content": "기숙사 입구에서 받을게요.",
+                                  "price": 2000,
+                                  "status": "MATCHING",
+                                  "createdAt": "2026-11-03T17:00:00"
+                                }
+                              ],
+                              "number": 0,
+                              "size": 20,
+                              "totalElements": 1,
+                              "totalPages": 1,
+                              "first": true,
+                              "last": true,
+                              "numberOfElements": 1,
+                              "empty": false
+                            }
+                            """)))
+    @ApiResponse(responseCode = "400", description = "페이지 번호 또는 크기의 범위·형식 오류",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "액세스 토큰이 없거나 만료되었거나 유효하지 않음",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public ResponseEntity<Page<ErrandListResponseDto>> getMyHistory(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @Parameter(description = "페이지 번호. 첫 페이지는 0입니다.", example = "0",
+                    schema = @Schema(minimum = "0"))
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "페이지당 항목 수. 1~100개까지 조회할 수 있습니다.", example = "20",
+                    schema = @Schema(minimum = "1", maximum = "100"))
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(errandService.getMyHistory(principal.id(), page, size));
     }
 
     @Operation(summary = "일 상세 조회", description = """
