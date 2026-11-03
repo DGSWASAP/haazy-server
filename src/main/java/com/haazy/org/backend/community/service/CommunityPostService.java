@@ -51,16 +51,14 @@ public class CommunityPostService {
 
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
-        CommunityPost post = getPost(id);
-        validateAuthor(post, authorId);
+        CommunityPost post = getOwnedPost(id, authorId);
         post.update(request.title().trim(), request.content().trim());
         return Response.from(post);
     }
 
     @Transactional
     public void delete(Long id, Long authorId) {
-        CommunityPost post = getPost(id);
-        validateAuthor(post, authorId);
+        CommunityPost post = getOwnedPost(id, authorId);
         communityCommentRepository.deleteAllByPostId(id);
         communityLikeRepository.deleteAllByPostId(id);
         communityPostRepository.delete(post);
@@ -77,9 +75,11 @@ public class CommunityPostService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다."));
     }
 
-    private void validateAuthor(CommunityPost post, Long authorId) {
+    private CommunityPost getOwnedPost(Long id, Long authorId) {
+        CommunityPost post = getPost(id);
         if (!post.getAuthorId().equals(authorId)) {
             throw new ResponseStatusException(FORBIDDEN, "게시글 작성자만 수정하거나 삭제할 수 있습니다.");
         }
+        return post;
     }
 }

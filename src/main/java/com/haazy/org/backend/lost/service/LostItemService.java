@@ -65,8 +65,7 @@ public class LostItemService {
 
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
-        LostItem item = findItem(id);
-        validateAuthor(item, authorId);
+        LostItem item = findOwnedItem(id, authorId);
         validateCategory(request.categoryId());
         item.update(
                 request.type(), request.categoryId(), request.title().trim(), request.content().trim(),
@@ -78,8 +77,7 @@ public class LostItemService {
 
     @Transactional
     public void delete(Long id, Long authorId) {
-        LostItem item = findItem(id);
-        validateAuthor(item, authorId);
+        LostItem item = findOwnedItem(id, authorId);
         lostItemRepository.delete(item);
     }
 
@@ -88,15 +86,17 @@ public class LostItemService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.LOST_ITEM_NOT_FOUND));
     }
 
+    private LostItem findOwnedItem(Long id, Long authorId) {
+        LostItem item = findItem(id);
+        if (!item.getAuthorId().equals(authorId)) {
+            throw new BusinessException(ErrorCode.LOST_ITEM_ACCESS_DENIED);
+        }
+        return item;
+    }
+
     private void validateCategory(Long categoryId) {
         if (!lostCategoryRepository.existsByIdAndTypeIgnoreCase(categoryId, LOST_CATEGORY_TYPE)) {
             throw new BusinessException(ErrorCode.CATEGORY_NOT_FOUND);
-        }
-    }
-
-    private void validateAuthor(LostItem item, Long authorId) {
-        if (!item.getAuthorId().equals(authorId)) {
-            throw new BusinessException(ErrorCode.LOST_ITEM_ACCESS_DENIED);
         }
     }
 
