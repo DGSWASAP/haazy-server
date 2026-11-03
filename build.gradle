@@ -50,3 +50,8 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Runtime credentials are supplied as environment variables, never packaged.
+tasks.named('processResources') {
+    exclude '.env', '.env.*', '**/.env', '**/.env.*'
+}
