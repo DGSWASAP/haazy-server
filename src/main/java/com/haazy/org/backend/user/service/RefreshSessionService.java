@@ -3,10 +3,13 @@ package com.haazy.org.backend.user.service;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.security.RefreshSessionRevoked;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
+import com.haazy.org.backend.user.entity.ConsumedRefreshToken;
 import com.haazy.org.backend.user.entity.RefreshSession;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.RefreshSessionRepository;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,29 +32,35 @@ public class RefreshSessionService {
 
     private final RefreshSessionRepository sessions;
     private final JwtProvider jwtProvider;
+    private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     @Transactional
-    public String issue(User user) {
+    public TokenResponse issue(User user) {
         Instant now = Instant.now();
         String token = generateToken();
-        sessions.save(new RefreshSession(user, hash(token), now.plus(VALIDITY)));
-        return token;
+        RefreshSession session = sessions.save(new RefreshSession(user, hash(token), now.plus(VALIDITY)));
+        return response(session, token);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public TokenResponse refresh(String token) {
         String tokenHash = hash(token);
-        RefreshSession session = sessions.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+        RefreshSession session = sessions.findByTokenHash(tokenHash).orElse(null);
+        if (session == null || !session.getTokenHash().equals(tokenHash)) {
+            revokeConsumedToken(tokenHash);
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
         Instant now = Instant.now();
-        if (!session.getTokenHash().equals(tokenHash) || !session.getExpiresAt().isAfter(now)) {
+        if (!session.getExpiresAt().isAfter(now)
+                || session.getSecurityVersion() != session.getUser().getSecurityVersion()) {
             throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
         }
 
         String replacement = generateToken();
+        entityManager.persist(new ConsumedRefreshToken(tokenHash, session));
         session.rotate(hash(replacement), now.plus(VALIDITY));
-        return new TokenResponse(jwtProvider.createAccessToken(session.getUser()),
-                "Bearer", jwtProvider.getAccessTokenExpirationSeconds(), replacement);
+        return response(session, replacement);
     }
 
     @Transactional
@@ -58,7 +68,23 @@ public class RefreshSessionService {
         String tokenHash = hash(token);
         sessions.findByTokenHash(tokenHash)
                 .filter(session -> session.getTokenHash().equals(tokenHash))
-                .ifPresent(sessions::delete);
+                .ifPresentOrElse(this::deleteSession, () -> revokeConsumedToken(tokenHash));
+    }
+
+    private TokenResponse response(RefreshSession session, String token) {
+        return new TokenResponse(jwtProvider.createAccessToken(session.getUser(), session.getId()),
+                "Bearer", jwtProvider.getAccessTokenExpirationSeconds(), token);
+    }
+
+    private void revokeConsumedToken(String tokenHash) {
+        sessions.findSessionIdByConsumedHash(tokenHash)
+                .flatMap(sessions::findByIdForUpdate)
+                .ifPresent(this::deleteSession);
+    }
+
+    private void deleteSession(RefreshSession session) {
+        sessions.delete(session);
+        events.publishEvent(new RefreshSessionRevoked(session.getId()));
     }
 
     private static String generateToken() {

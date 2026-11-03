@@ -5,6 +5,7 @@
   let verificationToken = '';
   let verifiedEmail = '';
   let accessToken = '';
+  let refreshToken = '';
   let busy = false;
   let googleLoading = false;
   let naverEnabled = false;
@@ -25,6 +26,7 @@
     $('send-code').disabled = busy;
     $('confirm-code').disabled = busy;
     $('login-submit').disabled = busy;
+    $('logout').disabled = busy;
     $('naver-login').disabled = busy || !naverEnabled;
     $('signup-tab').disabled = busy;
     $('login-tab').disabled = busy;
@@ -73,6 +75,7 @@
   function completeLogin(result) {
     if (!result.accessToken) throw new Error('로그인 응답을 확인할 수 없어요. 다시 시도해주세요.');
     accessToken = result.accessToken;
+    refreshToken = result.refreshToken || '';
     $('login-password').value = '';
     $('login-panel').hidden = true;
     $('signup-panel').hidden = true;
@@ -90,7 +93,7 @@
       completeLogin(await request('/auth/user/google-login', { googleIdToken: credential }));
     } catch (error) {
       $('google-status').textContent = error.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED'
-        ? '아직 가입되지 않은 이메일이에요. 회원가입을 먼저 해주세요.' : error.message;
+        ? '연결된 Google 계정이 없어요. Haazy 계정에 로그인해 먼저 연결해 주세요.' : error.message;
     } finally { busy = false; sync(); }
   }
 
@@ -253,12 +256,24 @@
     finally { busy = false; sync(); }
   });
 
-  $('logout').addEventListener('click', () => {
-    accessToken = '';
-    $('session').hidden = true;
-    document.querySelector('.tabs').hidden = false;
-    show('login');
-    message('로그아웃했어요.');
+  $('logout').addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    sync();
+    try {
+      if (refreshToken) await request('/auth/user/logout', { refreshToken });
+      accessToken = '';
+      refreshToken = '';
+      $('session').hidden = true;
+      document.querySelector('.tabs').hidden = false;
+      show('login');
+      message('로그아웃했어요.');
+    } catch (error) {
+      message(error.message, true);
+    } finally {
+      busy = false;
+      sync();
+    }
   });
 
   loadGoogle();

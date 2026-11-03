@@ -30,7 +30,7 @@ public class RefreshSessionController {
     }
 
     @PostMapping("/logout")
-    @Operation(summary = "현재 기기의 갱신 세션 종료")
+    @Operation(summary = "현재 기기의 로그인 세션 종료")
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
         sessions.revoke(request.refreshToken());
         return ResponseEntity.noContent().build();

@@ -16,8 +16,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 @Builder
@@ -40,6 +42,9 @@ public class User {
 
     @Column(nullable = false, length = 255)
     private String password;
+
+    @Column(name = "security_version", nullable = false)
+    private long securityVersion;
 
     @Column(nullable = false, length = 50)
     private String name;
@@ -88,6 +93,7 @@ public class User {
 
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
+        this.securityVersion++;
     }
 
     public void linkGoogleAccount(String subject) {

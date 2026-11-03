@@ -181,6 +181,9 @@ def deploy(revision, directory):
     app = config['services']['app']
     if app.get('user') != '10001:10001' or app.get('cap_drop') != ['ALL'] or not app.get('read_only'):
         raise ValueError('App isolation settings are missing')
+    db_ports = config['services']['db'].get('ports', [])
+    if any(port.get('host_ip') not in ('127.0.0.1', '::1') for port in db_ports):
+        raise ValueError('Database ports must be bound to loopback')
     db_id = run(BASE + ['ps', '-q', 'db']).stdout.strip()
     if not re.fullmatch('[a-f0-9]{12,64}', db_id) or run([DOCKER, 'inspect', '--format', '{{.State.Health.Status}}', db_id]).stdout.strip() != 'healthy':
         raise RuntimeError('Database must already be healthy; it will not be restarted by deployment')

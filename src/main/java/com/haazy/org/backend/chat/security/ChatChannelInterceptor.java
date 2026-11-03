@@ -2,11 +2,13 @@ package com.haazy.org.backend.chat.security;
 
 import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
+import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
+import java.time.Instant;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +43,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private final JwtProvider jwtProvider;
     private final UserRepository userRepository;
     private final ChatRoomRepository chatRoomRepository;
+    private final ChatSessionExpiry sessionExpiry;
+    private final AccessSessionValidator accessSessions;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -52,7 +56,17 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
 
         StompCommand command = accessor.getCommand();
         if (StompCommand.CONNECT.equals(command) || StompCommand.STOMP.equals(command)) {
-            accessor.setUser(authenticate(accessor));
+            StompUser user = authenticate(accessor);
+            accessor.setUser(user);
+            JwtPrincipal principal = new JwtPrincipal(user.id(), user.email(), null, user.sessionId());
+            if (!accessSessions.isActive(principal)) {
+                throw new MessagingException("유효하지 않은 토큰입니다.");
+            }
+            sessionExpiry.schedule(accessor.getSessionId(), user);
+            if (accessor.getSessionId() != null && (!accessSessions.isActive(principal)
+                    || !userRepository.existsByIdAndSecurityVersion(user.id(), user.securityVersion()))) {
+                throw new MessagingException("유효하지 않은 토큰입니다.");
+            }
             return message;
         }
         if (StompCommand.DISCONNECT.equals(command)) {
@@ -64,6 +78,9 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             throw new MessagingException("로그인이 필요합니다.");
         }
 
+        if (!user.expiresAt().isAfter(Instant.now())) {
+            throw new MessagingException("인증이 만료되었습니다.");
+        }
         if (StompCommand.SUBSCRIBE.equals(command)) {
             authorizeSubscribe(accessor.getDestination(), user);
         } else if (StompCommand.SEND.equals(command)) {
@@ -79,10 +96,15 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         }
         String token = authorization.substring(BEARER_PREFIX.length()).trim();
         try {
-            JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(jwtProvider.parseClaims(token));
+            var claims = jwtProvider.parseClaims(token);
+            JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
             User user = userRepository.findById(tokenPrincipal.id())
                     .orElseThrow(() -> new MessagingException("유효하지 않은 사용자입니다."));
-            return new StompUser(user.getId(), user.getEmail());
+            if (!jwtProvider.matchesSecurityVersion(claims, user)) {
+                throw new MessagingException("유효하지 않은 토큰입니다.");
+            }
+            return new StompUser(user.getId(), user.getEmail(), claims.getExpiration().toInstant(),
+                    user.getSecurityVersion(), tokenPrincipal.sessionId());
         } catch (JwtException | IllegalArgumentException e) {
             throw new MessagingException("유효하지 않은 토큰입니다.");
         }
