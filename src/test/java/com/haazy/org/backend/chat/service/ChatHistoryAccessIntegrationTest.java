@@ -1,0 +1,57 @@
+package com.haazy.org.backend.chat.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.haazy.org.backend.chat.dto.ChatRoomDto;
+import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
+import com.haazy.org.backend.chat.entity.ChatMessage;
+import com.haazy.org.backend.chat.repository.ChatMessageRepository;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.time.LocalDateTime;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ChatHistoryAccessIntegrationTest {
+
+    @Autowired ChatRoomService rooms;
+    @Autowired ChatMessageService history;
+    @Autowired ChatMessageRepository messages;
+    @Autowired UserRepository users;
+
+    @Test
+    void onlyGroupCreatorCanInviteAndTheInviteeCannotReadOldMessages() {
+        String owner = "owner@example.com";
+        String member = "member@example.com";
+        String invitee = users.save(User.builder().email(UUID.randomUUID() + "@x.test")
+                .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build()).getEmail();
+
+        Long directId = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
+        assertThatThrownBy(() -> rooms.addParticipant(directId, invitee, owner))
+                .isInstanceOf(BusinessException.class);
+        Long groupId = rooms.createRoom(new ChatRoomDto.CreateRequest("Group",
+                Set.of(member, "other@example.com")), owner).id();
+        assertThatThrownBy(() -> rooms.addParticipant(groupId, invitee, member))
+                .isInstanceOf(BusinessException.class);
+
+        save(groupId, owner, "old", LocalDateTime.now().minusMinutes(1));
+        rooms.addParticipant(groupId, invitee, owner);
+        save(groupId, owner, "new", LocalDateTime.now().plusSeconds(1));
+
+        assertThat(history.getMessages(groupId, invitee)).extracting(ChatMessageResponseDto::content)
+                .containsExactly("new");
+        assertThat(history.getMessages(groupId, member)).extracting(ChatMessageResponseDto::content)
+                .containsExactly("old", "new");
+    }
+
+    private void save(Long room, String sender, String content, LocalDateTime sentAt) {
+        messages.save(ChatMessage.builder().chatRoomId(room).sender(sender).content(content).createdAt(sentAt).build());
+    }
+}

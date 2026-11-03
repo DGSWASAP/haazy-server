@@ -20,6 +20,7 @@ spring:
     username: ''
     password: ''
 jwt:
+  accept-legacy-tokens: true
   secret: aGFhenktdGVzdC1qd3Qtc2VjcmV0LWtleS13aXRoLTMydnl0ZXM=
   access-token-expiration: 3600000
 google:

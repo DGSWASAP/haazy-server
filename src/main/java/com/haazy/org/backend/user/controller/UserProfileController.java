@@ -49,7 +49,7 @@ public class UserProfileController {
     }
 
     @PatchMapping("/password")
-    @Operation(summary = "내 비밀번호 변경", description = "필수 값은 currentPassword와 newPassword입니다. 현재 비밀번호가 일치할 때만 새 비밀번호를 BCrypt로 암호화해 저장합니다.")
+    @Operation(summary = "내 비밀번호 변경", description = "필수 값은 currentPassword와 newPassword입니다. 현재 비밀번호가 일치할 때 새 비밀번호를 BCrypt로 저장하고 기존 액세스·리프레시 토큰을 무효화합니다.")
     @ApiResponse(responseCode = "204", description = "비밀번호 변경 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "400", description = "현재 비밀번호 불일치(INVALID_CURRENT_PASSWORD) 또는 새 비밀번호 정책 위반")
     public ResponseEntity<Void> changePassword(

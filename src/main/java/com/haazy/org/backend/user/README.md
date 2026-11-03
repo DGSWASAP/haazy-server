@@ -117,10 +117,10 @@ Content-Type: application/json
 {"googleIdToken":"Google callback의 credential"}
 ```
 
-첫 Google 로그인에서 인증된 Google 이메일과 가입 이메일이 같으면 `google_subject`를 연결합니다.
-이후에는 Google 버튼만으로 JWT가 발급됩니다. 가입되지 않은 이메일은 `404 GOOGLE_ACCOUNT_NOT_REGISTERED`,
-다른 Google 계정에 이미 연결된 이메일은 `409 GOOGLE_ACCOUNT_CONFLICT`를 반환합니다.
-기존 이메일·비밀번호 로그인도 계속 사용할 수 있습니다.
+처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
+`POST /api/users/me/social/google`에 `currentPassword`, `googleIdToken`을 보냅니다.
+인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
+연결된 계정만 Google 로그인 API를 사용할 수 있습니다.
 
 ### 네이버 간편 로그인
 
@@ -137,21 +137,21 @@ NAVER_CLIENT_SECRET=발급받은 Client Secret
 NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
 ```
 
-첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
-웹의 네이버 로그인 버튼은 기존 네이버 세션으로 자동 로그인하지 않고 다시 인증 화면을 열어
-다른 네이버 아이디를 입력할 수 있게 합니다.
-기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
-
-Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
+처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
+`POST /api/users/me/social/naver`에 `currentPassword`, `code`, `state`를 보냅니다.
+인가 코드는 Haazy에 등록된 네이버 애플리케이션을 통해 발급받아야 하고,
+클라이언트는 콜백의 `state`가 자신이 생성한 값과 일치하는지 확인해야 합니다.
+연결 이후 모바일 로그인에서 사용하는 요청은 다음과 같습니다.
 
 ```http
 POST /auth/user/naver-login
 Content-Type: application/json
 
-{"naverAccessToken":"네이버 SDK에서 받은 access token"}
+{"code":"네이버 인가 코드","state":"로그인 요청의 상태값"}
 ```
 
-응답의 `accessToken`은 Haazy API 호출에 사용하는 JWT이며 네이버 접근 토큰과 다른 값입니다.
+웹 팝업 로그인은 기존 서버 콜백을 통해 이미 연결된 계정으로 로그인합니다.
+Client Secret은 브라우저로 전달하지 않습니다.
 
 ### 로그인
 
@@ -396,7 +396,9 @@ Android Keystore로 보호되는 저장소에 보관합니다.
 - 리프레시 토큰은 발급 또는 마지막 갱신으로부터 30일간 유효합니다.
   갱신 요청이 `401 INVALID_REFRESH_TOKEN`을 반환하면 저장된 토큰을 지우고 로그인 화면을 표시합니다.
 - 로그아웃할 때 같은 요청 본문으로 `POST /auth/user/logout`을 호출하고
-  `204` 응답 후 앱의 토큰을 지웁니다. 이미 발급된 액세스 토큰은 만료 시점까지 유효합니다.
+  `204` 응답 후 앱의 토큰을 지웁니다. 해당 기기의 기존 액세스 토큰과 채팅 연결도 폐기됩니다.
+- 이미 사용된 리프레시 토큰을 다시 제출하면 해당 세션이 폐기됩니다.
+  갱신 요청은 동시에 하나만 실행하고 실패하면 같은 토큰을 반복 전송하지 않습니다.
 
 배포 전에 MariaDB에 `docs/sql/refresh-sessions.sql`을 적용합니다.
 만료된 세션은 `expires_at`을 기준으로 운영 DB에서 주기적으로 정리할 수 있습니다.

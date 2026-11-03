@@ -24,6 +24,7 @@ import com.haazy.org.backend.exception.GlobalExceptionHandler;
 import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
+import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.AdminUserService;
@@ -268,6 +269,11 @@ class AdminUserControllerSecurityTest {
             GlobalExceptionHandler.class
     })
     static class TestConfig {
+
+        @Bean
+        AccessSessionValidator accessSessionValidator() {
+            return new AccessSessionValidator(null, true);
+        }
 
         @Bean
         AdminUserService adminUserService() {
