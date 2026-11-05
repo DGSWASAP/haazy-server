@@ -5,10 +5,14 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.haazy.org.backend.point.entity.PointTransaction;
+import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +30,7 @@ class UserProfileIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired PointTransactionRepository points;
     @Autowired JwtProvider jwt;
     @Autowired PasswordEncoder encoder;
     User owner;
@@ -55,9 +60,39 @@ class UserProfileIntegrationTest {
                 .andExpect(jsonPath("$.email").value(owner.getEmail()))
                 .andExpect(jsonPath("$.grade").value("BRONZE"))
                 .andExpect(jsonPath("$.createdAt").exists())
+                .andExpect(jsonPath("$.pointBalance").value(0))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.googleSubject").doesNotExist())
                 .andExpect(jsonPath("$.naverSubject").doesNotExist());
+    }
+
+    @Test
+    void profileReturnsOnlyOwnersNetPointsAndReflectsNewTransactions() throws Exception {
+        points.saveAllAndFlush(List.of(
+                new PointTransaction(owner, 5000, "포인트 충전", LocalDateTime.now()),
+                new PointTransaction(owner, 2000, "심부름 보상", LocalDateTime.now()),
+                new PointTransaction(owner, -1200, "포인트 사용", LocalDateTime.now()),
+                new PointTransaction(other, 900000, "다른 회원의 포인트", LocalDateTime.now())
+        ));
+
+        mvc.perform(get("/api/users/me").header("Authorization", token).param("id", other.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(owner.getId()))
+                .andExpect(jsonPath("$.pointBalance").value(5800));
+
+        points.saveAndFlush(new PointTransaction(owner, -1000, "추가 포인트 사용", LocalDateTime.now()));
+        mvc.perform(get("/api/users/me").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pointBalance").value(4800));
+    }
+
+    @Test
+    void profileSupportsPointBalancesBeyondIntegerRange() throws Exception {
+        points.saveAndFlush(new PointTransaction(owner, 3_000_000_000L, "포인트 적립", LocalDateTime.now()));
+
+        mvc.perform(get("/api/users/me").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pointBalance").value(3_000_000_000L));
     }
 
     @Test
@@ -84,9 +119,15 @@ class UserProfileIntegrationTest {
 
     @Test
     void nicknameOnlyUpdatePersistsAndKeepsOtherFields() throws Exception {
+        points.saveAllAndFlush(List.of(
+                new PointTransaction(owner, 5000, "포인트 충전", LocalDateTime.now()),
+                new PointTransaction(owner, -1200, "포인트 사용", LocalDateTime.now())
+        ));
         mvc.perform(body(patch("/api/users/me"), "{\"nickname\":\" Changed \"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("Changed"))
-                .andExpect(jsonPath("$.name").value("Owner"));
+                .andExpect(jsonPath("$.name").value("Owner"))
+                .andExpect(jsonPath("$.pointBalance").value(3800));
+        assertThat(points.balance(owner.getId())).isEqualTo(3800);
         User saved = users.findById(owner.getId()).orElseThrow();
         assertThat(saved.getNickname()).isEqualTo("Changed");
         assertThat(saved.getPassword()).isEqualTo(owner.getPassword());
@@ -105,9 +146,11 @@ class UserProfileIntegrationTest {
     @Test
     void suppliedUserIdGradeEmailAndPasswordCannotModifyProtectedFields() throws Exception {
         mvc.perform(body(patch("/api/users/me"), "{\"id\":" + other.getId()
-                + ",\"email\":\"attacker@example.com\",\"grade\":\"ADMIN\",\"password\":\"Injected1!\",\"nickname\":\"Changed\"}"))
+                + ",\"email\":\"attacker@example.com\",\"grade\":\"ADMIN\",\"password\":\"Injected1!\",\"pointBalance\":999999,\"nickname\":\"Changed\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(owner.getId()))
-                .andExpect(jsonPath("$.grade").value("BRONZE"));
+                .andExpect(jsonPath("$.grade").value("BRONZE"))
+                .andExpect(jsonPath("$.pointBalance").value(0));
+        assertThat(points.balance(owner.getId())).isZero();
         User saved = users.findById(owner.getId()).orElseThrow();
         assertThat(saved.getEmail()).isEqualTo(owner.getEmail());
         assertThat(saved.getPassword()).isEqualTo(owner.getPassword());

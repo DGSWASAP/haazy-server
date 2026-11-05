@@ -19,11 +19,13 @@ public final class UserProfileDto {
             String name,
             String nickname,
             @Schema(description = "회원 등급. 일반 회원은 변경할 수 없습니다.") String grade,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            @Schema(description = "포인트 적립·차감 내역을 합산한 현재 잔액. 거래 내역이 없으면 0입니다.", example = "3800")
+            long pointBalance
     ) {
-        public static Response from(User user) {
+        public static Response from(User user, long pointBalance) {
             return new Response(user.getId(), user.getEmail(), user.getName(), user.getNickname(),
-                    user.getGrade().name(), user.getCreatedAt());
+                    user.getGrade().name(), user.getCreatedAt(), pointBalance);
         }
     }
 

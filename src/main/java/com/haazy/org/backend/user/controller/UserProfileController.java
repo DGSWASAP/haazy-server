@@ -31,15 +31,15 @@ public class UserProfileController {
     private final UserProfileService userProfileService;
 
     @GetMapping
-    @Operation(summary = "내 정보 조회", description = "JWT의 사용자 ID로 본인 정보를 조회합니다. 비밀번호와 소셜 계정 식별자는 반환하지 않습니다.")
-    @ApiResponse(responseCode = "200", description = "본인의 ID·이메일·이름·닉네임·등급·가입일 반환")
+    @Operation(summary = "내 정보 조회", description = "JWT의 사용자 ID로 본인 정보와 현재 포인트 잔액(pointBalance)을 조회합니다. 포인트는 본인의 적립·차감 거래 합계이며 내역이 없으면 0입니다. 비밀번호와 소셜 계정 식별자는 반환하지 않습니다.")
+    @ApiResponse(responseCode = "200", description = "본인의 ID·이메일·이름·닉네임·등급·가입일·포인트 잔액 반환")
     public ResponseEntity<Response> getProfile(@AuthenticationPrincipal JwtPrincipal principal) {
         return ResponseEntity.ok(userProfileService.getProfile(principal.id()));
     }
 
     @PatchMapping
     @Operation(summary = "내 정보 수정", description = "name·nickname 중 변경할 값만 전송합니다. 각각 최대 30자이며 앞뒤 공백을 제거합니다. 최소 한 개 값이 필요하고 이메일·등급은 변경할 수 없습니다.")
-    @ApiResponse(responseCode = "200", description = "수정된 본인 정보 반환")
+    @ApiResponse(responseCode = "200", description = "수정된 본인 정보와 현재 포인트 잔액 반환")
     @ApiResponse(responseCode = "400", description = "수정값 없음, 공백 또는 길이 제한 위반")
     public ResponseEntity<Response> updateProfile(
             @AuthenticationPrincipal JwtPrincipal principal,
