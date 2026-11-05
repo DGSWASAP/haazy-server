@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.service;
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.dto.UserProfileDto.Response;
@@ -20,13 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserProfileService {
 
     private final UserRepository userRepository;
+    private final PointTransactionRepository pointTransactions;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public Response getProfile(Long userId) {
-        return Response.from(userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND)));
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        return Response.from(user, pointTransactions.balance(userId));
     }
 
     @Transactional
@@ -39,7 +42,7 @@ public class UserProfileService {
         User user = findForUpdate(userId);
         user.updateProfile(request.name() == null ? null : request.name().strip(),
                 request.nickname() == null ? null : request.nickname().strip());
-        return Response.from(user);
+        return Response.from(user, pointTransactions.balance(userId));
     }
 
     @Transactional
