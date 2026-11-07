@@ -21,22 +21,14 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const responses = new Map();
   const copies = [];
   let googleCallback;
-  let messageHandler;
-  const popup = {};
   const context = {
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
     AbortSignal, AbortController, FormData, setTimeout, clearTimeout,
     navigator: { clipboard: { async writeText(text) { copies.push(text); } } },
-    location: { origin: 'http://localhost:8080' },
-    open() { return popup; },
-    addEventListener(type, fn) { if (type === 'message') messageHandler = fn; },
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url.endsWith('google-config')) return { ok: true, json: async () => config };
-      if (url.endsWith('naver/config')) {
-        return { ok: true, json: async () => ({ enabled: Boolean(config.naverEnabled) }) };
-      }
       const configured = responses.get(url) || { data: {}, ok: true };
       if (configured.error) throw configured.error;
       const result = configured.promise ? await configured.promise : configured;
@@ -58,11 +50,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
     },
     click(id) { return get(id).handlers.click(); },
     submit(id) { return get(id).handlers.submit({ preventDefault() {} }); },
-    authenticate() { return googleCallback({ credential: 'google-test-token' }); },
-    authenticateNaver(data) {
-      return messageHandler({ origin: context.location.origin, source: popup,
-        data: { type: 'haazy:naver-login', ...data } });
-    }
+    authenticate() { return googleCallback({ credential: 'google-test-token' }); }
   };
 }
 
@@ -101,14 +89,6 @@ test('Google credential is exchanged for the service access token', async () => 
   assert.deepEqual(JSON.parse(loginRequest.options.body), { googleIdToken: 'google-test-token' });
   assert.equal(a.get('session').hidden, false);
   assert.match(a.get('message').textContent, /성공/);
-});
-
-test('Naver callback result completes the service login', async () => {
-  const a = await app({ clientId: 'test.apps.googleusercontent.com', naverEnabled: true });
-  await a.click('naver-login');
-  a.authenticateNaver({ accessToken: 'naver-service-token', tokenType: 'Bearer', expiresIn: 3600 });
-  assert.equal(a.get('session').hidden, false);
-  assert.match(a.get('naver-status').textContent, /성공/);
 });
 
 test('password login remains available when Google is not configured', async () => {

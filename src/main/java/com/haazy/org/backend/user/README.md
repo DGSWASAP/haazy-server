@@ -20,9 +20,8 @@
 
 ### 신규 DB
 
-현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`, `google_subject`,
-`naver_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`,
-`user-id-to-email.sql`, `naver-login.sql`은 적용하지 않고 다음만 적용합니다.
+현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`과 `google_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`과
+`user-id-to-email.sql`은 적용하지 않고 다음만 적용합니다.
 
 1. `docs/sql/email-verification.sql`
 
@@ -33,7 +32,6 @@
 1. `docs/sql/google-email-signup.sql` — 아직 `user_id`만 있고 이 SQL을 적용한 적이 없는 DB에만 1회 적용
 2. `docs/sql/user-id-to-email.sql` — 모든 기존 DB에 적용; `user_id`/`email` 어느 상태에서도 재실행 가능
 3. `docs/sql/email-verification.sql` — 이메일 인증 테이블이 없는 경우 적용
-4. `docs/sql/naver-login.sql` — `naver_subject`가 없는 경우 1회 적용
 
 후속 `user-id-to-email.sql`은 두 컬럼이 함께 있으면 비어 있는 `email`에 `user_id`를
 복사한 뒤 `user_id`를 제거하고, `email`의 `NOT NULL` 및 유니크 제약을 보장합니다.
@@ -121,37 +119,6 @@ Content-Type: application/json
 `POST /api/users/me/social/google`에 `currentPassword`, `googleIdToken`을 보냅니다.
 인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
 연결된 계정만 Google 로그인 API를 사용할 수 있습니다.
-
-### 네이버 간편 로그인
-
-1. 네이버 개발자센터에서 애플리케이션을 등록하고 `네이버 로그인` API를 선택합니다.
-2. 제공 정보에서 이메일 주소를 필수로 선택합니다.
-3. Callback URL을 환경에 맞게 등록합니다.
-   - 로컬: `http://localhost:8080/auth/user/naver/callback`
-   - 배포: `https://서비스주소/auth/user/naver/callback`
-4. 서버 실행 환경에 다음 값을 설정합니다.
-
-```text
-NAVER_CLIENT_ID=발급받은 Client ID
-NAVER_CLIENT_SECRET=발급받은 Client Secret
-NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
-```
-
-처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
-`POST /api/users/me/social/naver`에 `currentPassword`, `code`, `state`를 보냅니다.
-인가 코드는 Haazy에 등록된 네이버 애플리케이션을 통해 발급받아야 하고,
-클라이언트는 콜백의 `state`가 자신이 생성한 값과 일치하는지 확인해야 합니다.
-연결 이후 모바일 로그인에서 사용하는 요청은 다음과 같습니다.
-
-```http
-POST /auth/user/naver-login
-Content-Type: application/json
-
-{"code":"네이버 인가 코드","state":"로그인 요청의 상태값"}
-```
-
-웹 팝업 로그인은 기존 서버 콜백을 통해 이미 연결된 계정으로 로그인합니다.
-Client Secret은 브라우저로 전달하지 않습니다.
 
 ### 로그인
 
@@ -331,7 +298,6 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 서버의 `GOOGLE_CLIENT_ID`를 자동으로 사용합니다. Client ID를 화면이나 콘솔에 입력할 필요가 없습니다.
 - 이메일 인증번호를 확인하고 이름·닉네임·서비스 비밀번호를 입력하면 가입 요청이 자동 전송됩니다.
 - 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
-- 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
 - 기존 DB의 SQL 적용 순서는 이 문서의 `DB SQL 적용 순서`를 따릅니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
@@ -399,7 +365,7 @@ Java 21에서 `./gradlew test`로 실행합니다. `src/test/resources/applicati
 
 ## 모바일 앱 로그인 유지
 
-이메일, Google, 네이버 SDK 로그인 응답에는 기존 액세스 토큰 필드와 함께
+이메일과 Google 로그인 응답에는 기존 액세스 토큰 필드와 함께
 `refreshToken`이 포함됩니다. 앱은 리프레시 토큰을 iOS Keychain 또는
 Android Keystore로 보호되는 저장소에 보관합니다.
 

@@ -5,9 +5,7 @@ import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationSendRequest;
 import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
-import com.haazy.org.backend.user.dto.UserDto.NaverLoginRequest;
 import com.haazy.org.backend.security.AuthRequestLimiter;
-import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
@@ -37,7 +35,6 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
-    private final NaverOAuthClient naverOAuthClient;
     private final AuthRequestLimiter authRequests;
 
     @PostMapping("/email-verification/send")
@@ -107,12 +104,5 @@ public class UserController {
     })
     public ResponseEntity<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.googleLogin(request));
-    }
-
-    @PostMapping("/naver-login")
-    @Operation(summary = "네이버 인가 코드로 로그인", description = "Haazy 네이버 앱의 인가 코드를 서버에서 교환한 뒤 이미 연결된 계정으로 로그인합니다.")
-    public ResponseEntity<TokenResponse> naverLogin(@Valid @RequestBody NaverLoginRequest request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.naverLogin(
-                naverOAuthClient.authenticate(request.code(), request.state())));
     }
 }

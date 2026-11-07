@@ -41,7 +41,7 @@ class UserProfileIntegrationTest {
     void seed() {
         owner = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
                 .password(encoder.encode("Current1!")).name("Owner").nickname("Original")
-                .googleSubject(UUID.randomUUID().toString()).naverSubject(UUID.randomUUID().toString())
+                .googleSubject(UUID.randomUUID().toString())
                 .grade(UserGrade.BRONZE).build());
         other = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
                 .password(encoder.encode("OtherPass1!")).name("Other").nickname("Other")
@@ -62,8 +62,7 @@ class UserProfileIntegrationTest {
                 .andExpect(jsonPath("$.createdAt").exists())
                 .andExpect(jsonPath("$.pointBalance").value(0))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.googleSubject").doesNotExist())
-                .andExpect(jsonPath("$.naverSubject").doesNotExist());
+                .andExpect(jsonPath("$.googleSubject").doesNotExist());
     }
 
     @Test
