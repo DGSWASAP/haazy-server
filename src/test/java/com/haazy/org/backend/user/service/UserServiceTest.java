@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.security.GoogleEmailVerifier;
-import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
@@ -75,7 +74,6 @@ class UserServiceTest {
         assertThat(passwordEncoder.matches("password123!", savedUser.getPassword())).isTrue();
         assertThat(savedUser.getEmail()).isEqualTo("haazy@gmail.com");
         assertThat(savedUser.getGoogleSubject()).isNull();
-        assertThat(savedUser.getNaverSubject()).isNull();
         assertThat(response.email()).isEqualTo("haazy@gmail.com");
         assertThat(response.grade()).isEqualTo("BRONZE");
     }
@@ -152,18 +150,6 @@ class UserServiceTest {
         userService.linkGoogle(1L, "Password1!", "token");
         assertThat(user.getGoogleSubject()).isEqualTo("google-sub");
         verify(userRepository).saveAndFlush(user);
-    }
-
-    @Test
-    void naverLoginUsesOnlyPreviouslyLinkedSubject() {
-        User user = User.builder().id(1L).email("haazy@naver.com")
-                .naverSubject("naver-sub").password("encoded").grade(UserGrade.BRONZE).build();
-        var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
-        when(userRepository.findByNaverSubject("naver-sub")).thenReturn(Optional.of(user));
-        when(refreshSessionService.issue(user)).thenReturn(new TokenResponse("access-token", "Bearer", 3600, "refresh"));
-
-        assertThat(userService.naverLogin(identity).accessToken()).isEqualTo("access-token");
-        verify(userRepository, never()).findByEmail(any());
     }
 
     @Test

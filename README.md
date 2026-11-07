@@ -3,9 +3,9 @@
 ## DB 마이그레이션
 
 - 신규 DB: 현재 엔티티로 스키마를 생성한 뒤 `docs/sql/email-verification.sql`만 적용합니다.
-  현재 스키마에는 `users.email`, `google_subject`, `naver_subject`가 이미 포함됩니다.
+  현재 스키마에는 `users.email`과 `google_subject`가 이미 포함됩니다.
 - 기존 DB: 아직 적용하지 않은 경우에만 `docs/sql/google-email-signup.sql`을 먼저 적용하고,
-  `docs/sql/user-id-to-email.sql`, `docs/sql/email-verification.sql`, `docs/sql/naver-login.sql`
+  `docs/sql/user-id-to-email.sql`, `docs/sql/email-verification.sql`
   순서로 적용합니다. 단발성 SQL은 이미 반영된 경우 건너뜁니다.
 
 기존 `google-email-signup.sql`은 배포 이력을 보존하기 위해 수정하거나 재실행하지 않습니다.
