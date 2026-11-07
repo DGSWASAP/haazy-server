@@ -28,7 +28,6 @@ import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.AuthRequestLimiter;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
-import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
@@ -110,33 +109,16 @@ class UserControllerSecurityTest {
     @Autowired
     private UserService userService;
 
-    private NaverOAuthClient naverOAuthClient;
-
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         reset(userService);
-        naverOAuthClient = mock(NaverOAuthClient.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService, naverOAuthClient, new AuthRequestLimiter("")),
+        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService, new AuthRequestLimiter("")),
                         new AuthPageConfigController("test-client.apps.googleusercontent.com"))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(springSecurityFilterChain)
                 .build();
-    }
-
-    @Test
-    void naverAuthorizationCodeCanBeExchangedForServiceToken() throws Exception {
-        var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
-        when(naverOAuthClient.authenticate("naver-code", "naver-state")).thenReturn(identity);
-        when(userService.naverLogin(identity)).thenReturn(
-                new TokenResponse("service-access-token", "Bearer", 3600, "refresh-token"));
-
-        mockMvc.perform(post("/auth/user/naver-login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"naver-code\",\"state\":\"naver-state\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").value("service-access-token"));
     }
 
     @Test

@@ -44,8 +44,6 @@ public class SecurityConfig {
                                 "/auth/user/email-verification/send",
                                 "/auth/user/email-verification/confirm",
                                 "/auth/user/google-login",
-                                "/auth/user/naver-login",
-                                "/auth/user/naver/**",
                                 "/auth/user/signup",
                                 "/auth/user/login",
                                 "/auth/user/refresh",

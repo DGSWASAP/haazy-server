@@ -43,11 +43,6 @@ cors:
 google:
   client-id: ${GOOGLE_CLIENT_ID:}
 
-naver:
-  client-id: ${NAVER_CLIENT_ID:}
-  client-secret: ${NAVER_CLIENT_SECRET:}
-  redirect-uri: ${NAVER_REDIRECT_URI:http://localhost:8080/auth/user/naver/callback}
-
 app:
   ai:
     api-key: ${GEMINI_API_KEY:}
