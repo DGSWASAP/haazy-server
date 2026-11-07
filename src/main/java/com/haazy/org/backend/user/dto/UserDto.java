@@ -87,13 +87,6 @@ public class UserDto {
     ) {
     }
 
-    public record NaverLoginRequest(
-            @NotBlank @Size(max = 4096) String code,
-            @NotBlank @Size(max = 256) String state
-    ) {
-    }
-
-
     public record SignupResponse(
             @Schema(description = "생성된 사용자 ID")
             Long id,

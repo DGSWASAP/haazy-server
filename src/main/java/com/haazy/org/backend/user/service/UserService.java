@@ -1,7 +1,6 @@
 package com.haazy.org.backend.user.service;
 
 import com.haazy.org.backend.security.GoogleEmailVerifier;
-import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmRequest;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
@@ -92,12 +91,6 @@ public class UserService {
     }
 
     @Transactional
-    public TokenResponse naverLogin(NaverOAuthClient.VerifiedIdentity identity) {
-        return tokenFor(userRepository.findByNaverSubject(identity.subject())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NAVER_ACCOUNT_NOT_REGISTERED)));
-    }
-
-    @Transactional
     public void linkGoogle(Long userId, String currentPassword, String googleIdToken) {
         var identity = googleEmailVerifier.verify(googleIdToken);
         User user = verifyLinkOwner(userId, currentPassword, identity.email());
@@ -105,17 +98,11 @@ public class UserService {
             throw new BusinessException(ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
         }
         user.linkGoogleAccount(identity.subject());
-        saveSocialLink(user, ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
-    }
-
-    @Transactional
-    public void linkNaver(Long userId, String currentPassword, NaverOAuthClient.VerifiedIdentity identity) {
-        User user = verifyLinkOwner(userId, currentPassword, identity.email());
-        if (user.getNaverSubject() != null && !user.getNaverSubject().equals(identity.subject())) {
-            throw new BusinessException(ErrorCode.NAVER_ACCOUNT_CONFLICT);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            throw new BusinessException(ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
         }
-        user.linkNaverAccount(identity.subject());
-        saveSocialLink(user, ErrorCode.NAVER_ACCOUNT_CONFLICT);
     }
 
     private User verifyLinkOwner(Long userId, String currentPassword, String verifiedEmail) {
@@ -127,14 +114,6 @@ public class UserService {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         return user;
-    }
-
-    private void saveSocialLink(User user, ErrorCode conflict) {
-        try {
-            userRepository.saveAndFlush(user);
-        } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(conflict);
-        }
     }
 
     private String normalizeEmail(String email) {
