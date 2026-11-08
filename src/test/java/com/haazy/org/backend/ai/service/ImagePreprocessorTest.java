@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.image.service.ImageProcessor;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -23,7 +24,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 class ImagePreprocessorTest {
-    private final ImagePreprocessor preprocessor = new ImagePreprocessor();
+    private final ImagePreprocessor preprocessor = new ImagePreprocessor(new ImageProcessor());
 
     @Test
     void resizesPngToJpegAndFlattensTransparency() throws Exception {

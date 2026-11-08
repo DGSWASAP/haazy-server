@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 
 public final class LostItemDto {
 
@@ -99,13 +100,17 @@ public final class LostItemDto {
             LocalTime occurredTime,
             String characteristics,
             LocalDateTime createdAt,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            @Schema(description = "최초 완료 시각. 미완료 또는 과거 기록에 시각이 없으면 null") LocalDateTime completedAt,
+            @Schema(description = "COMPLETED인 LOST는 찾았어요, FOUND는 반환 완료") String statusLabel,
+            List<LostItemPhotoDto.Response> photos
     ) {
-        public static Response from(LostItem item) {
+        public static Response from(LostItem item, List<LostItemPhotoDto.Response> photos) {
             return new Response(
                     item.getId(), item.getAuthorId(), item.getCategoryId(), item.getType(), item.getStatus(),
                     item.getTitle(), item.getContent(), item.getLocation(), item.getOccurredDate(),
-                    item.getOccurredTime(), item.getCharacteristics(), item.getCreatedAt(), item.getUpdatedAt()
+                    item.getOccurredTime(), item.getCharacteristics(), item.getCreatedAt(), item.getUpdatedAt(),
+                    item.getCompletedAt(), item.getStatus().labelFor(item.getType()), List.copyOf(photos)
             );
         }
     }
