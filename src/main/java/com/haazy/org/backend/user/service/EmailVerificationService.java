@@ -35,6 +35,9 @@ public class EmailVerificationService {
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
+    @Value("${spring.mail.properties.mail.smtp.auth:true}")
+    private boolean smtpAuth = true;
+
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
@@ -45,7 +48,7 @@ public class EmailVerificationService {
     private String mailFrom;
 
     public void send(String rawEmail) {
-        if (mailUsername.isBlank() || mailPassword.isBlank() || mailFrom.isBlank()) {
+        if (mailFrom.isBlank() || (smtpAuth && (mailUsername.isBlank() || mailPassword.isBlank()))) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
         String email = normalize(rawEmail);
@@ -94,7 +97,8 @@ public class EmailVerificationService {
 
     private void restorePreviousState(String email, PreparedCode preparedCode) {
         EmailVerification verification = repository.findByEmailForUpdate(email).orElse(null);
-        if (verification == null || !verification.getCodeHash().equals(preparedCode.codeHash())) {
+        if (verification == null || verification.getSignupTokenHash() != null
+                || !verification.getCodeHash().equals(preparedCode.codeHash())) {
             return;
         }
         VerificationState previousState = preparedCode.previousState();
@@ -130,7 +134,7 @@ public class EmailVerificationService {
             return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND);
         }
         LocalDateTime now = LocalDateTime.now();
-        if (verification.getCodeExpiresAt().isBefore(now)) {
+        if (verification.getSignupTokenHash() != null || !verification.getCodeExpiresAt().isAfter(now)) {
             return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (verification.getAttempts() >= MAX_ATTEMPTS) {
@@ -155,7 +159,7 @@ public class EmailVerificationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED));
         if (token == null || verification.getSignupTokenHash() == null
                 || verification.getVerifiedUntil() == null
-                || verification.getVerifiedUntil().isBefore(LocalDateTime.now())
+                || !verification.getVerifiedUntil().isAfter(LocalDateTime.now())
                 || !MessageDigest.isEqual(hash(token).getBytes(StandardCharsets.UTF_8),
                         verification.getSignupTokenHash().getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED);

@@ -25,9 +25,9 @@ import com.haazy.org.backend.exception.GlobalExceptionHandler;
 import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
+import com.haazy.org.backend.security.AuthRequestLimiter;
+import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
-import com.haazy.org.backend.security.NaverOAuthClient;
-import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
@@ -109,33 +109,16 @@ class UserControllerSecurityTest {
     @Autowired
     private UserService userService;
 
-    private NaverOAuthClient naverOAuthClient;
-
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         reset(userService);
-        naverOAuthClient = mock(NaverOAuthClient.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService, naverOAuthClient),
+        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService, new AuthRequestLimiter("")),
                         new AuthPageConfigController("test-client.apps.googleusercontent.com"))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(springSecurityFilterChain)
                 .build();
-    }
-
-    @Test
-    void naverSdkTokenCanBeExchangedForServiceToken() throws Exception {
-        var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
-        when(naverOAuthClient.verifyAccessToken("naver-access-token")).thenReturn(identity);
-        when(userService.naverLogin(identity)).thenReturn(
-                new TokenResponse("service-access-token", "Bearer", 3600, "refresh-token"));
-
-        mockMvc.perform(post("/auth/user/naver-login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"naverAccessToken\":\"naver-access-token\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").value("service-access-token"));
     }
 
     @Test
@@ -157,64 +140,22 @@ class UserControllerSecurityTest {
     }
 
     @Test
-    void registrationStatusIsAvailableWithoutAuthentication() throws Exception {
-        when(userService.getRegistrationStatus("haazy@example.com"))
-                .thenReturn(new RegistrationStatusResponse(true));
-
-        mockMvc.perform(get("/auth/user/check-email")
-                        .queryParam("email", "haazy@example.com"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.registered").value(true));
-
-        verify(userService).getRegistrationStatus("haazy@example.com");
-    }
-
-    @Test
-    void registrationStatusRejectsMissingEmail() throws Exception {
-        mockMvc.perform(get("/auth/user/check-email"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.path").value("/auth/user/check-email"));
-
-        verifyNoInteractions(userService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"invalid", "", "   "})
-    void registrationStatusRejectsInvalidEmail(String email) throws Exception {
-        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-
+    void anonymousRequestsCannotEnumerateAccounts() throws Exception {
+        mockMvc.perform(get("/auth/user/check-email").queryParam("email", "haazy@example.com"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(userService);
     }
 
     @Test
-    void registrationStatusRejectsEmailLongerThan254Characters() throws Exception {
-        String email = "a".repeat(64) + "@" + "b".repeat(63) + "."
-                + "c".repeat(63) + "." + "d".repeat(58) + ".com";
-        mockMvc.perform(get("/auth/user/check-email").queryParam("email", email))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-
-        verifyNoInteractions(userService);
-    }
-
-    @Test
-    void registrationStatusAllowsConfiguredOrigin() throws Exception {
-        when(userService.getRegistrationStatus("haazy@example.com"))
-                .thenReturn(new RegistrationStatusResponse(true));
-
-        mockMvc.perform(get("/auth/user/check-email")
-                        .queryParam("email", "haazy@example.com")
-                        .header("Origin", "http://localhost:5173"))
+    void googleConfigAllowsConfiguredOrigin() throws Exception {
+        mockMvc.perform(get("/auth/user/google-config").header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
     }
 
     @Test
     void preflightRequestAllowsConfiguredOriginAndMethod() throws Exception {
-        mockMvc.perform(options("/auth/user/check-email")
+        mockMvc.perform(options("/auth/user/google-config")
                         .header("Origin", "http://localhost:5173")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
@@ -233,6 +174,11 @@ class UserControllerSecurityTest {
             JwtAccessDeniedHandler.class,
     })
     static class TestConfig {
+
+        @Bean
+        AccessSessionValidator accessSessionValidator() {
+            return new AccessSessionValidator(null, true);
+        }
 
         @Bean
         UserService userService() {

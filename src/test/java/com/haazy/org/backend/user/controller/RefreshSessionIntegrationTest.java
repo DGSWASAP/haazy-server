@@ -29,16 +29,13 @@ class RefreshSessionIntegrationTest {
     @Autowired PasswordEncoder encoder;
 
     @Test
-    void refreshRotatesTokenAndLogoutRevokesReplacement() throws Exception {
+    void replayRevokesTheRotatedSessionButKeepsOtherDevicesSignedIn() throws Exception {
         User user = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
                 .password(encoder.encode("Current1!")).name("Owner").nickname("Owner")
                 .grade(UserGrade.BRONZE).build());
 
-        String login = mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"%s","password":"Current1!"}
-                                """.formatted(user.getEmail())))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String login = login(user);
+        String otherAccess = JsonPath.read(login(user), "$.accessToken");
         String first = JsonPath.read(login, "$.refreshToken");
 
         String refreshed = mvc.perform(tokenRequest("/refresh", first))
@@ -51,10 +48,35 @@ class RefreshSessionIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user.getId()));
         mvc.perform(tokenRequest("/refresh", first))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(tokenRequest("/logout", replacement))
-                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
         mvc.perform(tokenRequest("/refresh", replacement))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + otherAccess))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutImmediatelyInvalidatesAccessAndRefreshTokens() throws Exception {
+        User user = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
+                .password(encoder.encode("Current1!")).name("Owner").nickname("Owner")
+                .grade(UserGrade.BRONZE).build());
+        String login = login(user);
+        String access = JsonPath.read(login, "$.accessToken");
+        String refresh = JsonPath.read(login, "$.refreshToken");
+
+        mvc.perform(tokenRequest("/logout", refresh)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(tokenRequest("/refresh", refresh)).andExpect(status().isUnauthorized());
+    }
+
+    private String login(User user) throws Exception {
+        return mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"Current1!"}
+                                """.formatted(user.getEmail())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
     private MockHttpServletRequestBuilder tokenRequest(String path, String token) {

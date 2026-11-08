@@ -50,3 +50,4 @@ src/main/resources/.env
 __pycache__/
 *.py[cod]
 image-artifact/
+.env

@@ -10,12 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.GoogleEmailVerifier;
-import com.haazy.org.backend.security.NaverOAuthClient;
 import com.haazy.org.backend.user.dto.UserDto.LoginRequest;
 import com.haazy.org.backend.user.dto.UserDto.GoogleLoginRequest;
-import com.haazy.org.backend.user.dto.UserDto.RegistrationStatusResponse;
 import com.haazy.org.backend.user.dto.UserDto.SignupRequest;
 import com.haazy.org.backend.user.dto.UserDto.SignupResponse;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
@@ -41,9 +38,6 @@ class UserServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private JwtProvider jwtProvider;
-
-    @Mock
     private GoogleEmailVerifier googleEmailVerifier;
 
     @Mock
@@ -58,7 +52,7 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        userService = new UserService(userRepository, passwordEncoder, jwtProvider,
+        userService = new UserService(userRepository, passwordEncoder,
                 googleEmailVerifier, emailVerificationService, refreshSessionService);
     }
 
@@ -80,7 +74,6 @@ class UserServiceTest {
         assertThat(passwordEncoder.matches("password123!", savedUser.getPassword())).isTrue();
         assertThat(savedUser.getEmail()).isEqualTo("haazy@gmail.com");
         assertThat(savedUser.getGoogleSubject()).isNull();
-        assertThat(savedUser.getNaverSubject()).isNull();
         assertThat(response.email()).isEqualTo("haazy@gmail.com");
         assertThat(response.grade()).isEqualTo("BRONZE");
     }
@@ -116,7 +109,6 @@ class UserServiceTest {
         when(googleEmailVerifier.verify("token"))
                 .thenReturn(new GoogleEmailVerifier.VerifiedEmail("new-sub", "new@gmail.com"));
         when(userRepository.findByGoogleSubject("new-sub")).thenReturn(Optional.empty());
-        when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> userService.googleLogin(new GoogleLoginRequest("token")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GOOGLE_ACCOUNT_NOT_REGISTERED));
@@ -134,34 +126,29 @@ class UserServiceTest {
     }
 
     @Test
-    void googleLoginLinksMatchingVerifiedEmailAndReturnsToken() {
-        User user = User.builder().id(1L).email("haazy@gmail.com")
-                .password("encoded").grade(UserGrade.BRONZE).build();
+    void googleLoginDoesNotLookUpExistingAccountsByEmail() {
         when(googleEmailVerifier.verify("token"))
                 .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-sub", "haazy@gmail.com"));
-        when(userRepository.findByGoogleSubject("google-sub")).thenReturn(Optional.empty());
-        when(userRepository.findByEmail("haazy@gmail.com")).thenReturn(Optional.of(user));
-        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
-        when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
 
-        assertThat(userService.googleLogin(new GoogleLoginRequest("token")).accessToken())
-                .isEqualTo("access-token");
-        assertThat(user.getGoogleSubject()).isEqualTo("google-sub");
-        verify(userRepository).saveAndFlush(user);
+        assertThatThrownBy(() -> userService.googleLogin(new GoogleLoginRequest("token")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.GOOGLE_ACCOUNT_NOT_REGISTERED));
+        verify(userRepository, never()).findByEmail(any());
     }
 
     @Test
-    void naverLoginLinksMatchingVerifiedEmailAndReturnsToken() {
-        User user = User.builder().id(1L).email("haazy@naver.com")
-                .password("encoded").grade(UserGrade.BRONZE).build();
-        var identity = new NaverOAuthClient.VerifiedIdentity("naver-sub", "haazy@naver.com");
-        when(userRepository.findByNaverSubject("naver-sub")).thenReturn(Optional.empty());
-        when(userRepository.findByEmail("haazy@naver.com")).thenReturn(Optional.of(user));
-        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
-        when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+    void googleLinkRequiresMatchingEmailAndCurrentPassword() {
+        User user = User.builder().id(1L).email("haazy@gmail.com")
+                .password(passwordEncoder.encode("Password1!")).grade(UserGrade.BRONZE).build();
+        when(googleEmailVerifier.verify("token"))
+                .thenReturn(new GoogleEmailVerifier.VerifiedEmail("google-sub", "haazy@gmail.com"));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
 
-        assertThat(userService.naverLogin(identity).accessToken()).isEqualTo("access-token");
-        assertThat(user.getNaverSubject()).isEqualTo("naver-sub");
+        assertThatThrownBy(() -> userService.linkGoogle(1L, "WrongPassword", "token"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(user.getGoogleSubject()).isNull();
+        userService.linkGoogle(1L, "Password1!", "token");
+        assertThat(user.getGoogleSubject()).isEqualTo("google-sub");
         verify(userRepository).saveAndFlush(user);
     }
 
@@ -170,27 +157,9 @@ class UserServiceTest {
         User user = User.builder().email("haazy@gmail.com")
                 .password(passwordEncoder.encode("Password1!")).grade(UserGrade.BRONZE).build();
         when(userRepository.findByEmail("haazy@gmail.com")).thenReturn(Optional.of(user));
-        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
+        when(refreshSessionService.issue(user)).thenReturn(new TokenResponse("access-token", "Bearer", 3600, "refresh"));
         assertThat(userService.login(new LoginRequest("HAAZY@gmail.com", "Password1!")).accessToken())
                 .isEqualTo("access-token");
-    }
-
-    @Test
-    void registrationStatusReturnsTrueForExistingEmail() {
-        when(userRepository.existsByEmail("haazy@example.com")).thenReturn(true);
-
-        RegistrationStatusResponse response = userService.getRegistrationStatus("haazy@example.com");
-
-        assertThat(response.registered()).isTrue();
-    }
-
-    @Test
-    void registrationStatusReturnsFalseForAvailableEmail() {
-        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
-
-        RegistrationStatusResponse response = userService.getRegistrationStatus("new@example.com");
-
-        assertThat(response.registered()).isFalse();
     }
 
     @Test
@@ -204,8 +173,7 @@ class UserServiceTest {
                 .grade(UserGrade.BRONZE)
                 .build();
         when(userRepository.findByEmail("haazy@example.com")).thenReturn(Optional.of(user));
-        when(jwtProvider.createAccessToken(user)).thenReturn("access-token");
-        when(jwtProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+        when(refreshSessionService.issue(user)).thenReturn(new TokenResponse("access-token", "Bearer", 3600, "refresh"));
 
         TokenResponse response = userService.login(new LoginRequest("haazy@example.com", "password123"));
 
@@ -227,6 +195,6 @@ class UserServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode())
                                 .isEqualTo(ErrorCode.INVALID_CREDENTIALS));
-        verify(jwtProvider, never()).createAccessToken(any());
+        verify(refreshSessionService, never()).issue(any());
     }
 }

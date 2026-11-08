@@ -20,9 +20,8 @@
 
 ### 신규 DB
 
-현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`, `google_subject`,
-`naver_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`,
-`user-id-to-email.sql`, `naver-login.sql`은 적용하지 않고 다음만 적용합니다.
+현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`과 `google_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`과
+`user-id-to-email.sql`은 적용하지 않고 다음만 적용합니다.
 
 1. `docs/sql/email-verification.sql`
 
@@ -33,7 +32,6 @@
 1. `docs/sql/google-email-signup.sql` — 아직 `user_id`만 있고 이 SQL을 적용한 적이 없는 DB에만 1회 적용
 2. `docs/sql/user-id-to-email.sql` — 모든 기존 DB에 적용; `user_id`/`email` 어느 상태에서도 재실행 가능
 3. `docs/sql/email-verification.sql` — 이메일 인증 테이블이 없는 경우 적용
-4. `docs/sql/naver-login.sql` — `naver_subject`가 없는 경우 1회 적용
 
 후속 `user-id-to-email.sql`은 두 컬럼이 함께 있으면 비어 있는 `email`에 `user_id`를
 복사한 뒤 `user_id`를 제거하고, `email`의 `NOT NULL` 및 유니크 제약을 보장합니다.
@@ -117,41 +115,10 @@ Content-Type: application/json
 {"googleIdToken":"Google callback의 credential"}
 ```
 
-첫 Google 로그인에서 인증된 Google 이메일과 가입 이메일이 같으면 `google_subject`를 연결합니다.
-이후에는 Google 버튼만으로 JWT가 발급됩니다. 가입되지 않은 이메일은 `404 GOOGLE_ACCOUNT_NOT_REGISTERED`,
-다른 Google 계정에 이미 연결된 이메일은 `409 GOOGLE_ACCOUNT_CONFLICT`를 반환합니다.
-기존 이메일·비밀번호 로그인도 계속 사용할 수 있습니다.
-
-### 네이버 간편 로그인
-
-1. 네이버 개발자센터에서 애플리케이션을 등록하고 `네이버 로그인` API를 선택합니다.
-2. 제공 정보에서 이메일 주소를 필수로 선택합니다.
-3. Callback URL을 환경에 맞게 등록합니다.
-   - 로컬: `http://localhost:8080/auth/user/naver/callback`
-   - 배포: `https://서비스주소/auth/user/naver/callback`
-4. 서버 실행 환경에 다음 값을 설정합니다.
-
-```text
-NAVER_CLIENT_ID=발급받은 Client ID
-NAVER_CLIENT_SECRET=발급받은 Client Secret
-NAVER_REDIRECT_URI=https://서비스주소/auth/user/naver/callback
-```
-
-첫 네이버 로그인에서 프로필 이메일과 가입 이메일이 같으면 `naver_subject`를 연결하고 JWT를 발급합니다.
-웹의 네이버 로그인 버튼은 기존 네이버 세션으로 자동 로그인하지 않고 다시 인증 화면을 열어
-다른 네이버 아이디를 입력할 수 있게 합니다.
-기존 DB에는 `docs/sql/naver-login.sql`을 한 번 적용해야 합니다. Client Secret은 브라우저로 전달하지 않습니다.
-
-Android/iOS 앱은 네이버 SDK로 로그인한 뒤 받은 접근 토큰을 백엔드에 전달합니다.
-
-```http
-POST /auth/user/naver-login
-Content-Type: application/json
-
-{"naverAccessToken":"네이버 SDK에서 받은 access token"}
-```
-
-응답의 `accessToken`은 Haazy API 호출에 사용하는 JWT이며 네이버 접근 토큰과 다른 값입니다.
+처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
+`POST /api/users/me/social/google`에 `currentPassword`, `googleIdToken`을 보냅니다.
+인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
+연결된 계정만 Google 로그인 API를 사용할 수 있습니다.
 
 ### 로그인
 
@@ -331,7 +298,6 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - 서버의 `GOOGLE_CLIENT_ID`를 자동으로 사용합니다. Client ID를 화면이나 콘솔에 입력할 필요가 없습니다.
 - 이메일 인증번호를 확인하고 이름·닉네임·서비스 비밀번호를 입력하면 가입 요청이 자동 전송됩니다.
 - 가입 성공 후 같은 이메일의 Google 계정으로 간편 로그인할 수 있습니다.
-- 가입 성공 후 같은 이메일의 네이버 계정으로도 간편 로그인할 수 있습니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
 - 기존 DB의 SQL 적용 순서는 이 문서의 `DB SQL 적용 순서`를 따릅니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
@@ -347,13 +313,28 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 
 | 메서드 | 경로 | 동작 | 성공 응답 |
 |---|---|---|---|
-| GET | `/api/users/me` | 본인 정보 조회 | 200, ID·이메일·이름·닉네임·등급·가입일 |
-| PATCH | `/api/users/me` | 이름·닉네임 일부 수정 | 200, 수정된 본인 정보 |
+| GET | `/api/users/me` | 본인 정보·포인트 조회 | 200, ID·이메일·이름·닉네임·등급·가입일·포인트 잔액 |
+| PATCH | `/api/users/me` | 이름·닉네임 일부 수정 | 200, 수정된 본인 정보·포인트 잔액 |
 | PATCH | `/api/users/me/password` | 현재 비밀번호 확인 후 변경 | 204, 본문 없음 |
 
 이름과 닉네임은 최대 30자이며 앞뒤 공백을 제거합니다. 둘 중 최소 한 개 값을
 보내야 하며 공백만 있는 값은 400입니다. 생략하거나 null로 보낸 필드는 유지됩니다.
-이메일·등급·비밀번호·다른 회원의 ID는 프로필 수정으로 변경할 수 없습니다.
+이메일·등급·비밀번호·포인트 잔액·다른 회원의 ID는 프로필 수정으로 변경할 수 없습니다.
+
+조회·수정 응답의 `pointBalance`는 본인의 포인트 적립·차감 내역을 합산한 현재 잔액입니다.
+거래 내역이 없으면 `0`이며, 64비트 정수로 반환합니다. 별도 사용자 잔액 컬럼을 추가하지 않습니다.
+
+```json
+{
+  "id": 1,
+  "email": "student@dgsw.hs.kr",
+  "name": "홍길동",
+  "nickname": "길동",
+  "grade": "BRONZE",
+  "createdAt": "2026-11-05T21:00:00",
+  "pointBalance": 3800
+}
+```
 
 ```json
 {"nickname": "새별명"}
@@ -384,7 +365,7 @@ Java 21에서 `./gradlew test`로 실행합니다. `src/test/resources/applicati
 
 ## 모바일 앱 로그인 유지
 
-이메일, Google, 네이버 SDK 로그인 응답에는 기존 액세스 토큰 필드와 함께
+이메일과 Google 로그인 응답에는 기존 액세스 토큰 필드와 함께
 `refreshToken`이 포함됩니다. 앱은 리프레시 토큰을 iOS Keychain 또는
 Android Keystore로 보호되는 저장소에 보관합니다.
 
@@ -396,7 +377,9 @@ Android Keystore로 보호되는 저장소에 보관합니다.
 - 리프레시 토큰은 발급 또는 마지막 갱신으로부터 30일간 유효합니다.
   갱신 요청이 `401 INVALID_REFRESH_TOKEN`을 반환하면 저장된 토큰을 지우고 로그인 화면을 표시합니다.
 - 로그아웃할 때 같은 요청 본문으로 `POST /auth/user/logout`을 호출하고
-  `204` 응답 후 앱의 토큰을 지웁니다. 이미 발급된 액세스 토큰은 만료 시점까지 유효합니다.
+  `204` 응답 후 앱의 토큰을 지웁니다. 해당 기기의 기존 액세스 토큰과 채팅 연결도 폐기됩니다.
+- 이미 사용된 리프레시 토큰을 다시 제출하면 해당 세션이 폐기됩니다.
+  갱신 요청은 동시에 하나만 실행하고 실패하면 같은 토큰을 반복 전송하지 않습니다.
 
 배포 전에 MariaDB에 `docs/sql/refresh-sessions.sql`을 적용합니다.
 만료된 세션은 `expires_at`을 기준으로 운영 DB에서 주기적으로 정리할 수 있습니다.

@@ -7,7 +7,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 @Entity
@@ -23,7 +25,7 @@ public class ChatRoom {
     @Column(nullable = false, length = 100)
     private String name;
 
-    // 채팅방 참여자 username 목록 (1:1 채팅은 2명으로 생성되며, addParticipant()로 추가 가능)
+    // 채팅방 참여자 username 목록 (1:1 채팅은 2명으로 유지)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "chat_room_participants", joinColumns = @JoinColumn(name = "chat_room_id"))
     @Column(name = "username", nullable = false, length = 50)
@@ -32,14 +34,26 @@ public class ChatRoom {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "creator_email", length = 254, updatable = false)
+    private String creatorEmail;
+
+    @ElementCollection
+    @CollectionTable(name = "chat_room_join_cutoffs", joinColumns = @JoinColumn(name = "chat_room_id"))
+    @MapKeyColumn(name = "participant_email", length = 254)
+    @Column(name = "joined_at", nullable = false)
+    private Map<String, LocalDateTime> historyCutoffs = new HashMap<>();
+
     @Builder
-    public ChatRoom(String name, Set<String> participants, LocalDateTime createdAt) {
+    public ChatRoom(String name, Set<String> participants, LocalDateTime createdAt, String creatorEmail) {
         this.name = name;
         this.participants = participants != null ? participants : new HashSet<>();
         this.createdAt = createdAt;
+        this.creatorEmail = creatorEmail;
     }
 
-    public void addParticipant(String username) {
-        this.participants.add(username);
+    public void addParticipant(String email, LocalDateTime joinedAt) {
+        if (participants.add(email)) {
+            historyCutoffs.put(email, joinedAt);
+        }
     }
 }

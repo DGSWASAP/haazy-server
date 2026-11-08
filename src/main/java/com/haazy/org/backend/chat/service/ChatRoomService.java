@@ -6,6 +6,8 @@ import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.user.service.EmailNormalizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +22,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ChatRoomService {
 
+    private static final int MAX_PARTICIPANTS = 20;
+
     private final ChatRoomRepository chatRoomRepository;
+    private final UserRepository users;
 
     /**
      * 채팅방 생성.
@@ -34,15 +39,18 @@ public class ChatRoomService {
                 request.participants() != null ? request.participants() : Set.of()
         );
         participants.add(callerEmail);
+        if (participants.size() > MAX_PARTICIPANTS) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
 
         // 참여자가 정확히 2명이면 기존 1:1 채팅방 재사용
         if (participants.size() == 2) {
             String[] users = participants.toArray(new String[0]);
             return chatRoomRepository.findDirectRoom(users[0], users[1])
                     .map(ChatRoomDto.Response::fromEntity)
-                    .orElseGet(() -> ChatRoomDto.Response.fromEntity(saveNewRoom(request.name(), participants)));
+                    .orElseGet(() -> ChatRoomDto.Response.fromEntity(saveNewRoom(request.name(), participants, callerEmail)));
         }
-        return ChatRoomDto.Response.fromEntity(saveNewRoom(request.name(), participants));
+        return ChatRoomDto.Response.fromEntity(saveNewRoom(request.name(), participants, callerEmail));
     }
 
     /**
@@ -68,25 +76,35 @@ public class ChatRoomService {
     }
 
     /**
-     * 채팅방에 참여자 추가 — 본인이 참여 중인 방에만 가능
+     * 그룹 채팅방 참여자 추가 — 방을 만든 사용자만 가능
      */
     @Transactional
     public ChatRoomDto.Response addParticipant(Long chatRoomId, String username, String callerEmail) {
-        ChatRoom chatRoom = chatRoomRepository.findById(chatRoomId)
+        ChatRoom chatRoom = chatRoomRepository.findByIdForUpdate(chatRoomId)
                 .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
-        if (!chatRoom.getParticipants().contains(callerEmail)) {
+        if (chatRoom.getParticipants().size() < 3 || !callerEmail.equals(chatRoom.getCreatorEmail())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        chatRoom.addParticipant(username);
+        if (username == null || username.isBlank() || username.length() > 50) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        String email = EmailNormalizer.normalize(username);
+        if (!chatRoom.getParticipants().contains(email)) {
+            if (chatRoom.getParticipants().size() >= MAX_PARTICIPANTS || !users.existsByEmail(email)) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+            }
+            chatRoom.addParticipant(email, LocalDateTime.now());
+        }
         return ChatRoomDto.Response.fromEntity(chatRoom);
     }
 
     // ── private ──────────────────────────────────────────────────────────────
 
-    private ChatRoom saveNewRoom(String name, Set<String> participants) {
+    private ChatRoom saveNewRoom(String name, Set<String> participants, String creatorEmail) {
         ChatRoom chatRoom = ChatRoom.builder()
                 .name(name)
                 .participants(participants)
+                .creatorEmail(creatorEmail)
                 .createdAt(LocalDateTime.now())
                 .build();
         return chatRoomRepository.save(chatRoom);
