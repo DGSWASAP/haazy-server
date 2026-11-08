@@ -50,6 +50,13 @@ public enum ErrorCode {
     ERRAND_NOT_EDITABLE(HttpStatus.BAD_REQUEST, "ERRAND_NOT_EDITABLE", "현재 상태에서는 심부름을 수정할 수 없습니다."),
     LOST_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "LOST_ITEM_NOT_FOUND", "분실물 게시글을 찾을 수 없습니다."),
     LOST_ITEM_ACCESS_DENIED(HttpStatus.FORBIDDEN, "LOST_ITEM_ACCESS_DENIED", "분실물 게시글 작성자만 수정하거나 삭제할 수 있습니다."),
+    LOST_ITEM_STATE_CONFLICT(HttpStatus.CONFLICT, "LOST_ITEM_STATE_CONFLICT", "현재 분실물 게시글 상태에서는 요청을 처리할 수 없습니다."),
+    LOST_PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND, "LOST_PHOTO_NOT_FOUND", "분실물 사진을 찾을 수 없습니다."),
+    LOST_PHOTO_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "LOST_PHOTO_LIMIT_EXCEEDED", "분실물 사진은 게시글당 최대 5장까지 첨부할 수 있습니다."),
+    LOST_PHOTO_REQUEST_CONFLICT(HttpStatus.CONFLICT, "LOST_PHOTO_REQUEST_CONFLICT", "같은 업로드 요청 ID로 사진을 변경하거나 삭제된 사진을 다시 올릴 수 없습니다."),
+    INVALID_IMAGE(HttpStatus.BAD_REQUEST, "INVALID_IMAGE", "정상적인 JPEG 또는 PNG 사진을 선택해주세요. 최대 2000만 화소까지 지원합니다."),
+    IMAGE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "IMAGE_TOO_LARGE", "사진 용량은 5MiB 이하여야 합니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "지원하지 않는 요청 Content-Type입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
     private final HttpStatus status;
