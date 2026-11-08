@@ -4,16 +4,20 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class UserProfileServiceTest {
     private final UserRepository users = mock(UserRepository.class);
+    private final PointTransactionRepository points = mock(PointTransactionRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final UserProfileService service = new UserProfileService(users, encoder);
+    private final UserProfileService service = new UserProfileService(users, points, encoder,
+            mock(ApplicationEventPublisher.class));
 
     @Test
     void unknownProfileReturnsUserNotFound() {
@@ -21,6 +25,7 @@ class UserProfileServiceTest {
         assertThatThrownBy(() -> service.getProfile(99L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
+        verifyNoInteractions(points);
     }
 
     @Test

@@ -58,7 +58,7 @@ public class ChatRoomController {
 
     /**
      * POST /api/chat/rooms/{chatRoomId}/participants
-     * 채팅방 참여자 추가 — 본인이 참여 중인 방에만 추가 가능
+     * 그룹 채팅방 참여자 추가 — 방을 만든 사용자만 추가 가능
      *
      * Body: { "username": "userC@email.com" }
      */

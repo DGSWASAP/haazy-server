@@ -16,8 +16,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 @Builder
@@ -35,11 +37,11 @@ public class User {
     @Column(name = "google_subject", unique = true, length = 255)
     private String googleSubject;
 
-    @Column(name = "naver_subject", unique = true, length = 255)
-    private String naverSubject;
-
     @Column(nullable = false, length = 255)
     private String password;
+
+    @Column(name = "security_version", nullable = false)
+    private long securityVersion;
 
     @Column(nullable = false, length = 50)
     private String name;
@@ -88,6 +90,7 @@ public class User {
 
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
+        this.securityVersion++;
     }
 
     public void linkGoogleAccount(String subject) {
@@ -95,12 +98,5 @@ public class User {
             throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
         }
         this.googleSubject = subject;
-    }
-
-    public void linkNaverAccount(String subject) {
-        if (naverSubject != null && !naverSubject.equals(subject)) {
-            throw new IllegalStateException("이미 다른 네이버 계정에 연결되어 있습니다.");
-        }
-        this.naverSubject = subject;
     }
 }

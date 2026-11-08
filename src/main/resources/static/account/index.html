@@ -11,7 +11,7 @@
 <body>
   <header><a class="brand" href="/account/index.html">haazy<span>●</span></a><span>가까운 일상, 함께하는 우리</span></header>
   <main>
-    <section class="intro"><span class="eyebrow">WELCOME TO HAAZY</span><h1>우리의 일상에<br>조금 더 가까이.</h1><p>작은 부탁부터 동네 이야기까지.<br>Haazy에서 함께 시작해요.</p><div class="steps"><p><b>01</b> 이메일 인증번호 확인</p><p><b>02</b> 내 이름과 닉네임 설정</p><p><b>03</b> 다음부터 Google 또는 네이버로 간편 로그인</p></div></section>
+    <section class="intro"><span class="eyebrow">WELCOME TO HAAZY</span><h1>우리의 일상에<br>조금 더 가까이.</h1><p>작은 부탁부터 동네 이야기까지.<br>Haazy에서 함께 시작해요.</p><div class="steps"><p><b>01</b> 이메일 인증번호 확인</p><p><b>02</b> 내 이름과 닉네임 설정</p><p><b>03</b> 이메일과 비밀번호로 로그인</p></div></section>
     <section class="card" aria-label="계정">
       <nav class="tabs" aria-label="인증 방식"><button id="signup-tab" type="button" aria-pressed="true">회원가입</button><button id="login-tab" type="button" aria-pressed="false">로그인</button></nav>
       <div id="signup-panel"><h2>반가워요!</h2><p class="muted">이메일로 받은 인증번호를 확인하고 가입하세요.</p>
@@ -34,16 +34,46 @@
           <button id="signup-submit" class="primary" type="submit" disabled>가입하기</button>
         </form>
       </div>
-      <div id="login-panel" hidden><h2>다시 만나 반가워요.</h2><p class="muted">Google 또는 네이버 계정으로 간편하게 로그인하세요.</p>
+      <div id="login-panel" hidden><h2>다시 만나 반가워요.</h2><p class="muted">연결된 Google 계정으로 간편하게 로그인할 수 있어요.</p>
         <div class="google-area"><div id="google-button"></div><p id="google-status" role="status">Google 로그인을 준비하고 있어요…</p><button id="google-retry" class="text-button" type="button" hidden>다시 불러오기</button></div>
-        <div class="naver-area"><button id="naver-login" class="naver-button" type="button" disabled><b>N</b><span>네이버로 로그인</span></button><p id="naver-status" role="status">네이버 로그인을 준비하고 있어요…</p></div>
         <div class="divider"><span>또는</span></div>
         <form id="login-form"><label for="email">이메일</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
           <label for="login-password">서비스 비밀번호</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
           <button id="login-submit" class="primary" type="submit">로그인</button></form>
       </div>
       <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
-      <div id="session" hidden><p>로그인되었습니다. 이 화면을 새로고침하거나 닫으면 로그인 정보가 초기화돼요.</p><button id="logout" class="primary" type="button">로그아웃</button></div>
+      <div id="session" hidden>
+        <p>로그인되었습니다. 이 화면을 새로고침하거나 닫으면 로그인 정보가 초기화돼요.</p>
+        <section class="photo-draft" aria-labelledby="photo-draft-heading">
+          <h2 id="photo-draft-heading">사진으로 글 초안 만들기</h2>
+          <p class="muted">사진을 선택하면 AI가 제목과 본문을 작성해요. 내용을 확인하고 수정해서 사용하세요. 자동으로 게시되지는 않아요.</p>
+          <form id="draft-form">
+            <label for="draft-image">사진 촬영 또는 선택</label>
+            <input id="draft-image" name="image" type="file" accept="image/jpeg,image/png" capture="environment" required aria-describedby="draft-image-help">
+            <small id="draft-image-help">JPEG·PNG 사진 1장, 최대 5MB. 선택한 사진은 초안 생성을 위해 외부 AI 서비스로 전송됩니다.</small>
+            <label for="draft-post-type">글 유형</label>
+            <select id="draft-post-type" name="postType">
+              <option value="COMMUNITY">동네 이야기</option>
+              <option value="LOST">분실물 찾기</option>
+              <option value="FOUND">습득물 알림</option>
+              <option value="ERRAND">심부름 부탁</option>
+            </select>
+            <label for="draft-context">추가 메모 <span class="optional">(선택)</span></label>
+            <textarea id="draft-context" name="context" rows="3" maxlength="1000" placeholder="사진만으로 알기 어려운 장소나 상황을 알려주세요."></textarea>
+            <button id="draft-submit" class="primary" type="submit">사진으로 초안 만들기</button>
+          </form>
+          <p id="draft-status" class="inline-status" role="status" aria-live="polite"></p>
+          <div id="draft-result" hidden>
+            <label for="draft-title">제목</label>
+            <input id="draft-title" type="text" autocomplete="off" maxlength="100">
+            <label for="draft-content">본문</label>
+            <textarea id="draft-content" rows="8" maxlength="2000"></textarea>
+            <small>장소·날짜 등 사실이 맞는지 확인하고, 필요한 내용을 직접 보완해주세요.</small>
+            <button id="draft-copy" class="secondary draft-copy" type="button">제목과 본문 복사</button>
+          </div>
+        </section>
+        <button id="logout" class="text-button session-logout" type="button">로그아웃</button>
+      </div>
     </section>
   </main><footer>HAAZY · 함께하는 일상</footer>
 </body>

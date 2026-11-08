@@ -27,6 +27,10 @@ public class JwtProvider {
     }
 
     public String createAccessToken(User user) {
+        return createAccessToken(user, null);
+    }
+
+    public String createAccessToken(User user, Long sessionId) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plusMillis(accessTokenExpiration);
 
@@ -35,6 +39,8 @@ public class JwtProvider {
                 .claim("id", user.getId())
                 .claim("email", user.getEmail())
                 .claim("grade", user.getGrade().name())
+                .claim("sv", user.getSecurityVersion())
+                .claim("sid", sessionId)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
                 .signWith(secretKey)
@@ -60,7 +66,14 @@ public class JwtProvider {
         if (!(idClaim instanceof Number id) || email == null || grade == null) {
             throw new MalformedJwtException("필수 사용자 클레임이 없습니다.");
         }
-        return new JwtPrincipal(id.longValue(), email, grade);
+        Number sessionId = claims.get("sid", Number.class);
+        return new JwtPrincipal(id.longValue(), email, grade, sessionId == null ? null : sessionId.longValue());
+    }
+
+    public boolean matchesSecurityVersion(Claims claims, User user) {
+        Number version = claims.get("sv", Number.class);
+        return claims.getExpiration() != null
+                && (version == null ? 0 : version.longValue()) == user.getSecurityVersion();
     }
 
     public long getAccessTokenExpirationSeconds() {
