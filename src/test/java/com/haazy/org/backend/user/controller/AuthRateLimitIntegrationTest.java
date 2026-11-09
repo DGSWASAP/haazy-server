@@ -53,6 +53,15 @@ class AuthRateLimitIntegrationTest {
     }
 
     @Test
+    void googleLoginIsLimitedBeforeCallingTheService() throws Exception {
+        when(userService.googleLogin(any())).thenReturn(new TokenResponse("access", "Bearer", 3600, "refresh"));
+        var request = post("/auth/user/google-login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"googleIdToken\":\"google-token\"}");
+        expectLimitAfter(request, 60, 200);
+        verify(userService, times(60)).googleLogin(any());
+    }
+
+    @Test
     void refreshIsLimitedBeforeCallingTheService() throws Exception {
         String token = "a".repeat(43);
         when(sessions.refresh(token)).thenReturn(new TokenResponse("access", "Bearer", 3600, "refresh"));

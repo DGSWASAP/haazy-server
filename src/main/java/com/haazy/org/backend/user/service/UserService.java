@@ -59,8 +59,8 @@ public class UserService {
         User user = User.builder()
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
-                .name(request.name())
-                .nickname(request.nickname())
+                .name(request.name().strip())
+                .nickname(request.nickname().strip())
                 .grade(DEFAULT_GRADE)
                 .build();
 

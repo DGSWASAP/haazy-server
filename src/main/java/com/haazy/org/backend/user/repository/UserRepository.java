@@ -14,6 +14,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id and u.securityVersion = :version")
+    Optional<User> findByIdAndSecurityVersionForUpdate(@Param("id") Long id, @Param("version") long version);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.email = :email")
+    Optional<User> findByEmailForUpdate(@Param("email") String email);
+
     boolean existsByGoogleSubject(String googleSubject);
 
     Optional<User> findByGoogleSubject(String googleSubject);

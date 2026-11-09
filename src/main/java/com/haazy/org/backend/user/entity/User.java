@@ -74,13 +74,14 @@ public class User {
 
     public void update(String name, String nickname, UserGrade grade) {
         if (name != null && !name.isBlank()) {
-            this.name = name;
+            this.name = name.strip();
         }
         if (nickname != null && !nickname.isBlank()) {
-            this.nickname = nickname;
+            this.nickname = nickname.strip();
         }
-        if (grade != null) {
+        if (grade != null && grade != this.grade) {
             this.grade = grade;
+            securityVersion++;
         }
     }
 

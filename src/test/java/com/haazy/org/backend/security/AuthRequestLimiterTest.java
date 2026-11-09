@@ -67,6 +67,18 @@ class AuthRequestLimiterTest {
         limiter.checkCurrentPassword(anotherAddress, 2L);
     }
 
+    @Test
+    void acceptsMultipleCanonicalProxyAddressesAndRejectsAbbreviatedIpv4() {
+        var limiter = new AuthRequestLimiter("10.0.0.1, 2001:db8::1");
+        for (int i = 0; i < 30; i++) {
+            limiter.checkEmailSend(request("2001:db8:0:0:0:0:0:1", "127.1"));
+        }
+        assertThatThrownBy(() -> limiter.checkEmailSend(request("2001:db8::1", "127.1")))
+                .isInstanceOf(BusinessException.class);
+        limiter.checkEmailSend(request("2001:db8::1", "127.0.0.1"));
+        limiter.checkEmailSend(request("10.0.0.1", "198.51.100.1"));
+    }
+
     private static MockHttpServletRequest request(String peer, String forwarded) {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr(peer);

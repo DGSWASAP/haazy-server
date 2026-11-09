@@ -6,9 +6,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -17,10 +21,24 @@ public class AuthRequestLimiter {
 
     private static final long WINDOW_NANOS = Duration.ofMinutes(10).toNanos();
     private final Map<Rule, LinkedHashMap<String, Bucket>> buckets = new EnumMap<>(Rule.class);
-    private final String trustedProxy;
+    private static final String IPV4_OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+    private static final Pattern IPV4_LITERAL = Pattern.compile(IPV4_OCTET + "(?:\\." + IPV4_OCTET + "){3}");
+    private static final Pattern IPV6_CHARACTERS = Pattern.compile("[0-9a-fA-F:.]+");
+
+    private final Set<String> trustedProxies;
 
     public AuthRequestLimiter(@Value("${app.auth.trusted-proxy:}") String trustedProxy) {
-        this.trustedProxy = trustedProxy;
+        this.trustedProxies = Arrays.stream(trustedProxy.split(","))
+                .map(String::strip)
+                .filter(address -> !address.isEmpty())
+                .map(address -> {
+                    String normalized = normalizeIpLiteral(address);
+                    if (normalized == null) {
+                        throw new IllegalArgumentException("AUTH_TRUSTED_PROXY must contain only IP literals");
+                    }
+                    return normalized;
+                })
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public void checkEmailSend(HttpServletRequest request) {
@@ -40,6 +58,10 @@ public class AuthRequestLimiter {
     public void checkCurrentPassword(HttpServletRequest request, long userId) {
         charge(Rule.CURRENT_PASSWORD_IP, clientAddress(request));
         charge(Rule.CURRENT_PASSWORD_USER, Long.toString(userId));
+    }
+
+    public void checkGoogleLogin(HttpServletRequest request) {
+        charge(Rule.GOOGLE_LOGIN_IP, clientAddress(request));
     }
 
     public void checkTokenRefresh(HttpServletRequest request) {
@@ -70,19 +92,39 @@ public class AuthRequestLimiter {
 
     private String clientAddress(HttpServletRequest request) {
         String peer = request.getRemoteAddr();
-        if (!trustedProxy.isBlank() && trustedProxy.equals(peer)) {
-            String forwarded = request.getHeader("X-Real-IP");
-            if (forwarded != null && forwarded.length() <= 45
-                    && (forwarded.matches("[0-9.]+") && forwarded.contains(".")
-                        || forwarded.matches("[0-9a-fA-F:.]+") && forwarded.contains(":"))) {
-                try {
-                    return InetAddress.getByName(forwarded).getHostAddress();
-                } catch (UnknownHostException ignored) {
-                    // The proxy must provide one valid address.
+        String normalizedPeer = normalizeIpLiteral(peer);
+        if (normalizedPeer == null) {
+            return peer;
+        }
+        if (trustedProxies.contains(normalizedPeer)) {
+            var forwardedHeaders = request.getHeaders("X-Real-IP");
+            if (forwardedHeaders.hasMoreElements()) {
+                String forwarded = normalizeIpLiteral(forwardedHeaders.nextElement());
+                if (forwarded != null && !forwardedHeaders.hasMoreElements()) {
+                    return forwarded;
                 }
             }
         }
-        return peer;
+        return normalizedPeer;
+    }
+
+    private static String normalizeIpLiteral(String address) {
+        if (address == null || address.length() > 45) {
+            return null;
+        }
+        int colon = address.lastIndexOf(':');
+        if (colon < 0) {
+            return IPV4_LITERAL.matcher(address).matches() ? address : null;
+        }
+        if (!IPV6_CHARACTERS.matcher(address).matches()
+                || (address.indexOf('.') >= 0 && !IPV4_LITERAL.matcher(address.substring(colon + 1)).matches())) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(address).getHostAddress();
+        } catch (UnknownHostException ignored) {
+            return null;
+        }
     }
 
     // Keep the total capacity at 20,000 and isolate the high-cardinality login keys.
@@ -90,7 +132,8 @@ public class AuthRequestLimiter {
         EMAIL_SEND_IP(30, 2_000),
         EMAIL_CONFIRM_IP(60, 2_000),
         LOGIN_IP(60, 2_000),
-        LOGIN_IP_ACCOUNT(10, 8_000),
+        LOGIN_IP_ACCOUNT(10, 6_000),
+        GOOGLE_LOGIN_IP(60, 2_000),
         CURRENT_PASSWORD_IP(60, 2_000),
         CURRENT_PASSWORD_USER(10, 2_000),
         TOKEN_REFRESH_IP(120, 2_000);
