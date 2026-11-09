@@ -209,7 +209,8 @@ class AdminUserControllerSecurityTest {
         User target = User.builder().id(2L).email("managed@example.com").build();
         when(userRepository.findByEmailForUpdate(target.getEmail())).thenReturn(Optional.of(target));
         var events = mock(ApplicationEventPublisher.class);
-        var service = new AdminUserService(userRepository, context.getBean(PasswordEncoder.class), events);
+        var service = new AdminUserService(userRepository, context.getBean(PasswordEncoder.class), events,
+                mock(com.haazy.org.backend.point.repository.ErrandPointHoldRepository.class));
         doAnswer(invocation -> {
             service.delete(invocation.getArgument(0), invocation.getArgument(1));
             return null;

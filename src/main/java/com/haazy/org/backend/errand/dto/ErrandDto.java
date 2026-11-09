@@ -33,7 +33,7 @@ public class ErrandDto {
 
     @NotNull(message = "보상금은 필수입니다.")
     @Min(value = 0, message = "보상금은 0 이상이어야 합니다.")
-    @Schema(description = "보상금(원, 0 이상 정수, 소수 불가)", example = "2000")
+    @Schema(description = "보상 포인트(P, 0 이상 정수, 소수 불가). 등록 시 사용 가능 포인트에서 보관", example = "2000")
     @JsonDeserialize(using = ErrandIntegerDeserializers.Price.class)
     private Integer price;
 }

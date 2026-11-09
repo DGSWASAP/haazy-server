@@ -7,6 +7,7 @@ import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @RequiredArgsConstructor
@@ -21,8 +23,9 @@ public class ErrandService {
 
     private final ErrandRepository errandRepository;
     private final CategoryRepository categoryRepository;
+    private final ErrandPointHoldService pointHolds;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long createErrand(Long requesterId, ErrandDto dto) {
         validateCategory(dto.getCategoryId());
 
@@ -35,6 +38,7 @@ public class ErrandService {
         );
 
         Errand savedErrand = errandRepository.save(errand);
+        pointHolds.reserve(savedErrand.getId());
         return savedErrand.getId();
     }
 
@@ -79,18 +83,20 @@ public class ErrandService {
                 .map(ErrandListResponseDto::from);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateErrand(Long errandId, Long requesterId, ErrandDto dto) {
-        Errand errand = findErrand(errandId);
+        Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
         validateCategory(dto.getCategoryId());
+        pointHolds.adjust(errandId, dto.getPrice());
         errand.update(dto.getCategoryId(), dto.getTitle(), dto.getContent(), dto.getPrice());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteErrand(Long errandId, Long requesterId) {
-        Errand errand = findErrand(errandId);
+        Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
+        pointHolds.release(errandId);
         errandRepository.delete(errand);
     }
 
@@ -104,6 +110,11 @@ public class ErrandService {
 
     private Errand findErrand(Long errandId) {
         return errandRepository.findById(errandId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
+    }
+
+    private Errand findErrandForUpdate(Long errandId) {
+        return errandRepository.findByIdForUpdate(errandId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
     }
 
