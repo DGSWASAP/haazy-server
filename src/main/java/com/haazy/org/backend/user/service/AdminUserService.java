@@ -1,5 +1,6 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
@@ -8,6 +9,7 @@ import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -19,9 +21,13 @@ public class AdminUserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Response create(CreateRequest request) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
         String email = EmailNormalizer.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
@@ -30,8 +36,8 @@ public class AdminUserService {
         User user = User.builder()
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
-                .name(request.name())
-                .nickname(request.nickname())
+                .name(request.name().strip())
+                .nickname(request.nickname().strip())
                 .grade(request.grade())
                 .build();
 
@@ -44,29 +50,36 @@ public class AdminUserService {
 
     @Transactional(readOnly = true)
     public Response getByEmail(String email) {
-        return Response.from(findUser(email));
+        return Response.from(userRepository.findByEmail(EmailNormalizer.normalize(email))
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND)));
     }
 
     @Transactional
     public Response update(String email, UpdateRequest request) {
-        User user = findUser(email);
+        User user = findUserForUpdate(email);
+        var previousGrade = user.getGrade();
         user.update(request.name(), request.nickname(), request.grade());
+        if (user.getGrade() != previousGrade) {
+            user.increaseSecurityVersion();
+            events.publishEvent(new UserSecurityChanged(user.getId(), user.getSecurityVersion()));
+        }
         return Response.from(user);
     }
 
     @Transactional
     public void delete(String email, Long adminId) {
-        User user = findUser(email);
+        User user = findUserForUpdate(email);
 
         if (user.getId().equals(adminId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
         userRepository.delete(user);
+        events.publishEvent(new UserSecurityChanged(user.getId(), Long.MAX_VALUE));
     }
 
-    private User findUser(String email) {
-        return userRepository.findByEmail(EmailNormalizer.normalize(email))
+    private User findUserForUpdate(String email) {
+        return userRepository.findByEmailForUpdate(EmailNormalizer.normalize(email))
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 

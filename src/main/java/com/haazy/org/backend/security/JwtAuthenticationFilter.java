@@ -41,7 +41,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Claims claims = jwtProvider.parseClaims(token);
                 JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
                 User user = userRepository.findById(tokenPrincipal.id()).orElse(null);
-                if (user != null && jwtProvider.matchesSecurityVersion(claims, user)
+                if (user != null && tokenPrincipal.email().equalsIgnoreCase(user.getEmail())
+                        && jwtProvider.matchesSecurityVersion(claims, user)
                         && accessSessions.isActive(tokenPrincipal)) {
                     JwtPrincipal principal = new JwtPrincipal(
                             user.getId(), user.getEmail(), user.getGrade().name(), tokenPrincipal.sessionId());

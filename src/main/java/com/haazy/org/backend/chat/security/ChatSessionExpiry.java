@@ -82,11 +82,11 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     }
 
     @TransactionalEventListener
-    public void closeAfterPasswordChange(UserSecurityChanged event) {
+    public void closeAfterSecurityChange(UserSecurityChanged event) {
         scheduler.execute(() -> sessions.values().forEach(session -> {
             if (session.user() != null && event.userId().equals(session.user().id())
                     && session.user().securityVersion() < event.securityVersion()) {
-                close(session.socket(), "Credentials changed");
+                close(session.socket(), "Account security changed");
             }
         }));
     }

@@ -3,6 +3,7 @@ package com.haazy.org.backend.chat.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +39,7 @@ class ChatChannelInterceptorTest {
     void setUp() {
         jwtProvider = mock(JwtProvider.class);
         userRepository = mock(UserRepository.class);
+        lenient().when(userRepository.existsByIdAndSecurityVersion(1L, 0L)).thenReturn(true);
         chatRoomRepository = mock(ChatRoomRepository.class);
         interceptor = new ChatChannelInterceptor(jwtProvider, userRepository, chatRoomRepository, mock(ChatSessionExpiry.class), new AccessSessionValidator(null, true));
     }
@@ -79,10 +81,10 @@ class ChatChannelInterceptorTest {
     }
 
     @Test
-    void connectWithValidTokenSetsUser() {
+    void connectWithValidTokenAndEmailCaseDifferenceSetsDatabaseUser() {
         Claims claims = mock(Claims.class);
         when(jwtProvider.parseClaims("good")).thenReturn(claims);
-        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "a@x.com", "USER"));
+        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "A@X.COM", "USER"));
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);
         when(user.getEmail()).thenReturn("a@x.com");

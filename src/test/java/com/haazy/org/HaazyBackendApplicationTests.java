@@ -5,18 +5,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
+import com.haazy.org.backend.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class HaazyBackendApplicationTests {
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository users;
 
     @Test
     void contextLoads() {
@@ -33,6 +40,31 @@ class HaazyBackendApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Transactional
+    void emailVerificationSendReturnsConflictForAnExistingAccount() throws Exception {
+        users.saveAndFlush(User.builder().email("registered@dgsw.hs.kr").password("unused")
+                .name("이름").nickname("별명").grade(UserGrade.BRONZE).build());
+
+        mockMvc.perform(post("/auth/user/email-verification/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"Registered@dgsw.hs.kr\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
+    }
+
+    @Test
+    void signupReturnsBadRequestForAPasswordOver72Utf8Bytes() throws Exception {
+        mockMvc.perform(post("/auth/user/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"member@dgsw.hs.kr","emailVerificationToken":"signup-token",
+                                 "password":"%s","name":"이름","nickname":"별명"}
+                                """.formatted("Password1!" + "한".repeat(21))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
     @Test

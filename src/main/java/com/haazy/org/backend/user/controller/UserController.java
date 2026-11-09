@@ -38,11 +38,12 @@ public class UserController {
     private final AuthRequestLimiter authRequests;
 
     @PostMapping("/email-verification/send")
-    @Operation(summary = "회원가입 인증번호 발송", description = "**필수 값:** 요청 본문의 `email`.\n\n학교 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효하며 같은 이메일로 재발송하려면 60초가 지나야 합니다.")
+    @Operation(summary = "회원가입 인증번호 발송", description = "**필수 값:** 요청 본문의 `email`.\n\n학교 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효합니다. 재발송 대기 중이거나 가입 토큰이 유효하면 추가 메일 없이 202를 반환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "202", description = "발송 요청 처리 완료. 응답 본문은 없습니다."),
             @ApiResponse(responseCode = "400", description = "이메일 형식 등 요청 값 오류"),
-            @ApiResponse(responseCode = "429", description = "이메일 재발송 대기 또는 IP 발송 한도 초과"),
+            @ApiResponse(responseCode = "409", description = "이미 가입된 이메일(DUPLICATE_EMAIL)"),
+            @ApiResponse(responseCode = "429", description = "IP별 발송 요청 한도 초과"),
             @ApiResponse(responseCode = "503", description = "메일 발송 서비스를 사용할 수 없음")
     })
     public ResponseEntity<Void> sendEmailVerification(
@@ -58,11 +59,14 @@ public class UserController {
     @Operation(summary = "회원가입 인증번호 확인", description = "**필수 값:** 요청 본문의 `email`, `code`.\n\n이메일로 받은 인증번호를 확인하고 회원가입에 사용할 일회용 토큰을 발급합니다. 인증번호는 최대 5번 시도할 수 있습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "인증 성공. 15분 유효한 회원가입 토큰 반환"),
-            @ApiResponse(responseCode = "400", description = "요청 값 오류, 인증번호 없음·오류·만료")
+            @ApiResponse(responseCode = "400", description = "요청 값 오류 또는 유효하지 않은 인증번호"),
+            @ApiResponse(responseCode = "429", description = "IP별 인증번호 확인 한도 초과")
     })
     public ResponseEntity<EmailVerificationConfirmResponse> confirmEmailVerification(
-            @Valid @RequestBody EmailVerificationConfirmRequest request
+            @Valid @RequestBody EmailVerificationConfirmRequest request,
+            HttpServletRequest httpRequest
     ) {
+        authRequests.checkEmailConfirm(httpRequest);
         return ResponseEntity.ok(userService.confirmEmailVerification(request));
     }
 
@@ -93,16 +97,20 @@ public class UserController {
     }
 
     @PostMapping("/google-login")
-    @Operation(summary = "Google 계정으로 로그인", description = "**필수 값:** 요청 본문의 `googleIdToken`.\n\nGoogle ID 토큰을 검증합니다. 이미 연결된 Google 계정으로 로그인합니다.")
+    @Operation(summary = "Google 계정으로 로그인", description = "**필수 값:** 요청 본문의 `googleIdToken`.\n\n학교 Google Workspace 계정의 ID 토큰을 검증합니다. 이미 연결된 계정으로 로그인합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. 액세스 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),
             @ApiResponse(responseCode = "401", description = "Google 토큰이 유효하지 않음"),
             @ApiResponse(responseCode = "404", description = "이미 연결된 Google 계정이 없음"),
             @ApiResponse(responseCode = "409", description = "다른 Google 계정에 연결된 이메일"),
+            @ApiResponse(responseCode = "429", description = "IP별 Google 로그인 요청 한도 초과"),
             @ApiResponse(responseCode = "503", description = "Google 인증 서비스를 사용할 수 없음")
     })
-    public ResponseEntity<TokenResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+    public ResponseEntity<TokenResponse> googleLogin(
+            @Valid @RequestBody GoogleLoginRequest request, HttpServletRequest httpRequest
+    ) {
+        authRequests.checkGoogleLogin(httpRequest);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(userService.googleLogin(request));
     }
 }
