@@ -34,9 +34,9 @@ class ChatSessionExpiryTest {
     void closesAnExistingSocketWhenItsCredentialsChange() throws Exception {
         WebSocketSession socket = openSocket();
         expiry.schedule("session", new StompUser(1L, "a@example.com", Instant.now().plusSeconds(60), 0, null));
-        expiry.closeAfterPasswordChange(new UserSecurityChanged(1L, 1));
+        expiry.closeAfterSecurityChange(new UserSecurityChanged(1L, 1));
 
-        verify(socket, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Credentials changed"));
+        verify(socket, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Account security changed"));
     }
 
     private WebSocketSession openSocket() throws Exception {
