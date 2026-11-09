@@ -120,6 +120,49 @@ class EmailVerificationServiceTest {
     }
 
     @Test
+    void fifthIncorrectAttemptDestroysTheCodeBeforeItsOriginalExpiry() {
+        String email = "member@dgsw.hs.kr";
+        var verification = new EmailVerification(email);
+        var now = LocalDateTime.now();
+        verification.issueCode(new BCryptPasswordEncoder().encode("123456"), now, now.plusMinutes(1));
+        for (int attempt = 0; attempt < 4; attempt++) {
+            verification.recordFailedAttempt();
+        }
+        when(repository.findByEmailForUpdate(email)).thenReturn(Optional.of(verification));
+
+        assertThatThrownBy(() -> service.confirm(email, "999999"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE));
+        assertThat(verification.getAttempts()).isEqualTo(5);
+        assertThat(verification.getCodeHash()).isEmpty();
+        assertThat(verification.getCodeExpiresAt()).isBeforeOrEqualTo(LocalDateTime.now());
+
+        assertThatThrownBy(() -> service.confirm(email, "123456"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE));
+        assertThat(verification.getSignupTokenHash()).isNull();
+        verify(transactionManager, times(2)).commit(transactionStatus);
+    }
+
+    @Test
+    void confirmDestroysAnExhaustedCodeLeftByAnOlderVersion() {
+        String email = "member@dgsw.hs.kr";
+        var verification = new EmailVerification(email);
+        var now = LocalDateTime.now();
+        verification.issueCode(new BCryptPasswordEncoder().encode("123456"), now, now.plusMinutes(1));
+        for (int attempt = 0; attempt < 5; attempt++) {
+            verification.recordFailedAttempt();
+        }
+        when(repository.findByEmailForUpdate(email)).thenReturn(Optional.of(verification));
+
+        assertThatThrownBy(() -> service.confirm(email, "123456"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE));
+        assertThat(verification.getCodeHash()).isEmpty();
+        assertThat(verification.getAttempts()).isEqualTo(5);
+    }
+
+    @Test
     void sendsThroughAnUnauthenticatedInternalRelayWithoutCredentials() {
         ReflectionTestUtils.setField(service, "smtpAuth", false);
         ReflectionTestUtils.setField(service, "mailUsername", "");
@@ -157,16 +200,20 @@ class EmailVerificationServiceTest {
         service.send(email);
 
         assertThat(verification.getSignupTokenHash()).isEqualTo("signup-token-hash");
+        assertThat(verification.getVerifiedUntil()).isEqualTo(now.plusMinutes(5));
         verify(repository, never()).save(any(EmailVerification.class));
         verify(mailSender, never()).send(any(SimpleMailMessage.class));
     }
 
     @Test
-    void registeredEmailDoesNotReceiveSignupMail() {
+    void registeredEmailReturnsConflictWithoutSendingSignupMail() {
         String email = "person@gmail.com";
         when(users.existsByEmail(email)).thenReturn(true);
+        ReflectionTestUtils.setField(service, "mailPassword", "");
 
-        service.send(email);
+        assertThatThrownBy(() -> service.send(email))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_EMAIL));
 
         verify(repository, never()).save(any(EmailVerification.class));
         verify(mailSender, never()).send(any(SimpleMailMessage.class));

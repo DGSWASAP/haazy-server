@@ -2,7 +2,6 @@ package com.haazy.org.backend.user.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,7 +71,7 @@ class AuthRateLimitIntegrationTest {
     }
 
     @Test
-    void passwordChangeAndGoogleLinkShareTheSameLimit() throws Exception {
+    void passwordChangeAndGoogleLinkEachHaveAnIndependentFiveRequestLimit() throws Exception {
         User user = users.save(User.builder().email("rate-limit@dgsw.hs.kr").password("unused")
                 .name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build());
         String bearer = "Bearer " + jwtProvider.createAccessToken(user);
@@ -81,19 +80,16 @@ class AuthRateLimitIntegrationTest {
                 .content("""
                         {"currentPassword":"Password1!","newPassword":"Password2!"}
                         """);
-        for (int i = 0; i < 10; i++) {
-            mvc.perform(passwordChange).andExpect(status().isNoContent());
-        }
-        mvc.perform(post("/api/users/me/social/google")
-                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"currentPassword":"Password1!","googleIdToken":"google-token"}
-                                """))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("AUTH_RATE_LIMITED"));
-        mvc.perform(passwordChange).andExpect(status().isTooManyRequests());
-        verify(profiles, times(10)).changePassword(eq(user.getId()), any());
-        verify(userService, never()).linkGoogle(eq(user.getId()), any(), any());
+        var googleLink = post("/api/users/me/social/google")
+                .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword":"Password1!","googleIdToken":"google-token"}
+                        """);
+
+        expectLimitAfter(passwordChange, 5, 204);
+        expectLimitAfter(googleLink, 5, 204);
+        verify(profiles, times(5)).changePassword(eq(user.getId()), any());
+        verify(userService, times(5)).linkGoogle(eq(user.getId()), eq("Password1!"), eq("google-token"));
     }
 
     private void expectLimitAfter(MockHttpServletRequestBuilder request, int limit, int success) throws Exception {

@@ -57,9 +57,10 @@ public class AdminUserService {
     @Transactional
     public Response update(String email, UpdateRequest request) {
         User user = findUserForUpdate(email);
-        long previousVersion = user.getSecurityVersion();
+        var previousGrade = user.getGrade();
         user.update(request.name(), request.nickname(), request.grade());
-        if (user.getSecurityVersion() != previousVersion) {
+        if (user.getGrade() != previousGrade) {
+            user.increaseSecurityVersion();
             events.publishEvent(new UserSecurityChanged(user.getId(), user.getSecurityVersion()));
         }
         return Response.from(user);
@@ -74,7 +75,7 @@ public class AdminUserService {
         }
 
         userRepository.delete(user);
-        events.publishEvent(new UserSecurityChanged(user.getId(), user.getSecurityVersion() + 1));
+        events.publishEvent(new UserSecurityChanged(user.getId(), Long.MAX_VALUE));
     }
 
     private User findUserForUpdate(String email) {

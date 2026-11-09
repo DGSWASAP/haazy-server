@@ -108,7 +108,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
             User user = userRepository.findById(tokenPrincipal.id())
                     .orElseThrow(() -> new MessagingException("유효하지 않은 사용자입니다."));
-            if (!user.getEmail().equals(tokenPrincipal.email()) || !jwtProvider.matchesSecurityVersion(claims, user)) {
+            if (!tokenPrincipal.email().equalsIgnoreCase(user.getEmail()) || !jwtProvider.matchesSecurityVersion(claims, user)) {
                 throw new MessagingException("유효하지 않은 토큰입니다.");
             }
             return new StompUser(user.getId(), user.getEmail(), claims.getExpiration().toInstant(),

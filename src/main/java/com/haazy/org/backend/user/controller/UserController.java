@@ -38,10 +38,11 @@ public class UserController {
     private final AuthRequestLimiter authRequests;
 
     @PostMapping("/email-verification/send")
-    @Operation(summary = "회원가입 인증번호 발송", description = "**필수 값:** 요청 본문의 `email`.\n\n학교 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효합니다. 이미 가입한 주소, 재발송 대기 중인 주소, 가입 토큰이 유효한 주소에는 메일을 보내지 않아도 202를 반환합니다.")
+    @Operation(summary = "회원가입 인증번호 발송", description = "**필수 값:** 요청 본문의 `email`.\n\n학교 이메일로 숫자 6자리 인증번호를 보냅니다. 인증번호는 1분간 유효합니다. 재발송 대기 중이거나 가입 토큰이 유효하면 추가 메일 없이 202를 반환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "202", description = "발송 요청 처리 완료. 응답 본문은 없습니다."),
             @ApiResponse(responseCode = "400", description = "이메일 형식 등 요청 값 오류"),
+            @ApiResponse(responseCode = "409", description = "이미 가입된 이메일(DUPLICATE_EMAIL)"),
             @ApiResponse(responseCode = "429", description = "IP별 발송 요청 한도 초과"),
             @ApiResponse(responseCode = "503", description = "메일 발송 서비스를 사용할 수 없음")
     })
@@ -96,7 +97,7 @@ public class UserController {
     }
 
     @PostMapping("/google-login")
-    @Operation(summary = "Google 계정으로 로그인", description = "**필수 값:** 요청 본문의 `googleIdToken`.\n\nGoogle ID 토큰을 검증합니다. 이미 연결된 Google 계정으로 로그인합니다.")
+    @Operation(summary = "Google 계정으로 로그인", description = "**필수 값:** 요청 본문의 `googleIdToken`.\n\n학교 Google Workspace 계정의 ID 토큰을 검증합니다. 이미 연결된 계정으로 로그인합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. 액세스 토큰 반환"),
             @ApiResponse(responseCode = "400", description = "요청 값 오류"),

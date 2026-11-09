@@ -57,6 +57,13 @@ public class EmailVerification {
         attempts++;
     }
 
+    public void expireCode(LocalDateTime now) {
+        codeHash = "";
+        if (codeExpiresAt.isAfter(now)) {
+            codeExpiresAt = now;
+        }
+    }
+
     public void markVerified(String tokenHash, LocalDateTime until) {
         signupTokenHash = tokenHash;
         verifiedUntil = until;

@@ -81,10 +81,10 @@ class ChatChannelInterceptorTest {
     }
 
     @Test
-    void connectWithValidTokenSetsUser() {
+    void connectWithValidTokenAndEmailCaseDifferenceSetsDatabaseUser() {
         Claims claims = mock(Claims.class);
         when(jwtProvider.parseClaims("good")).thenReturn(claims);
-        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "a@x.com", "USER"));
+        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "A@X.COM", "USER"));
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);
         when(user.getEmail()).thenReturn("a@x.com");

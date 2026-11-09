@@ -27,6 +27,10 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
             Long userId, long securityVersion, Instant now);
 
     @Modifying
+    @Query("delete from RefreshSession session where session.user.id = :userId")
+    void deleteByUser_Id(@Param("userId") Long userId);
+
+    @Modifying
     @Query("""
             delete from RefreshSession session
             where session.expiresAt <= :now or exists (

@@ -21,6 +21,7 @@ import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,8 +59,9 @@ class UserServiceTest {
 
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
+        String password = "Pass1!" + "한".repeat(22);
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
+                "haazy@gmail.com", "verification-token", password, "\u2003홍길동 ", " 길동\u2003");
         when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
         when(userRepository.existsByEmail("haazy@gmail.com")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
@@ -70,8 +72,10 @@ class UserServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
         User savedUser = captor.getValue();
-        assertThat(savedUser.getPassword()).isNotEqualTo("password123!");
-        assertThat(passwordEncoder.matches("password123!", savedUser.getPassword())).isTrue();
+        assertThat(savedUser.getPassword()).isNotEqualTo(password);
+        assertThat(passwordEncoder.matches(password, savedUser.getPassword())).isTrue();
+        assertThat(savedUser.getName()).isEqualTo("홍길동");
+        assertThat(savedUser.getNickname()).isEqualTo("길동");
         assertThat(savedUser.getEmail()).isEqualTo("haazy@gmail.com");
         assertThat(savedUser.getGoogleSubject()).isNull();
         assertThat(response.email()).isEqualTo("haazy@gmail.com");
@@ -80,19 +84,21 @@ class UserServiceTest {
 
     @Test
     void signupRejectsPasswordLongerThan72Utf8Bytes() {
-        String password = "Password1!" + "한".repeat(21);
-        var request = new SignupRequest("haazy@dgsw.hs.kr", "verification-token", password, "이름", "별명");
+        for (String password : List.of("Password1!" + "한".repeat(21), "Password1!" + "😀".repeat(16))) {
+            var request = new SignupRequest("haazy@dgsw.hs.kr", "verification-token", password, "이름", "별명");
 
-        assertThatThrownBy(() -> userService.signup(request))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+            assertThatThrownBy(() -> userService.signup(request))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
         verifyNoInteractions(emailVerificationService, userRepository);
     }
 
     @Test
     void signupRejectsDuplicateEmail() {
+        String password = "Pass1!" + "한".repeat(22);
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");
+                "haazy@gmail.com", "verification-token", password, " 홍길동 ", " 길동 ");
         when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
         when(userRepository.existsByEmail("haazy@gmail.com")).thenReturn(true);
 
