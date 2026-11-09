@@ -63,8 +63,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
                 throw new MessagingException("유효하지 않은 토큰입니다.");
             }
             sessionExpiry.schedule(accessor.getSessionId(), user);
-            if (accessor.getSessionId() != null && (!accessSessions.isActive(principal)
-                    || !userRepository.existsByIdAndSecurityVersion(user.id(), user.securityVersion()))) {
+            if (accessor.getSessionId() != null && !isCurrent(user, principal)) {
                 throw new MessagingException("유효하지 않은 토큰입니다.");
             }
             return message;
@@ -81,12 +80,21 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         if (!user.expiresAt().isAfter(Instant.now())) {
             throw new MessagingException("인증이 만료되었습니다.");
         }
+        if ((StompCommand.SUBSCRIBE.equals(command) || StompCommand.SEND.equals(command))
+                && !isCurrent(user, new JwtPrincipal(user.id(), user.email(), null, user.sessionId()))) {
+            throw new MessagingException("유효하지 않은 토큰입니다.");
+        }
         if (StompCommand.SUBSCRIBE.equals(command)) {
             authorizeSubscribe(accessor.getDestination(), user);
         } else if (StompCommand.SEND.equals(command)) {
             authorizeSend(accessor.getDestination(), user);
         }
         return message;
+    }
+
+    private boolean isCurrent(StompUser user, JwtPrincipal principal) {
+        return userRepository.existsByIdAndSecurityVersion(user.id(), user.securityVersion())
+                && accessSessions.isActive(principal);
     }
 
     private StompUser authenticate(StompHeaderAccessor accessor) {
@@ -100,7 +108,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
             User user = userRepository.findById(tokenPrincipal.id())
                     .orElseThrow(() -> new MessagingException("유효하지 않은 사용자입니다."));
-            if (!jwtProvider.matchesSecurityVersion(claims, user)) {
+            if (!user.getEmail().equals(tokenPrincipal.email()) || !jwtProvider.matchesSecurityVersion(claims, user)) {
                 throw new MessagingException("유효하지 않은 토큰입니다.");
             }
             return new StompUser(user.getId(), user.getEmail(), claims.getExpiration().toInstant(),

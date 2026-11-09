@@ -49,6 +49,10 @@ public class EmailVerification {
         verifiedUntil = null;
     }
 
+    public boolean hasValidSignupToken(LocalDateTime now) {
+        return signupTokenHash != null && verifiedUntil != null && verifiedUntil.isAfter(now);
+    }
+
     public void recordFailedAttempt() {
         attempts++;
     }

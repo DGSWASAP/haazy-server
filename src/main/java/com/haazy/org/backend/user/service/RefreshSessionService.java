@@ -9,6 +9,7 @@ import com.haazy.org.backend.user.entity.ConsumedRefreshToken;
 import com.haazy.org.backend.user.entity.RefreshSession;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.RefreshSessionRepository;
+import com.haazy.org.backend.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,6 +21,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,19 +29,31 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RefreshSessionService {
 
+    private static final int MAX_ACTIVE_SESSIONS = 10;
     private static final Duration VALIDITY = Duration.ofDays(30);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RefreshSessionRepository sessions;
+    private final UserRepository users;
     private final JwtProvider jwtProvider;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
 
     @Transactional
     public TokenResponse issue(User user) {
+        // Lock the account to serialize logins and reject credentials invalidated during login.
+        User current = users.findByIdAndSecurityVersionForUpdate(user.getId(), user.getSecurityVersion())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
         Instant now = Instant.now();
+        var active = sessions.findByUser_IdAndSecurityVersionAndExpiresAtAfterOrderByIdAsc(
+                current.getId(), current.getSecurityVersion(), now);
+        int remove = active.size() - MAX_ACTIVE_SESSIONS + 1;
+        for (int index = 0; index < remove; index++) {
+            deleteSession(active.get(index));
+        }
+
         String token = generateToken();
-        RefreshSession session = sessions.save(new RefreshSession(user, hash(token), now.plus(VALIDITY)));
+        RefreshSession session = sessions.save(new RefreshSession(current, hash(token), now.plus(VALIDITY)));
         return response(session, token);
     }
 
@@ -54,6 +68,7 @@ public class RefreshSessionService {
         Instant now = Instant.now();
         if (!session.getExpiresAt().isAfter(now)
                 || session.getSecurityVersion() != session.getUser().getSecurityVersion()) {
+            deleteSession(session);
             throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
         }
 
@@ -71,13 +86,23 @@ public class RefreshSessionService {
                 .ifPresentOrElse(this::deleteSession, () -> revokeConsumedToken(tokenHash));
     }
 
+    @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
+    @Transactional
+    public void purgeExpiredSessions() {
+        Instant now = Instant.now();
+        sessions.deleteExpiredOrInvalidated(now);
+        entityManager.createQuery("delete from ConsumedRefreshToken token where token.expiresAt <= :now")
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     private TokenResponse response(RefreshSession session, String token) {
         return new TokenResponse(jwtProvider.createAccessToken(session.getUser(), session.getId()),
                 "Bearer", jwtProvider.getAccessTokenExpirationSeconds(), token);
     }
 
     private void revokeConsumedToken(String tokenHash) {
-        sessions.findSessionIdByConsumedHash(tokenHash)
+        sessions.findSessionIdByConsumedHash(tokenHash, Instant.now())
                 .flatMap(sessions::findByIdForUpdate)
                 .ifPresent(this::deleteSession);
     }
