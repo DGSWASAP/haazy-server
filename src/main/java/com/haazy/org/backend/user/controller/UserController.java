@@ -58,11 +58,14 @@ public class UserController {
     @Operation(summary = "회원가입 인증번호 확인", description = "**필수 값:** 요청 본문의 `email`, `code`.\n\n이메일로 받은 인증번호를 확인하고 회원가입에 사용할 일회용 토큰을 발급합니다. 인증번호는 최대 5번 시도할 수 있습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "인증 성공. 15분 유효한 회원가입 토큰 반환"),
-            @ApiResponse(responseCode = "400", description = "요청 값 오류, 인증번호 없음·오류·만료")
+            @ApiResponse(responseCode = "400", description = "요청 값 오류, 인증번호 없음·오류·만료"),
+            @ApiResponse(responseCode = "429", description = "IP별 인증번호 확인 한도 초과")
     })
     public ResponseEntity<EmailVerificationConfirmResponse> confirmEmailVerification(
-            @Valid @RequestBody EmailVerificationConfirmRequest request
+            @Valid @RequestBody EmailVerificationConfirmRequest request,
+            HttpServletRequest httpRequest
     ) {
+        authRequests.checkEmailConfirm(httpRequest);
         return ResponseEntity.ok(userService.confirmEmailVerification(request));
     }
 

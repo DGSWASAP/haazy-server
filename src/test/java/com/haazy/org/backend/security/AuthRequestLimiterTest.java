@@ -34,6 +34,39 @@ class AuthRequestLimiterTest {
         limiter.checkPasswordLogin(request("10.0.0.1", "198.51.100.100"), "owner@example.com");
     }
 
+    @Test
+    void fullLoginBucketsAllowNewClientsWithoutResettingOtherRules() {
+        var limiter = new AuthRequestLimiter("");
+        var knownClient = request("192.0.2.1", "");
+        for (int i = 0; i < 30; i++) {
+            limiter.checkEmailSend(knownClient);
+        }
+        for (int i = 0; i < 2_100; i++) {
+            var source = request("2001:db8::" + Integer.toHexString(i), "");
+            for (int j = 0; j < 10; j++) {
+                limiter.checkPasswordLogin(source, "account" + j + "@example.com");
+            }
+        }
+
+        var newClient = request("192.0.2.2", "");
+        limiter.checkPasswordLogin(newClient, "new@example.com");
+        limiter.checkEmailSend(newClient);
+        assertThatThrownBy(() -> limiter.checkEmailSend(knownClient))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void passwordProofLimitFollowsTheUserAcrossAddresses() {
+        var limiter = new AuthRequestLimiter("");
+        for (int i = 1; i <= 10; i++) {
+            limiter.checkCurrentPassword(request("192.0.2." + i, ""), 1L);
+        }
+        var anotherAddress = request("192.0.2.11", "");
+        assertThatThrownBy(() -> limiter.checkCurrentPassword(anotherAddress, 1L))
+                .isInstanceOf(BusinessException.class);
+        limiter.checkCurrentPassword(anotherAddress, 2L);
+    }
+
     private static MockHttpServletRequest request(String peer, String forwarded) {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr(peer);
