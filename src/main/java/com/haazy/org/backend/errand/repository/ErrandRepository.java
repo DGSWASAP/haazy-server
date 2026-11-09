@@ -32,4 +32,8 @@ public interface ErrandRepository extends JpaRepository<Errand, Long> {
     Page<Errand> findByRequesterId(Long requesterId, Pageable pageable);
 
     Page<Errand> findByRequesterIdOrPerformerId(Long requesterId, Long performerId, Pageable pageable);
+
+    long countByPerformerIdAndStatus(Long performerId, String status);
+
+    Page<Errand> findByRequesterIdAndStatus(Long requesterId, String status, Pageable pageable);
 }

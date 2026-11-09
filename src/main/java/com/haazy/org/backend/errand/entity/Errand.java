@@ -7,7 +7,10 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "errands")
+@Table(name = "errands", indexes = {
+        @Index(name = "idx_errands_performer_status", columnList = "performer_id,status"),
+        @Index(name = "idx_errands_requester_status_created", columnList = "requester_id,status,created_at,id")
+})
 @Getter
 @NoArgsConstructor
 public class Errand {
