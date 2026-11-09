@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RefreshSessionService {
 
-    private static final int MAX_ACTIVE_SESSIONS = 10;
+    private static final int MAX_ACTIVE_SESSIONS = 5;
     private static final Duration VALIDITY = Duration.ofDays(30);
     private static final SecureRandom RANDOM = new SecureRandom();
 

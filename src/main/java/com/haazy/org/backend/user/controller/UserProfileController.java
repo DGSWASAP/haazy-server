@@ -55,13 +55,13 @@ public class UserProfileController {
     @Operation(summary = "내 비밀번호 변경", description = "필수 값은 currentPassword와 newPassword입니다. 현재 비밀번호가 일치할 때 새 비밀번호를 BCrypt로 저장하고 기존 액세스·리프레시 토큰을 무효화합니다.")
     @ApiResponse(responseCode = "204", description = "비밀번호 변경 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "400", description = "현재 비밀번호 불일치(INVALID_CURRENT_PASSWORD) 또는 새 비밀번호 정책 위반")
-    @ApiResponse(responseCode = "429", description = "현재 비밀번호 확인 요청 한도 초과")
+    @ApiResponse(responseCode = "429", description = "계정별 비밀번호 변경 또는 IP별 현재 비밀번호 확인 한도 초과")
     public ResponseEntity<Void> changePassword(
             @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody PasswordChangeRequest request,
             HttpServletRequest httpRequest
     ) {
-        authRequests.checkCurrentPassword(httpRequest, principal.id());
+        authRequests.checkPasswordChange(httpRequest, principal.id());
         userProfileService.changePassword(principal.id(), request);
         return ResponseEntity.noContent().build();
     }

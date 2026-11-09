@@ -8,6 +8,7 @@ import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.dto.UserProfileDto.Response;
 import com.haazy.org.backend.user.dto.UserProfileDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.repository.RefreshSessionRepository;
 import com.haazy.org.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -23,6 +24,7 @@ public class UserProfileService {
     private final PointTransactionRepository pointTransactions;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher events;
+    private final RefreshSessionRepository refreshSessions;
 
     @Transactional(readOnly = true)
     public Response getProfile(Long userId) {
@@ -56,6 +58,7 @@ public class UserProfileService {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
         }
         user.changePassword(passwordEncoder.encode(request.newPassword()));
+        refreshSessions.deleteByUser_Id(userId);
         events.publishEvent(new UserSecurityChanged(userId, user.getSecurityVersion()));
     }
 

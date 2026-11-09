@@ -140,6 +140,30 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void downgradingAdminIncrementsExistingVersionAndPublishesNewVersion() {
+        User user = user(2L, "managed@example.com", UserGrade.ADMIN);
+        user.increaseSecurityVersion();
+        when(userRepository.findByEmailForUpdate(user.getEmail())).thenReturn(Optional.of(user));
+
+        adminUserService.update(user.getEmail(), new UpdateRequest(null, null, UserGrade.BRONZE));
+
+        assertThat(user.getGrade()).isEqualTo(UserGrade.BRONZE);
+        assertThat(user.getSecurityVersion()).isEqualTo(2);
+        verify(events).publishEvent(new UserSecurityChanged(user.getId(), 2));
+    }
+
+    @Test
+    void savingTheSameGradeKeepsVersionAndDoesNotPublishEvent() {
+        User user = user(2L, "managed@example.com", UserGrade.SILVER);
+        when(userRepository.findByEmailForUpdate(user.getEmail())).thenReturn(Optional.of(user));
+
+        adminUserService.update(user.getEmail(), new UpdateRequest(null, null, UserGrade.SILVER));
+
+        assertThat(user.getSecurityVersion()).isZero();
+        verifyNoInteractions(events);
+    }
+
+    @Test
     void updateKeepsExistingValuesForBlankFields() {
         User user = user(2L, "managed@example.com", UserGrade.GOLD);
         when(userRepository.findByEmailForUpdate("managed@example.com")).thenReturn(Optional.of(user));
@@ -171,7 +195,7 @@ class AdminUserServiceTest {
         adminUserService.delete(" Managed@Example.COM ", 1L);
 
         verify(userRepository).delete(user);
-        verify(events).publishEvent(new UserSecurityChanged(user.getId(), 1));
+        verify(events).publishEvent(new UserSecurityChanged(user.getId(), Long.MAX_VALUE));
     }
 
     @Test

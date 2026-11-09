@@ -79,9 +79,8 @@ public class User {
         if (nickname != null && !nickname.isBlank()) {
             this.nickname = nickname.strip();
         }
-        if (grade != null && grade != this.grade) {
+        if (grade != null) {
             this.grade = grade;
-            securityVersion++;
         }
     }
 
@@ -91,7 +90,11 @@ public class User {
 
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
-        this.securityVersion++;
+        increaseSecurityVersion();
+    }
+
+    public void increaseSecurityVersion() {
+        securityVersion++;
     }
 
     public void linkGoogleAccount(String subject) {

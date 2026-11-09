@@ -52,9 +52,6 @@ public class EmailVerificationService {
     private String mailFrom;
 
     public void send(String rawEmail) {
-        if (mailFrom.isBlank() || (smtpAuth && (mailUsername.isBlank() || mailPassword.isBlank()))) {
-            throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
-        }
         String email = normalize(rawEmail);
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
 
@@ -83,11 +80,15 @@ public class EmailVerificationService {
     private PreparedCode prepareCode(String email, String code) {
         LocalDateTime now = LocalDateTime.now();
         EmailVerification verification = repository.findByEmailForUpdate(email).orElse(null);
-        // Keep the public response identical for registered addresses and suppressed resends.
-        if (users.existsByEmail(email) || (verification != null
-                && (verification.hasValidSignupToken(now)
-                    || verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)))) {
+        if (users.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        if (verification != null && (verification.hasValidSignupToken(now)
+                || verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now))) {
             return null;
+        }
+        if (mailFrom.isBlank() || (smtpAuth && (mailUsername.isBlank() || mailPassword.isBlank()))) {
+            throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
         VerificationState previousState = verification == null
                 ? null
@@ -140,12 +141,21 @@ public class EmailVerificationService {
         EmailVerification verification = repository.findByEmailForUpdate(email)
                 .orElse(null);
         LocalDateTime now = LocalDateTime.now();
-        if (verification == null || verification.getSignupTokenHash() != null
-                || !verification.getCodeExpiresAt().isAfter(now) || verification.getAttempts() >= MAX_ATTEMPTS) {
+        if (verification == null || verification.getSignupTokenHash() != null) {
+            return new ConfirmResult(null, false);
+        }
+        if (verification.getAttempts() >= MAX_ATTEMPTS) {
+            verification.expireCode(now);
+            return new ConfirmResult(null, false);
+        }
+        if (!verification.getCodeExpiresAt().isAfter(now)) {
             return new ConfirmResult(null, false);
         }
         if (!passwordEncoder.matches(code, verification.getCodeHash())) {
             verification.recordFailedAttempt();
+            if (verification.getAttempts() >= MAX_ATTEMPTS) {
+                verification.expireCode(now);
+            }
             return new ConfirmResult(null, true);
         }
         byte[] tokenBytes = new byte[32];

@@ -92,7 +92,7 @@ class RefreshSessionIntegrationTest {
 
         try (var executor = Executors.newFixedThreadPool(4)) {
             List<Future<?>> logins = new ArrayList<>();
-            for (int i = 0; i < 10; i++) {
+            for (int i = 0; i < 5; i++) {
                 logins.add(executor.submit(() -> sessions.issue(user)));
             }
             for (var login : logins) {
@@ -101,7 +101,7 @@ class RefreshSessionIntegrationTest {
         }
 
         assertThat(jdbc.queryForObject("select count(*) from refresh_sessions where user_id = ?",
-                Integer.class, user.getId())).isEqualTo(10);
+                Integer.class, user.getId())).isEqualTo(5);
         assertThat(jdbc.queryForObject("select count(*) from consumed_refresh_tokens where session_id = ?",
                 Integer.class, oldestId)).isZero();
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + oldest.accessToken()))
@@ -146,6 +146,18 @@ class RefreshSessionIntegrationTest {
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + old.accessToken()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(tokenRequest("/refresh", old.refreshToken())).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from refresh_sessions where id = ?", Integer.class, id))
+                .isZero();
+    }
+
+    @Test
+    void refreshingAnExpiredTokenDeletesItsSessionImmediately() throws Exception {
+        var session = sessions.issue(createUser());
+        long id = sessionId(session.accessToken());
+        jdbc.update("update refresh_sessions set expires_at = ? where id = ?",
+                Timestamp.from(Instant.now().minusSeconds(60)), id);
+
+        mvc.perform(tokenRequest("/refresh", session.refreshToken())).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject("select count(*) from refresh_sessions where id = ?", Integer.class, id))
                 .isZero();
     }
