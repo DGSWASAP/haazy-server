@@ -79,6 +79,17 @@ class UserServiceTest {
     }
 
     @Test
+    void signupRejectsPasswordLongerThan72Utf8Bytes() {
+        String password = "Password1!" + "한".repeat(21);
+        var request = new SignupRequest("haazy@dgsw.hs.kr", "verification-token", password, "이름", "별명");
+
+        assertThatThrownBy(() -> userService.signup(request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        verifyNoInteractions(emailVerificationService, userRepository);
+    }
+
+    @Test
     void signupRejectsDuplicateEmail() {
         SignupRequest request = new SignupRequest(
                 "haazy@gmail.com", "verification-token", "password123!", "홍길동", "길동");

@@ -9,7 +9,6 @@ import com.haazy.org.backend.user.dto.UserProfileDto.Response;
 import com.haazy.org.backend.user.dto.UserProfileDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
-import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,8 +47,8 @@ public class UserProfileService {
     @Transactional
     public void changePassword(Long userId, PasswordChangeRequest request) {
         // BCrypt accepts at most 72 UTF-8 bytes; character validation alone is insufficient.
-        if (request.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72
-                || request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.currentPassword())
+                || PasswordPolicy.exceedsBcryptLimit(request.newPassword())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
         User user = findForUpdate(userId);

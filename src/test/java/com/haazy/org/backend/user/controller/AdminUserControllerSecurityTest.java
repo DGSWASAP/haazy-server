@@ -45,6 +45,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringJUnitConfig(classes = AdminUserControllerSecurityTest.TestConfig.class)
 @WebAppConfiguration
@@ -269,6 +270,11 @@ class AdminUserControllerSecurityTest {
             GlobalExceptionHandler.class
     })
     static class TestConfig {
+
+        @Bean
+        JsonMapper jsonMapper() {
+            return JsonMapper.builder().build();
+        }
 
         @Bean
         AccessSessionValidator accessSessionValidator() {

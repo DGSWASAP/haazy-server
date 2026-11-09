@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
@@ -56,6 +57,17 @@ class AdminUserServiceTest {
         assertThat(savedUser.getEmail()).isEqualTo("managed@example.com");
         assertThat(passwordEncoder.matches("Password1!", savedUser.getPassword())).isTrue();
         assertThat(response.grade()).isEqualTo("SILVER");
+    }
+
+    @Test
+    void createRejectsPasswordLongerThan72Utf8Bytes() {
+        String password = "Password1!" + "한".repeat(21);
+        var request = new CreateRequest("managed@example.com", password, "이름", "별명", UserGrade.BRONZE);
+
+        assertThatThrownBy(() -> adminUserService.create(request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        verifyNoInteractions(userRepository);
     }
 
     @Test

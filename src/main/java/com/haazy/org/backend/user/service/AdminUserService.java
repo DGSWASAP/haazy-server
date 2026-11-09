@@ -22,6 +22,9 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
         String email = EmailNormalizer.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);

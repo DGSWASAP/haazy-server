@@ -6,7 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
-import java.util.HashMap;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -15,43 +16,53 @@ import org.springframework.stereotype.Component;
 public class AuthRequestLimiter {
 
     private static final long WINDOW_NANOS = Duration.ofMinutes(10).toNanos();
-    private static final int MAX_BUCKETS = 20_000;
-    private final Map<String, Bucket> buckets = new HashMap<>();
+    private final Map<Rule, LinkedHashMap<String, Bucket>> buckets = new EnumMap<>(Rule.class);
     private final String trustedProxy;
-    private long lastCleanup = System.nanoTime();
 
     public AuthRequestLimiter(@Value("${app.auth.trusted-proxy:}") String trustedProxy) {
         this.trustedProxy = trustedProxy;
     }
 
     public void checkEmailSend(HttpServletRequest request) {
-        charge("mail-ip:" + clientAddress(request), 30);
+        charge(Rule.EMAIL_SEND_IP, clientAddress(request));
+    }
+
+    public void checkEmailConfirm(HttpServletRequest request) {
+        charge(Rule.EMAIL_CONFIRM_IP, clientAddress(request));
     }
 
     public void checkPasswordLogin(HttpServletRequest request, String normalizedEmail) {
         String address = clientAddress(request);
-        charge("login-ip:" + address, 60);
-        charge("login-ip-account:" + address + "/" + normalizedEmail, 10);
+        charge(Rule.LOGIN_IP, address);
+        charge(Rule.LOGIN_IP_ACCOUNT, address + "/" + normalizedEmail);
     }
 
-    private synchronized void charge(String key, int limit) {
+    public void checkCurrentPassword(HttpServletRequest request, long userId) {
+        charge(Rule.CURRENT_PASSWORD_IP, clientAddress(request));
+        charge(Rule.CURRENT_PASSWORD_USER, Long.toString(userId));
+    }
+
+    public void checkTokenRefresh(HttpServletRequest request) {
+        charge(Rule.TOKEN_REFRESH_IP, clientAddress(request));
+    }
+
+    private synchronized void charge(Rule rule, String key) {
         long now = System.nanoTime();
-        if (now - lastCleanup >= WINDOW_NANOS) {
-            buckets.values().removeIf(bucket -> now - bucket.startedAt >= WINDOW_NANOS);
-            lastCleanup = now;
+        var scope = buckets.computeIfAbsent(rule, ignored -> new LinkedHashMap<>());
+        // Fixed windows expire in insertion order, so only the head needs to be checked.
+        while (!scope.isEmpty() && now - scope.firstEntry().getValue().startedAt >= WINDOW_NANOS) {
+            scope.pollFirstEntry();
         }
-        Bucket bucket = buckets.get(key);
+
+        Bucket bucket = scope.get(key);
         if (bucket == null) {
-            if (buckets.size() >= MAX_BUCKETS) {
-                throw new BusinessException(ErrorCode.AUTH_RATE_LIMITED);
+            if (scope.size() >= rule.capacity) {
+                scope.pollFirstEntry();
             }
             bucket = new Bucket(now);
-            buckets.put(key, bucket);
-        } else if (now - bucket.startedAt >= WINDOW_NANOS) {
-            bucket.startedAt = now;
-            bucket.requests = 0;
+            scope.put(key, bucket);
         }
-        if (bucket.requests >= limit) {
+        if (bucket.requests >= rule.limit) {
             throw new BusinessException(ErrorCode.AUTH_RATE_LIMITED);
         }
         bucket.requests++;
@@ -74,8 +85,27 @@ public class AuthRequestLimiter {
         return peer;
     }
 
+    // Keep the total capacity at 20,000 and isolate the high-cardinality login keys.
+    private enum Rule {
+        EMAIL_SEND_IP(30, 2_000),
+        EMAIL_CONFIRM_IP(60, 2_000),
+        LOGIN_IP(60, 2_000),
+        LOGIN_IP_ACCOUNT(10, 8_000),
+        CURRENT_PASSWORD_IP(60, 2_000),
+        CURRENT_PASSWORD_USER(10, 2_000),
+        TOKEN_REFRESH_IP(120, 2_000);
+
+        private final int limit;
+        private final int capacity;
+
+        Rule(int limit, int capacity) {
+            this.limit = limit;
+            this.capacity = capacity;
+        }
+    }
+
     private static class Bucket {
-        private long startedAt;
+        private final long startedAt;
         private int requests;
 
         private Bucket(long startedAt) {
