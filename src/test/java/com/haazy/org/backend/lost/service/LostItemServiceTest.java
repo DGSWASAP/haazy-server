@@ -19,7 +19,6 @@ import com.haazy.org.backend.lost.entity.LostItemType;
 import com.haazy.org.backend.lost.repository.LostCategoryRepository;
 import com.haazy.org.backend.lost.repository.LostCategoryRepository.LostCategoryView;
 import com.haazy.org.backend.lost.repository.LostItemRepository;
-import com.haazy.org.backend.lost.repository.LostItemPhotoRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -40,14 +39,11 @@ class LostItemServiceTest {
     @Mock
     private LostCategoryRepository lostCategoryRepository;
 
-    @Mock
-    private LostItemPhotoRepository photos;
-
     private LostItemService service;
 
     @BeforeEach
     void setUp() {
-        service = new LostItemService(lostItemRepository, lostCategoryRepository, photos);
+        service = new LostItemService(lostItemRepository, lostCategoryRepository);
     }
 
     @Test
@@ -106,7 +102,7 @@ class LostItemServiceTest {
     @Test
     void authorCanUpdateItem() {
         LostItem item = item(10L, 7L, LostItemType.LOST, LostItemStatus.SEARCHING);
-        when(lostItemRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(item));
+        when(lostItemRepository.findById(10L)).thenReturn(Optional.of(item));
         when(lostCategoryRepository.existsByIdAndTypeIgnoreCase(2L, "LOST")).thenReturn(true);
 
         Response response = service.update(10L, 7L, new UpdateRequest(
@@ -123,7 +119,7 @@ class LostItemServiceTest {
     @Test
     void nonAuthorCannotUpdateItem() {
         LostItem item = item(10L, 7L, LostItemType.LOST, LostItemStatus.SEARCHING);
-        when(lostItemRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(item));
+        when(lostItemRepository.findById(10L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> service.update(10L, 8L, updateRequest()))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -145,7 +141,7 @@ class LostItemServiceTest {
     @Test
     void authorCanDeleteItem() {
         LostItem item = item(10L, 7L, LostItemType.LOST, LostItemStatus.SEARCHING);
-        when(lostItemRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(item));
+        when(lostItemRepository.findById(10L)).thenReturn(Optional.of(item));
 
         service.delete(10L, 7L);
 
@@ -155,7 +151,7 @@ class LostItemServiceTest {
     @Test
     void nonAuthorCannotDeleteItem() {
         LostItem item = item(10L, 7L, LostItemType.LOST, LostItemStatus.SEARCHING);
-        when(lostItemRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(item));
+        when(lostItemRepository.findById(10L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> service.delete(10L, 8L))
                 .isInstanceOfSatisfying(BusinessException.class,

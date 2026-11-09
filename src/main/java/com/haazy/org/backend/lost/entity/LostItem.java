@@ -13,7 +13,6 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -70,12 +69,9 @@ public class LostItem {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    @Column(name = "completed_at")
-    private LocalDateTime completedAt;
-
     @PrePersist
     void onCreate() {
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime now = LocalDateTime.now();
         if (status == null) {
             status = LostItemStatus.initialFor(type);
         }
@@ -87,14 +83,7 @@ public class LostItem {
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    public void complete(LocalDateTime now) {
-        if (status != LostItemStatus.COMPLETED) {
-            status = LostItemStatus.COMPLETED;
-            completedAt = now.truncatedTo(ChronoUnit.MICROS);
-        }
+        updatedAt = LocalDateTime.now();
     }
 
     public void update(

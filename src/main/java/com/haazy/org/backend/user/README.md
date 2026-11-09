@@ -56,17 +56,16 @@
 POST /auth/user/email-verification/send
 Content-Type: application/json
 
-{"email":"haazy@dgsw.hs.kr"}
+{"email":"haazy@gmail.com"}
 ```
 
-이미 가입된 이메일로 인증 메일을 요청하면 `409 DUPLICATE_EMAIL`을 반환합니다.
 메일로 받은 숫자 6자리를 확인합니다.
 
 ```http
 POST /auth/user/email-verification/confirm
 Content-Type: application/json
 
-{"email":"haazy@dgsw.hs.kr","code":"123456"}
+{"email":"haazy@gmail.com","code":"123456"}
 ```
 
 응답의 `verificationToken`은 15분 동안 한 번만 가입에 사용할 수 있습니다.
@@ -76,7 +75,7 @@ POST /auth/user/signup
 Content-Type: application/json
 
 {
-  "email": "haazy@dgsw.hs.kr",
+  "email": "haazy@gmail.com",
   "emailVerificationToken": "이메일 인증 완료 응답의 토큰",
   "password": "Password1!",
   "name": "홍길동",
@@ -118,7 +117,7 @@ Content-Type: application/json
 
 처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
 `POST /api/users/me/social/google`에 `currentPassword`, `googleIdToken`을 보냅니다.
-`@dgsw.hs.kr` 이메일과 학교 Google Workspace 도메인이 필요합니다. 인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
+인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
 연결된 계정만 Google 로그인 API를 사용할 수 있습니다.
 
 ### 로그인

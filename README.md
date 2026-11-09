@@ -19,17 +19,12 @@
   JWT 키는 환경별로 새로 생성한 Base64 값(디코딩 후 최소 32바이트)을 사용합니다.
   이전 기본값이나 노출된 비밀값을 사용 중이면 배포 전에 교체합니다. JWT 키를 교체하면 기존 액세스 토큰이 무효화됩니다.
 - `JPA_DDL_AUTO=validate`인 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
-  `docs/sql/chat-history-access.sql`, `docs/sql/auth-session-cleanup.sql`을 순서대로 적용합니다. 마지막 스크립트는 앱을 중지한 상태에서 실행합니다.
-  비밀번호나 사용자 등급이 바뀌면 이전 액세스·리프레시 토큰이 무효화되고 활성 채팅 연결이 종료됩니다.
-  사용자 삭제 시에도 활성 채팅 연결을 종료합니다. 계정당 세션은 최대 5개이며, 초과 로그인 시 가장 먼저 발급된 세션이 종료됩니다.
-  만료·무효화된 세션과 만료된 리프레시 토큰 재사용 기록은 주기적으로 정리합니다.
+  `docs/sql/chat-history-access.sql`을 순서대로 적용합니다.
+  비밀번호를 변경하면 이전 액세스·리프레시 토큰이 무효화되므로 앱에서 다시 로그인해야 합니다.
+  채팅 WebSocket은 토큰 만료 또는 비밀번호 변경 시 종료됩니다. 앱은 유효한 토큰으로 다시 연결합니다.
 - 로그인 요청은 10분에 IP별 60회·같은 IP와 이메일 조합별 10회, 가입 인증메일은 IP별 30회로 제한합니다.
-  인증번호 확인과 Google 로그인은 각각 IP별 60회, 토큰 갱신은 IP별 120회로 제한합니다. 비밀번호 변경과 Google 연동은
-  각각 계정별 5회, 두 API를 합해 IP별 60회로 제한합니다. 모두 10분 기준입니다.
-  이미 가입한 이메일로 인증메일을 요청하면 `409 DUPLICATE_EMAIL`을 반환합니다.
-  Google 로그인·연동에는 `@dgsw.hs.kr` 이메일과 학교 Google Workspace 도메인이 필요합니다.
   제한은 서버 프로세스별로 적용됩니다. 프록시 뒤에서는 실제 접속 주소를 `X-Real-IP`로 덮어쓰는
-  프록시의 직접 연결 IP를 `AUTH_TRUSTED_PROXY`에 설정합니다. 여러 IP는 쉼표로 구분하며, 설정된 프록시의 단일 IP 헤더만 신뢰합니다.
+  프록시의 직접 연결 IP를 `AUTH_TRUSTED_PROXY`에 설정합니다. 그 외 연결의 헤더는 무시합니다.
   설정을 비워두면 서버와 직접 연결한 상대의 IP를 사용합니다.
 - Mailcow 내부 SMTP처럼 인증 없이 접속하도록 제한된 SMTP 경로에서는
   `MAIL_SMTP_AUTH=false`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`을 설정하고 `MAIL_USERNAME`과

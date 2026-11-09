@@ -8,13 +8,9 @@ import com.haazy.org.backend.lost.dto.LostItemDto.Response;
 import com.haazy.org.backend.lost.dto.LostItemDto.UpdateRequest;
 import com.haazy.org.backend.lost.entity.LostItem;
 import com.haazy.org.backend.lost.entity.LostItemStatus;
-import com.haazy.org.backend.lost.dto.LostItemPhotoDto;
 import com.haazy.org.backend.lost.repository.LostCategoryRepository;
-import com.haazy.org.backend.lost.repository.LostItemPhotoRepository;
 import com.haazy.org.backend.lost.repository.LostItemRepository;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -28,7 +24,6 @@ public class LostItemService {
 
     private final LostItemRepository lostItemRepository;
     private final LostCategoryRepository lostCategoryRepository;
-    private final LostItemPhotoRepository photos;
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> findCategories() {
@@ -52,50 +47,32 @@ public class LostItemService {
                 .occurredTime(request.occurredTime())
                 .characteristics(trimToNull(request.characteristics()))
                 .build();
-        return Response.from(lostItemRepository.save(item), List.of());
+        return Response.from(lostItemRepository.save(item));
     }
 
     @Transactional(readOnly = true)
     public List<Response> findAll() {
-        List<LostItem> items = lostItemRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        if (items.isEmpty()) return List.of();
-        var groupedPhotos = photos.findMetadataForItems(items.stream().map(LostItem::getId).toList()).stream()
-                .collect(Collectors.groupingBy(LostItemPhotoRepository.Metadata::getLostItemId,
-                        Collectors.mapping(LostItemPhotoDto.Response::from, Collectors.toList())));
-        return items.stream().map(item -> Response.from(item, groupedPhotos.getOrDefault(item.getId(), List.of()))).toList();
+        return lostItemRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+                .stream()
+                .map(Response::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public Response findById(Long id) {
-        return response(findItem(id));
+        return Response.from(findItem(id));
     }
 
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
         LostItem item = findOwnedItem(id, authorId);
-        if ((item.getStatus() == LostItemStatus.COMPLETED || item.getStatus() == LostItemStatus.CLOSED)
-                && item.getType() != request.type()) {
-            throw new BusinessException(ErrorCode.LOST_ITEM_STATE_CONFLICT);
-        }
         validateCategory(request.categoryId());
         item.update(
                 request.type(), request.categoryId(), request.title().trim(), request.content().trim(),
                 request.location().trim(), request.occurredDate(), request.occurredTime(),
                 trimToNull(request.characteristics())
         );
-        lostItemRepository.flush();
-        return response(item);
-    }
-
-    @Transactional
-    public Response complete(Long id, Long authorId) {
-        LostItem item = findOwnedItem(id, authorId);
-        if (item.getStatus() == LostItemStatus.CLOSED) {
-            throw new BusinessException(ErrorCode.LOST_ITEM_STATE_CONFLICT);
-        }
-        item.complete(LocalDateTime.now());
-        lostItemRepository.flush();
-        return response(item);
+        return Response.from(item);
     }
 
     @Transactional
@@ -110,17 +87,11 @@ public class LostItemService {
     }
 
     private LostItem findOwnedItem(Long id, Long authorId) {
-        LostItem item = lostItemRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.LOST_ITEM_NOT_FOUND));
+        LostItem item = findItem(id);
         if (!item.getAuthorId().equals(authorId)) {
             throw new BusinessException(ErrorCode.LOST_ITEM_ACCESS_DENIED);
         }
         return item;
-    }
-
-    private Response response(LostItem item) {
-        return Response.from(item, photos.findMetadataForItems(List.of(item.getId())).stream()
-                .map(LostItemPhotoDto.Response::from).toList());
     }
 
     private void validateCategory(Long categoryId) {

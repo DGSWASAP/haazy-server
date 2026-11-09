@@ -38,29 +38,26 @@ class GoogleEmailVerifierTest {
     }
 
     @Test
-    void acceptsSignedSchoolWorkspaceTokenAndNormalizesEmail() {
+    void acceptsSignedVerifiedGmailAndNormalizesEmail() {
         var identity = verifier.verify(token("https://accounts.google.com", "test-client", 300, true,
-                "Haazy@DGSW.HS.KR", "dgsw.hs.kr", keys));
-        assertThat(identity.email()).isEqualTo("haazy@dgsw.hs.kr");
+                "Haazy@gmail.com", null, keys));
+        assertThat(identity.email()).isEqualTo("haazy@gmail.com");
         assertThat(identity.subject()).isEqualTo("google-sub");
     }
 
     @Test
-    void rejectsPersonalAndOtherWorkspaceAccounts() {
-        String issuer = "https://accounts.google.com";
-        reject(token(issuer, "test-client", 300, true, "user@gmail.com", null, keys));
-        reject(token(issuer, "test-client", 300, true, "user@example.com", "example.com", keys));
-        reject(token(issuer, "test-client", 300, true, "user@dgsw.hs.kr", "example.com", keys));
-        reject(token(issuer, "test-client", 300, true, "user@dgsw.hs.kr", null, keys));
-        reject(token(issuer, "test-client", 300, true, "user@dgsw.hs.kr.example", "dgsw.hs.kr", keys));
+    void acceptsWorkspace() {
+        assertThat(verifier.verify(token("accounts.google.com", "test-client", 300, true,
+                "user@example.com", "example.com", keys)).email()).isEqualTo("user@example.com");
     }
 
     @Test
     void rejectsWrongAudienceIssuerExpiredAndUnverifiedTokens() {
-        reject(token("https://accounts.google.com", "another-client", 300, true, "u@dgsw.hs.kr", "dgsw.hs.kr", keys));
-        reject(token("https://attacker.example", "test-client", 300, true, "u@dgsw.hs.kr", "dgsw.hs.kr", keys));
-        reject(token("https://accounts.google.com", "test-client", -60, true, "u@dgsw.hs.kr", "dgsw.hs.kr", keys));
-        reject(token("https://accounts.google.com", "test-client", 300, false, "u@dgsw.hs.kr", "dgsw.hs.kr", keys));
+        reject(token("https://accounts.google.com", "another-client", 300, true, "u@gmail.com", null, keys));
+        reject(token("https://attacker.example", "test-client", 300, true, "u@gmail.com", null, keys));
+        reject(token("https://accounts.google.com", "test-client", -60, true, "u@gmail.com", null, keys));
+        reject(token("https://accounts.google.com", "test-client", 300, false, "u@gmail.com", null, keys));
+        reject(token("https://accounts.google.com", "test-client", 300, true, "u@example.com", null, keys));
     }
 
     @Test
@@ -68,7 +65,7 @@ class GoogleEmailVerifierTest {
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         reject(token("https://accounts.google.com", "test-client", 300, true,
-                "u@dgsw.hs.kr", "dgsw.hs.kr", generator.generateKeyPair()));
+                "u@gmail.com", null, generator.generateKeyPair()));
     }
 
     @Test

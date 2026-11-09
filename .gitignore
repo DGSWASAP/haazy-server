@@ -51,3 +51,9 @@ __pycache__/
 *.py[cod]
 image-artifact/
 .env
+.env
+application-secret.yml
+application-local.yml
+.env
+application-secret.yml
+application-local.yml

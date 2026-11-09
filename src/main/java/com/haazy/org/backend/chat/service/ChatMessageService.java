@@ -37,7 +37,7 @@ public class ChatMessageService {
 
         var cutoff = chatRoom.getHistoryCutoffs().get(callerEmail);
         var messages = cutoff == null ? chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId)
-                : chatMessageRepository.findByChatRoomIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(chatRoomId, cutoff);
+                : chatMessageRepository.findByChatRoomIdAndCreatedAtGreaterThanOrderByCreatedAtAsc(chatRoomId, cutoff);
         return messages.stream()
                 .map(ChatMessageResponseDto::fromEntity)
                 .collect(Collectors.toList());

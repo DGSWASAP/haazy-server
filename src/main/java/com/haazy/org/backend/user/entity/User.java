@@ -74,10 +74,10 @@ public class User {
 
     public void update(String name, String nickname, UserGrade grade) {
         if (name != null && !name.isBlank()) {
-            this.name = name.strip();
+            this.name = name;
         }
         if (nickname != null && !nickname.isBlank()) {
-            this.nickname = nickname.strip();
+            this.nickname = nickname;
         }
         if (grade != null) {
             this.grade = grade;
@@ -90,11 +90,7 @@ public class User {
 
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
-        increaseSecurityVersion();
-    }
-
-    public void increaseSecurityVersion() {
-        securityVersion++;
+        this.securityVersion++;
     }
 
     public void linkGoogleAccount(String subject) {

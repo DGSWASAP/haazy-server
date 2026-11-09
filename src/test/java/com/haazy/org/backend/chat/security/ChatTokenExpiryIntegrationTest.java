@@ -6,8 +6,6 @@ import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
-import com.haazy.org.backend.user.service.AdminUserService;
-import com.haazy.org.backend.user.service.RefreshSessionService;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -29,37 +27,19 @@ class ChatTokenExpiryIntegrationTest {
     @LocalServerPort int port;
     @Value("${jwt.secret}") String secret;
     @Autowired UserRepository users;
-    @Autowired AdminUserService admins;
-    @Autowired RefreshSessionService sessions;
 
     @Test
     void closesIdleStompConnectionWhenItsTokenExpires() throws Exception {
-        User user = createUser();
-        JwtProvider shortLived = new JwtProvider(secret, 4000);
-        assertSocketCloses(shortLived.createAccessToken(user), () -> {}, "Token expired");
-    }
-
-    @Test
-    void deletingAUserClosesTheirAlreadyAuthenticatedSocket() throws Exception {
-        User user = createUser();
-        String access = sessions.issue(user).accessToken();
-        assertSocketCloses(access, () -> admins.delete(user.getEmail(), -1L), "Account security changed");
-        assertThat(users.findById(user.getId())).isEmpty();
-    }
-
-    private User createUser() {
-        return users.save(User.builder().email(UUID.randomUUID() + "@example.com")
+        User user = users.save(User.builder().email(UUID.randomUUID() + "@example.com")
                 .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build());
-    }
-
-    private void assertSocketCloses(String accessToken, Runnable afterConnect, String reason) throws Exception {
+        JwtProvider shortLived = new JwtProvider(secret, 4000);
         var connected = new CompletableFuture<Void>();
         var closed = new CompletableFuture<CloseStatus>();
         var handler = new TextWebSocketHandler() {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 session.sendMessage(new TextMessage("CONNECT\naccept-version:1.2\nhost:localhost\n"
-                        + "Authorization:Bearer " + accessToken + "\n\n\0"));
+                        + "Authorization:Bearer " + shortLived.createAccessToken(user) + "\n\n\0"));
             }
 
             @Override
@@ -78,9 +58,8 @@ class ChatTokenExpiryIntegrationTest {
         try (WebSocketSession socket = new StandardWebSocketClient()
                 .execute(handler, "ws://localhost:" + port + "/ws").get(5, TimeUnit.SECONDS)) {
             connected.get(5, TimeUnit.SECONDS);
-            afterConnect.run();
             assertThat(closed.get(8, TimeUnit.SECONDS))
-                    .isEqualTo(CloseStatus.POLICY_VIOLATION.withReason(reason));
+                    .isEqualTo(CloseStatus.POLICY_VIOLATION.withReason("Token expired"));
         }
     }
 }

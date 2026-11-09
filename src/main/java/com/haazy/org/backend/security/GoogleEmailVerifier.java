@@ -17,8 +17,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class GoogleEmailVerifier {
 
-    private static final String SCHOOL_DOMAIN = "dgsw.hs.kr";
-
     private final GoogleIdTokenVerifier verifier;
     private final boolean configured;
 
@@ -71,8 +69,9 @@ public class GoogleEmailVerifier {
             throw new BusinessException(ErrorCode.INVALID_GOOGLE_TOKEN);
         }
         email = email.trim().toLowerCase(Locale.ROOT);
-        if (!email.endsWith("@" + SCHOOL_DOMAIN)
-                || !SCHOOL_DOMAIN.equalsIgnoreCase(payload.getHostedDomain())) {
+        // Google이 소유권을 보증하는 Gmail 및 Workspace 이메일만 허용한다.
+        if (!email.endsWith("@gmail.com")
+                && (payload.getHostedDomain() == null || payload.getHostedDomain().isBlank())) {
             throw new BusinessException(ErrorCode.INVALID_GOOGLE_TOKEN);
         }
         return new VerifiedEmail(subject, email);

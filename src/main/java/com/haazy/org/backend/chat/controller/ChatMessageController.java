@@ -5,6 +5,7 @@ import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
 import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
 import com.haazy.org.backend.chat.service.ChatMessageService;
 import com.haazy.org.backend.chat.service.ChatService;
+import com.haazy.org.backend.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -54,7 +55,7 @@ public class ChatMessageController {
         }
         // JWT에서 추출한 email을 sender로 사용 (body의 username 무시)
         String sender = principal.getName();
-        ChatMessageRequestDto secureRequest = new ChatMessageRequestDto(sender, request.content());
+        ChatMessageRequestDto secureRequest = new ChatMessageRequestDto(sender, request == null ? null : request.content());
         try {
             ChatMessageResponseDto response = chatService.sendMessage(chatRoomId, secureRequest);
             messagingTemplate.convertAndSend("/topic/chat." + chatRoomId, response);
@@ -63,6 +64,13 @@ public class ChatMessageController {
             messagingTemplate.convertAndSend(
                     "/topic/chat.error",
                     new ChatMessageResponseDto(null, chatRoomId, "system", "채팅방이 존재하지 않습니다", null)
+            );
+        } catch (BusinessException e) {
+            // 빈 메시지/길이 초과 등. 예외를 그대로 던지면 STOMP 처리 스레드에서 스택 트레이스만 남고 클라이언트는 알 수 없다.
+            log.warn("채팅 메시지 거부: room={}, sender={}, code={}", chatRoomId, sender, e.getErrorCode().getCode());
+            messagingTemplate.convertAndSend(
+                    "/topic/chat.error",
+                    new ChatMessageResponseDto(null, chatRoomId, "system", e.getErrorCode().getMessage(), null)
             );
         }
     }

@@ -5,7 +5,6 @@ import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.dto.UserDto.EmailVerificationConfirmResponse;
 import com.haazy.org.backend.user.entity.EmailVerification;
 import com.haazy.org.backend.user.repository.EmailVerificationRepository;
-import com.haazy.org.backend.user.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,7 +16,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +28,9 @@ public class EmailVerificationService {
     private static final int TOKEN_VALID_MINUTES = 15;
     private static final int MAX_ATTEMPTS = 5;
     private static final int RESEND_SECONDS = 60;
-    private static final String DUMMY_CODE_HASH = new BCryptPasswordEncoder().encode("000000");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final EmailVerificationRepository repository;
-    private final UserRepository users;
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
@@ -52,13 +48,16 @@ public class EmailVerificationService {
     private String mailFrom;
 
     public void send(String rawEmail) {
+        if (mailFrom.isBlank() || (smtpAuth && (mailUsername.isBlank() || mailPassword.isBlank()))) {
+            throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
+        }
         String email = normalize(rawEmail);
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
 
         // DB 트랜잭션: rate-limit 검사 및 인증 코드 저장 (트랜잭션 커밋 후 메일 발송)
         PreparedCode preparedCode = transactionTemplate.execute(status -> prepareCode(email, code));
         if (preparedCode == null) {
-            return;
+            throw new IllegalStateException("Email verification transaction returned no result");
         }
 
         // 트랜잭션 외부: 외부 SMTP 통신으로 DB 커넥션/락을 물고 있지 않음
@@ -80,15 +79,9 @@ public class EmailVerificationService {
     private PreparedCode prepareCode(String email, String code) {
         LocalDateTime now = LocalDateTime.now();
         EmailVerification verification = repository.findByEmailForUpdate(email).orElse(null);
-        if (users.existsByEmail(email)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-        }
-        if (verification != null && (verification.hasValidSignupToken(now)
-                || verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now))) {
-            return null;
-        }
-        if (mailFrom.isBlank() || (smtpAuth && (mailUsername.isBlank() || mailPassword.isBlank()))) {
-            throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
+        if (verification != null && verification.getLastSentAt() != null
+                && verification.getLastSentAt().plusSeconds(RESEND_SECONDS).isAfter(now)) {
+            throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
         }
         VerificationState previousState = verification == null
                 ? null
@@ -128,11 +121,8 @@ public class EmailVerificationService {
         if (result == null) {
             throw new IllegalStateException("Email verification transaction returned no result");
         }
-        if (result.response() == null) {
-            if (!result.codeCompared()) {
-                passwordEncoder.matches(code, DUMMY_CODE_HASH);
-            }
-            throw new BusinessException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+        if (result.errorCode() != null) {
+            throw new BusinessException(result.errorCode());
         }
         return result.response();
     }
@@ -140,29 +130,26 @@ public class EmailVerificationService {
     private ConfirmResult confirmCode(String email, String code) {
         EmailVerification verification = repository.findByEmailForUpdate(email)
                 .orElse(null);
+        if (verification == null) {
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_NOT_FOUND);
+        }
         LocalDateTime now = LocalDateTime.now();
-        if (verification == null || verification.getSignupTokenHash() != null) {
-            return new ConfirmResult(null, false);
+        if (verification.getSignupTokenHash() != null || !verification.getCodeExpiresAt().isAfter(now)) {
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (verification.getAttempts() >= MAX_ATTEMPTS) {
-            verification.expireCode(now);
-            return new ConfirmResult(null, false);
-        }
-        if (!verification.getCodeExpiresAt().isAfter(now)) {
-            return new ConfirmResult(null, false);
+            return ConfirmResult.failure(ErrorCode.EMAIL_VERIFICATION_EXPIRED);
         }
         if (!passwordEncoder.matches(code, verification.getCodeHash())) {
             verification.recordFailedAttempt();
-            if (verification.getAttempts() >= MAX_ATTEMPTS) {
-                verification.expireCode(now);
-            }
-            return new ConfirmResult(null, true);
+            return ConfirmResult.failure(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
         }
         byte[] tokenBytes = new byte[32];
         RANDOM.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         verification.markVerified(hash(token), now.plusMinutes(TOKEN_VALID_MINUTES));
-        return new ConfirmResult(new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L), true);
+        return ConfirmResult.success(
+                new EmailVerificationConfirmResponse(token, TOKEN_VALID_MINUTES * 60L));
     }
 
     @Transactional
@@ -170,7 +157,9 @@ public class EmailVerificationService {
         String email = normalize(rawEmail);
         EmailVerification verification = repository.findByEmailForUpdate(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED));
-        if (token == null || !verification.hasValidSignupToken(LocalDateTime.now())
+        if (token == null || verification.getSignupTokenHash() == null
+                || verification.getVerifiedUntil() == null
+                || !verification.getVerifiedUntil().isAfter(LocalDateTime.now())
                 || !MessageDigest.isEqual(hash(token).getBytes(StandardCharsets.UTF_8),
                         verification.getSignupTokenHash().getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED);
@@ -192,7 +181,14 @@ public class EmailVerificationService {
         }
     }
 
-    private record ConfirmResult(EmailVerificationConfirmResponse response, boolean codeCompared) {
+    private record ConfirmResult(EmailVerificationConfirmResponse response, ErrorCode errorCode) {
+        private static ConfirmResult success(EmailVerificationConfirmResponse response) {
+            return new ConfirmResult(response, null);
+        }
+
+        private static ConfirmResult failure(ErrorCode errorCode) {
+            return new ConfirmResult(null, errorCode);
+        }
     }
 
     private record PreparedCode(String codeHash, VerificationState previousState) {

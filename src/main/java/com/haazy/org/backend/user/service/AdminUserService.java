@@ -1,12 +1,12 @@
 package com.haazy.org.backend.user.service;
 
-import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.security.UserDeleted;
 import com.haazy.org.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,9 +25,6 @@ public class AdminUserService {
 
     @Transactional
     public Response create(CreateRequest request) {
-        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
         String email = EmailNormalizer.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
@@ -36,8 +33,8 @@ public class AdminUserService {
         User user = User.builder()
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
-                .name(request.name().strip())
-                .nickname(request.nickname().strip())
+                .name(request.name())
+                .nickname(request.nickname())
                 .grade(request.grade())
                 .build();
 
@@ -50,36 +47,31 @@ public class AdminUserService {
 
     @Transactional(readOnly = true)
     public Response getByEmail(String email) {
-        return Response.from(userRepository.findByEmail(EmailNormalizer.normalize(email))
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND)));
+        return Response.from(findUser(email));
     }
 
     @Transactional
     public Response update(String email, UpdateRequest request) {
-        User user = findUserForUpdate(email);
-        var previousGrade = user.getGrade();
+        User user = findUser(email);
         user.update(request.name(), request.nickname(), request.grade());
-        if (user.getGrade() != previousGrade) {
-            user.increaseSecurityVersion();
-            events.publishEvent(new UserSecurityChanged(user.getId(), user.getSecurityVersion()));
-        }
         return Response.from(user);
     }
 
     @Transactional
     public void delete(String email, Long adminId) {
-        User user = findUserForUpdate(email);
+        User user = findUser(email);
 
         if (user.getId().equals(adminId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
         }
 
         userRepository.delete(user);
-        events.publishEvent(new UserSecurityChanged(user.getId(), Long.MAX_VALUE));
+        // 커밋 이후 열려 있는 채팅 소켓을 모두 끊는다. (다른 인스턴스는 주기적 재검증으로 반영)
+        events.publishEvent(new UserDeleted(user.getId()));
     }
 
-    private User findUserForUpdate(String email) {
-        return userRepository.findByEmailForUpdate(EmailNormalizer.normalize(email))
+    private User findUser(String email) {
+        return userRepository.findByEmail(EmailNormalizer.normalize(email))
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 

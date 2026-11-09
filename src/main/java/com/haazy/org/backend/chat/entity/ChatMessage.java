@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMessage {
 
+    public static final int MAX_CONTENT_LENGTH = 1000;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -21,10 +23,11 @@ public class ChatMessage {
     @Column(name = "chat_room_id", nullable = false)
     private Long chatRoomId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = MAX_CONTENT_LENGTH)
     private String content;
 
-    @Column(nullable = false, length = 50)
+    // 발신자는 이메일(최대 254자)이다.
+    @Column(nullable = false, length = 254)
     private String sender;
 
     @Column(name = "created_at", nullable = false)

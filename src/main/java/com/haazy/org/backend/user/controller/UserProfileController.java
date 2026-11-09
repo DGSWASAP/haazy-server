@@ -1,6 +1,5 @@
 package com.haazy.org.backend.user.controller;
 
-import com.haazy.org.backend.security.AuthRequestLimiter;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.dto.UserProfileDto.Response;
@@ -10,7 +9,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -31,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserProfileController {
 
     private final UserProfileService userProfileService;
-    private final AuthRequestLimiter authRequests;
 
     @GetMapping
     @Operation(summary = "내 정보 조회", description = "JWT의 사용자 ID로 본인 정보와 현재 포인트 잔액(pointBalance)을 조회합니다. 포인트는 본인의 적립·차감 거래 합계이며 내역이 없으면 0입니다. 비밀번호와 소셜 계정 식별자는 반환하지 않습니다.")
@@ -55,13 +52,10 @@ public class UserProfileController {
     @Operation(summary = "내 비밀번호 변경", description = "필수 값은 currentPassword와 newPassword입니다. 현재 비밀번호가 일치할 때 새 비밀번호를 BCrypt로 저장하고 기존 액세스·리프레시 토큰을 무효화합니다.")
     @ApiResponse(responseCode = "204", description = "비밀번호 변경 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "400", description = "현재 비밀번호 불일치(INVALID_CURRENT_PASSWORD) 또는 새 비밀번호 정책 위반")
-    @ApiResponse(responseCode = "429", description = "계정별 비밀번호 변경 또는 IP별 현재 비밀번호 확인 한도 초과")
     public ResponseEntity<Void> changePassword(
             @AuthenticationPrincipal JwtPrincipal principal,
-            @Valid @RequestBody PasswordChangeRequest request,
-            HttpServletRequest httpRequest
+            @Valid @RequestBody PasswordChangeRequest request
     ) {
-        authRequests.checkPasswordChange(httpRequest, principal.id());
         userProfileService.changePassword(principal.id(), request);
         return ResponseEntity.noContent().build();
     }

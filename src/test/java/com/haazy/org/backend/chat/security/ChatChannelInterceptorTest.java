@@ -3,11 +3,9 @@ package com.haazy.org.backend.chat.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
@@ -19,7 +17,6 @@ import io.jsonwebtoken.MalformedJwtException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
@@ -39,7 +36,6 @@ class ChatChannelInterceptorTest {
     void setUp() {
         jwtProvider = mock(JwtProvider.class);
         userRepository = mock(UserRepository.class);
-        lenient().when(userRepository.existsByIdAndSecurityVersion(1L, 0L)).thenReturn(true);
         chatRoomRepository = mock(ChatRoomRepository.class);
         interceptor = new ChatChannelInterceptor(jwtProvider, userRepository, chatRoomRepository, mock(ChatSessionExpiry.class), new AccessSessionValidator(null, true));
     }
@@ -61,9 +57,9 @@ class ChatChannelInterceptorTest {
     }
 
     private void room(Long id, String... participants) {
-        ChatRoom room = mock(ChatRoom.class);
-        when(room.getParticipants()).thenReturn(Set.of(participants));
-        when(chatRoomRepository.findById(id)).thenReturn(Optional.of(room));
+        for (String participant : participants) {
+            when(chatRoomRepository.existsParticipant(id, participant)).thenReturn(true);
+        }
     }
 
     @Test
@@ -81,10 +77,10 @@ class ChatChannelInterceptorTest {
     }
 
     @Test
-    void connectWithValidTokenAndEmailCaseDifferenceSetsDatabaseUser() {
+    void connectWithValidTokenSetsUser() {
         Claims claims = mock(Claims.class);
         when(jwtProvider.parseClaims("good")).thenReturn(claims);
-        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "A@X.COM", "USER"));
+        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "a@x.com", "USER"));
         User user = mock(User.class);
         when(user.getId()).thenReturn(1L);
         when(user.getEmail()).thenReturn("a@x.com");
@@ -131,7 +127,7 @@ class ChatChannelInterceptorTest {
 
     @Test
     void unknownRoomAndUnknownDestinationAreRejected() {
-        when(chatRoomRepository.findById(any())).thenReturn(Optional.empty());
+        when(chatRoomRepository.existsParticipant(any(), any())).thenReturn(false);
         StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
         assertThatThrownBy(() -> interceptor.preSend(
                 frame(StompCommand.SEND, "/app/chat.99", null, user), null))
@@ -139,5 +135,58 @@ class ChatChannelInterceptorTest {
         assertThatThrownBy(() -> interceptor.preSend(
                 frame(StompCommand.SUBSCRIBE, "/topic/other", null, user), null))
                 .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void sendIsRateLimitedBeforeAnyDatabaseLookup() {
+        room(1L, "a@x.com", "b@x.com");
+        ChatChannelInterceptor limited = new ChatChannelInterceptor(jwtProvider, userRepository,
+                chatRoomRepository, mock(ChatSessionExpiry.class), new AccessSessionValidator(null, true), 0.001, 2);
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
+
+        assertThat(limited.preSend(frame(StompCommand.SEND, "/app/chat.1", null, user), null)).isNotNull();
+        assertThat(limited.preSend(frame(StompCommand.SEND, "/app/chat.1", null, user), null)).isNotNull();
+        assertThatThrownBy(() -> limited.preSend(frame(StompCommand.SEND, "/app/chat.1", null, user), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
+    void membershipIsCachedSoRepeatedSendsDoNotHitTheDatabaseEveryTime() {
+        room(1L, "a@x.com");
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
+
+        for (int i = 0; i < 5; i++) {
+            interceptor.preSend(frame(StompCommand.SEND, "/app/chat.1", null, user), null);
+        }
+
+        org.mockito.Mockito.verify(chatRoomRepository, org.mockito.Mockito.times(1))
+                .existsParticipant(1L, "a@x.com");
+    }
+
+    @Test
+    void connectRejectedByTheFinalCheckClosesTheAlreadyRegisteredSocket() {
+        Claims claims = mock(Claims.class);
+        when(jwtProvider.parseClaims("good")).thenReturn(claims);
+        when(jwtProvider.getPrincipal(claims)).thenReturn(new JwtPrincipal(1L, "a@x.com", "USER"));
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(1L);
+        when(user.getEmail()).thenReturn("a@x.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(jwtProvider.matchesSecurityVersion(claims, user)).thenReturn(true);
+        when(claims.getExpiration()).thenReturn(Date.from(Instant.now().plusSeconds(60)));
+        // 등록(schedule) 이후 재확인 단계에서 보안 버전이 바뀐 상황
+        when(userRepository.existsByIdAndSecurityVersion(1L, 0L)).thenReturn(false);
+        ChatSessionExpiry expiry = mock(ChatSessionExpiry.class);
+        ChatChannelInterceptor strict = new ChatChannelInterceptor(jwtProvider, userRepository,
+                chatRoomRepository, expiry, new AccessSessionValidator(null, true));
+
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setSessionId("socket-1");
+        accessor.addNativeHeader("Authorization", "Bearer good");
+        accessor.setLeaveMutable(true);
+        Message<byte[]> connect = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertThatThrownBy(() -> strict.preSend(connect, null)).isInstanceOf(MessagingException.class);
+        org.mockito.Mockito.verify(expiry).closeSocket("socket-1", "Session revoked");
     }
 }

@@ -164,8 +164,7 @@ class LostItemControllerTest {
         return new Response(
                 10L, 7L, 1L, LostItemType.LOST, LostItemStatus.SEARCHING,
                 "검은색 지갑", "학생증이 들어 있습니다.", "본관 1층",
-                LocalDate.of(2026, 10, 13), LocalTime.of(15, 30), null, now, now,
-                null, "찾는 중", List.of()
+                LocalDate.of(2026, 10, 13), LocalTime.of(15, 30), null, now, now
         );
     }
 }

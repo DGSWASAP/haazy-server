@@ -1,6 +1,5 @@
 package com.haazy.org.backend.user.controller;
 
-import com.haazy.org.backend.security.AuthRequestLimiter;
 import com.haazy.org.backend.user.dto.UserDto.RefreshTokenRequest;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
 import com.haazy.org.backend.user.service.RefreshSessionService;
@@ -9,7 +8,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -27,21 +25,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class RefreshSessionController {
 
     private final RefreshSessionService sessions;
-    private final AuthRequestLimiter authRequests;
 
     @PostMapping("/refresh")
     @Operation(summary = "액세스 토큰 갱신", description = "**필수 값:** 요청 본문의 `refreshToken`. 로그인 또는 이전 갱신 응답에서 받은 최신 값을 사용합니다.\n\n새 액세스 토큰과 리프레시 토큰, 토큰 종류와 액세스 토큰 유효 시간(초)을 반환합니다. 앱에 저장한 두 토큰을 새 값으로 교체해야 합니다. 리프레시 토큰은 갱신할 때마다 교체되며 유효 기간은 갱신 시점부터 30일입니다. 이미 사용한 리프레시 토큰을 다시 보내면 해당 로그인 세션이 종료되므로 갱신 요청을 동시에 보내지 마세요.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "새 액세스 토큰과 리프레시 토큰 반환. 응답 캐시 금지"),
             @ApiResponse(responseCode = "400", description = "리프레시 토큰 누락 또는 형식 오류. 영문·숫자·밑줄·하이픈으로 이루어진 43자리 값 필요"),
-            @ApiResponse(responseCode = "401", description = "리프레시 토큰 만료·폐기·재사용 또는 유효하지 않은 세션. 다시 로그인 필요"),
-            @ApiResponse(responseCode = "429", description = "IP별 토큰 갱신 요청 한도 초과")
+            @ApiResponse(responseCode = "401", description = "리프레시 토큰 만료·폐기·재사용 또는 유효하지 않은 세션. 다시 로그인 필요")
     })
-    public ResponseEntity<TokenResponse> refresh(
-            @Valid @RequestBody RefreshTokenRequest request,
-            HttpServletRequest httpRequest
-    ) {
-        authRequests.checkTokenRefresh(httpRequest);
+    public ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(sessions.refresh(request.refreshToken()));
     }

@@ -2,7 +2,6 @@ package com.haazy.org.backend.user.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -27,7 +26,6 @@ import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
-import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.AdminUserService;
 import jakarta.servlet.Filter;
@@ -36,20 +34,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import tools.jackson.databind.json.JsonMapper;
 
 @SpringJUnitConfig(classes = AdminUserControllerSecurityTest.TestConfig.class)
 @WebAppConfiguration
@@ -205,22 +200,12 @@ class AdminUserControllerSecurityTest {
     }
 
     @Test
-    void adminCanDeleteUserAndPublishesSecurityEvent() throws Exception {
-        User target = User.builder().id(2L).email("managed@example.com").build();
-        when(userRepository.findByEmailForUpdate(target.getEmail())).thenReturn(Optional.of(target));
-        var events = mock(ApplicationEventPublisher.class);
-        var service = new AdminUserService(userRepository, context.getBean(PasswordEncoder.class), events);
-        doAnswer(invocation -> {
-            service.delete(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(adminUserService).delete(target.getEmail(), 1L);
-
+    void adminCanDeleteUser() throws Exception {
         mockMvc.perform(delete("/auth/admin/users/managed@example.com")
                         .header("Authorization", bearerToken(UserGrade.ADMIN)))
                 .andExpect(status().isNoContent());
 
-        verify(userRepository).delete(target);
-        verify(events).publishEvent(new UserSecurityChanged(target.getId(), Long.MAX_VALUE));
+        verify(adminUserService).delete("managed@example.com", 1L);
     }
 
     @Test
@@ -284,11 +269,6 @@ class AdminUserControllerSecurityTest {
             GlobalExceptionHandler.class
     })
     static class TestConfig {
-
-        @Bean
-        JsonMapper jsonMapper() {
-            return JsonMapper.builder().build();
-        }
 
         @Bean
         AccessSessionValidator accessSessionValidator() {

@@ -18,7 +18,8 @@
 
   <div>
     <input type="text" id="roomId" value="2" placeholder="채팅방 ID" />
-    <input type="text" id="username" value="userA" placeholder="username" />
+    <input type="text" id="username" value="userA" placeholder="username (서버가 무시, JWT email 사용)" />
+    <input type="text" id="token" placeholder="Access Token (JWT)" />
     <button onclick="connect()">Connect & Subscribe</button>
     <button onclick="disconnect()">Disconnect</button>
   </div>
@@ -35,7 +36,11 @@
 
     function log(msg, cls = '') {
       const el = document.getElementById('log');
-      el.innerHTML += `<div class="${cls}">${new Date().toLocaleTimeString()} ${msg}</div>`;
+      // 수신 메시지/에러 문자열은 외부 입력이므로 innerHTML이 아닌 textContent로 넣는다. (XSS 방지)
+      const line = document.createElement('div');
+      line.className = cls;
+      line.textContent = `${new Date().toLocaleTimeString()} ${msg}`;
+      el.appendChild(line);
       el.scrollTop = el.scrollHeight;
     }
 
@@ -43,6 +48,7 @@
       const roomId = document.getElementById('roomId').value;
       client = new StompJs.Client({
         brokerURL: 'ws://localhost:8080/ws',
+        connectHeaders: { Authorization: 'Bearer ' + document.getElementById('token').value.trim() },
         onConnect: () => {
           log('✅ CONNECTED', 'sys');
           client.subscribe(`/topic/chat.${roomId}`, (msg) => {

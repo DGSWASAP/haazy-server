@@ -1,6 +1,5 @@
 package com.haazy.org.backend.chat.security;
 
-import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
@@ -9,10 +8,12 @@ import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import java.time.Instant;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
@@ -28,11 +29,11 @@ import org.springframework.util.StringUtils;
  * <ul>
  *   <li>CONNECT: Authorization 헤더의 JWT를 검증하고 세션 Principal로 설정한다.</li>
  *   <li>SUBSCRIBE / SEND: 로그인(Principal) 필수, 채팅방 destination은 참여자만 허용한다.</li>
+ *   <li>SEND: 사용자별 전송 속도를 제한한다. 한도를 넘으면 DB를 조회하기 전에 거부한다.</li>
  * </ul>
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ChatChannelInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -40,11 +41,42 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private static final Pattern SUBSCRIBE_ROOM = Pattern.compile("^/topic/chat\\.(\\d+)$");
     private static final Pattern SEND_ROOM = Pattern.compile("^/app/chat\\.(\\d+)$");
 
+    /** 참여자는 제거되지 않으므로 "참여 중" 확인 결과만 짧게 캐시해 프레임마다 DB를 조회하지 않는다. */
+    private static final long MEMBERSHIP_TTL_NANOS = 30L * 1_000_000_000L;
+    private static final int MEMBERSHIP_CACHE_LIMIT = 50_000;
+
     private final JwtProvider jwtProvider;
     private final UserRepository userRepository;
     private final ChatRoomRepository chatRoomRepository;
     private final ChatSessionExpiry sessionExpiry;
     private final AccessSessionValidator accessSessions;
+    private final ChatRateLimiter sendLimiter;
+    private final ChatRateLimiter subscribeLimiter = new ChatRateLimiter(20, 60);
+    private final ConcurrentHashMap<String, Long> membershipCache = new ConcurrentHashMap<>();
+
+    public ChatChannelInterceptor(JwtProvider jwtProvider,
+                                  UserRepository userRepository,
+                                  ChatRoomRepository chatRoomRepository,
+                                  ChatSessionExpiry sessionExpiry,
+                                  AccessSessionValidator accessSessions) {
+        this(jwtProvider, userRepository, chatRoomRepository, sessionExpiry, accessSessions, 5, 10);
+    }
+
+    @Autowired
+    public ChatChannelInterceptor(JwtProvider jwtProvider,
+                                  UserRepository userRepository,
+                                  ChatRoomRepository chatRoomRepository,
+                                  ChatSessionExpiry sessionExpiry,
+                                  AccessSessionValidator accessSessions,
+                                  @Value("${chat.rate-limit.send-per-second:5}") double sendPerSecond,
+                                  @Value("${chat.rate-limit.send-burst:10}") int sendBurst) {
+        this.jwtProvider = jwtProvider;
+        this.userRepository = userRepository;
+        this.chatRoomRepository = chatRoomRepository;
+        this.sessionExpiry = sessionExpiry;
+        this.accessSessions = accessSessions;
+        this.sendLimiter = new ChatRateLimiter(sendPerSecond, sendBurst);
+    }
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -56,17 +88,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
 
         StompCommand command = accessor.getCommand();
         if (StompCommand.CONNECT.equals(command) || StompCommand.STOMP.equals(command)) {
-            StompUser user = authenticate(accessor);
-            accessor.setUser(user);
-            JwtPrincipal principal = new JwtPrincipal(user.id(), user.email(), null, user.sessionId());
-            if (!accessSessions.isActive(principal)) {
-                throw new MessagingException("유효하지 않은 토큰입니다.");
-            }
-            sessionExpiry.schedule(accessor.getSessionId(), user);
-            if (accessor.getSessionId() != null && !isCurrent(user, principal)) {
-                throw new MessagingException("유효하지 않은 토큰입니다.");
-            }
-            return message;
+            return connect(message, accessor);
         }
         if (StompCommand.DISCONNECT.equals(command)) {
             return message;
@@ -80,21 +102,39 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         if (!user.expiresAt().isAfter(Instant.now())) {
             throw new MessagingException("인증이 만료되었습니다.");
         }
-        if ((StompCommand.SUBSCRIBE.equals(command) || StompCommand.SEND.equals(command))
-                && !isCurrent(user, new JwtPrincipal(user.id(), user.email(), null, user.sessionId()))) {
-            throw new MessagingException("유효하지 않은 토큰입니다.");
-        }
         if (StompCommand.SUBSCRIBE.equals(command)) {
+            if (!subscribeLimiter.tryAcquire(user.id())) {
+                throw new MessagingException("구독 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+            }
             authorizeSubscribe(accessor.getDestination(), user);
         } else if (StompCommand.SEND.equals(command)) {
+            // 속도 제한을 DB 조회보다 먼저 확인해 과다 전송이 커넥션 풀을 소모하지 못하게 한다.
+            if (!sendLimiter.tryAcquire(user.id())) {
+                throw new MessagingException("메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해 주세요.");
+            }
             authorizeSend(accessor.getDestination(), user);
         }
         return message;
     }
 
-    private boolean isCurrent(StompUser user, JwtPrincipal principal) {
-        return userRepository.existsByIdAndSecurityVersion(user.id(), user.securityVersion())
-                && accessSessions.isActive(principal);
+    private Message<?> connect(Message<?> message, StompHeaderAccessor accessor) {
+        StompUser user = authenticate(accessor);
+        JwtPrincipal principal = new JwtPrincipal(user.id(), user.email(), null, user.sessionId());
+        if (!accessSessions.isActive(principal)) {
+            throw new MessagingException("유효하지 않은 토큰입니다.");
+        }
+        accessor.setUser(user);
+
+        String socketId = accessor.getSessionId();
+        sessionExpiry.schedule(socketId, user);
+        // schedule() 이후에 다시 확인해, 검증과 등록 사이에 일어난 로그아웃/비밀번호 변경을 놓치지 않는다.
+        if (socketId != null && (!accessSessions.isActive(principal)
+                || !userRepository.existsByIdAndSecurityVersion(user.id(), user.securityVersion()))) {
+            // 이미 인증 상태로 등록된 소켓이므로 인증 타임아웃에 기대지 않고 바로 끊는다.
+            sessionExpiry.closeSocket(socketId, "Session revoked");
+            throw new MessagingException("유효하지 않은 토큰입니다.");
+        }
+        return message;
     }
 
     private StompUser authenticate(StompHeaderAccessor accessor) {
@@ -108,7 +148,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
             User user = userRepository.findById(tokenPrincipal.id())
                     .orElseThrow(() -> new MessagingException("유효하지 않은 사용자입니다."));
-            if (!tokenPrincipal.email().equalsIgnoreCase(user.getEmail()) || !jwtProvider.matchesSecurityVersion(claims, user)) {
+            if (!jwtProvider.matchesSecurityVersion(claims, user)) {
                 throw new MessagingException("유효하지 않은 토큰입니다.");
             }
             return new StompUser(user.getId(), user.getEmail(), claims.getExpiration().toInstant(),
@@ -146,11 +186,23 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     }
 
     private void requireParticipant(Long chatRoomId, StompUser user) {
-        ChatRoom room = chatRoomRepository.findById(chatRoomId).orElse(null);
-        // 방 존재 여부를 노출하지 않도록 없는 방과 비참여 방을 동일하게 거부한다.
-        if (room == null || !room.getParticipants().contains(user.email())) {
+        String cacheKey = chatRoomId + ":" + user.email();
+        long now = System.nanoTime();
+        Long cachedUntil = membershipCache.get(cacheKey);
+        if (cachedUntil != null && now - cachedUntil < MEMBERSHIP_TTL_NANOS) {
+            return;
+        }
+
+        // 방 전체(참여자 컬렉션 포함)를 불러오지 않고 참여 여부만 한 번의 가벼운 쿼리로 확인한다.
+        if (!chatRoomRepository.existsParticipant(chatRoomId, user.email())) {
+            membershipCache.remove(cacheKey);
+            // 방 존재 여부를 노출하지 않도록 없는 방과 비참여 방을 동일하게 거부한다.
             log.warn("채팅방 접근 거부: room={}, user={}", chatRoomId, user.email());
             throw new MessagingException("채팅방에 접근할 수 없습니다.");
         }
+        if (membershipCache.size() >= MEMBERSHIP_CACHE_LIMIT) {
+            membershipCache.clear();
+        }
+        membershipCache.put(cacheKey, now);
     }
 }

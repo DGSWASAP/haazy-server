@@ -47,9 +47,6 @@ public class UserService {
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
         String email = emailVerificationService.normalize(request.email());
         emailVerificationService.consume(email, request.emailVerificationToken());
         if (userRepository.existsByEmail(email)) {
@@ -59,8 +56,8 @@ public class UserService {
         User user = User.builder()
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
-                .name(request.name().strip())
-                .nickname(request.nickname().strip())
+                .name(request.name())
+                .nickname(request.nickname())
                 .grade(DEFAULT_GRADE)
                 .build();
 
@@ -74,7 +71,7 @@ public class UserService {
 
     @Transactional
     public TokenResponse login(LoginRequest request) {
-        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
+        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         User user = userRepository.findByEmail(normalizeEmail(request.email())).orElse(null);
@@ -112,7 +109,7 @@ public class UserService {
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if (!user.getEmail().equals(normalizeEmail(verifiedEmail))
-                || PasswordPolicy.exceedsBcryptLimit(currentPassword)
+                || currentPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
                 || !passwordEncoder.matches(currentPassword, user.getPassword())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }

@@ -45,7 +45,6 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import tools.jackson.databind.json.JsonMapper;
 
 @SpringJUnitConfig(classes = UserControllerSecurityTest.TestConfig.class)
 @WebAppConfiguration
@@ -175,11 +174,6 @@ class UserControllerSecurityTest {
             JwtAccessDeniedHandler.class,
     })
     static class TestConfig {
-
-        @Bean
-        JsonMapper jsonMapper() {
-            return JsonMapper.builder().build();
-        }
 
         @Bean
         AccessSessionValidator accessSessionValidator() {

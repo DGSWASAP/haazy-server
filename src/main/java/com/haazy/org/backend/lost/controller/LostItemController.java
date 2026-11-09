@@ -5,7 +5,6 @@ import com.haazy.org.backend.lost.dto.LostItemDto.CategoryResponse;
 import com.haazy.org.backend.lost.dto.LostItemDto.Response;
 import com.haazy.org.backend.lost.dto.LostItemDto.UpdateRequest;
 import com.haazy.org.backend.lost.service.LostItemService;
-import com.haazy.org.backend.exception.ErrorResponse;
 import com.haazy.org.backend.security.JwtPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -13,7 +12,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -32,8 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/lost/items")
 @RequiredArgsConstructor
-@Tag(name = "분실물 찾기", description = "분실물·습득물 게시글, 작성자 완료 처리와 사진 첨부. 모든 요청에 Bearer JWT가 필요합니다.")
-@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "분실물 찾기", description = "분실물·습득물 게시글 CRUD. 모든 요청에 Bearer JWT가 필요합니다.")
 public class LostItemController {
 
     private final LostItemService lostItemService;
@@ -47,7 +44,7 @@ public class LostItemController {
     }
 
     @PostMapping
-    @Operation(summary = "분실물·습득물 게시글 작성", description = "기존 JSON 요청으로 글을 먼저 작성한 뒤 반환된 id로 사진 첨부 API를 호출합니다. 작성 응답의 photos는 빈 배열입니다.")
+    @Operation(summary = "분실물·습득물 게시글 작성")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "작성 완료",
                     content = @Content(schema = @Schema(implementation = Response.class))),
@@ -63,7 +60,7 @@ public class LostItemController {
     }
 
     @GetMapping
-    @Operation(summary = "분실물·습득물 게시글 전체 조회", description = "createdAt 내림차순, 같은 시각이면 id 내림차순으로 전체 배열을 반환합니다. 페이지 구분은 없습니다. 사진은 첨부 시각·id 오름차순의 메타데이터 배열이며 없으면 photos: []입니다. 사진 바이트는 각 url에서 Bearer 인증으로 조회합니다.")
+    @Operation(summary = "분실물·습득물 게시글 전체 조회", description = "최신 게시글부터 반환합니다.")
     @ApiResponse(responseCode = "200", description = "조회 완료",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = Response.class))))
     public List<Response> findAll() {
@@ -71,7 +68,7 @@ public class LostItemController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "분실물·습득물 게시글 상세 조회", description = "statusLabel·completedAt과 사진 메타데이터 photos를 포함합니다. 삭제한 사진은 제외되며 사진이 없으면 photos: []입니다.")
+    @Operation(summary = "분실물·습득물 게시글 상세 조회")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 완료",
                     content = @Content(schema = @Schema(implementation = Response.class))),
@@ -82,15 +79,13 @@ public class LostItemController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "분실물·습득물 게시글 수정", description = "작성자만 수정할 수 있습니다. COMPLETED·CLOSED 상태에서는 LOST/FOUND 유형을 변경할 수 없습니다. 같은 유형의 내용 수정과 사진 추가·삭제는 가능합니다.")
+    @Operation(summary = "분실물·습득물 게시글 수정", description = "작성자만 수정할 수 있습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 완료",
                     content = @Content(schema = @Schema(implementation = Response.class))),
             @ApiResponse(responseCode = "400", description = "입력값이 잘못됨"),
             @ApiResponse(responseCode = "403", description = "작성자가 아님"),
-            @ApiResponse(responseCode = "404", description = "게시글 또는 카테고리 없음"),
-            @ApiResponse(responseCode = "409", description = "완료·종료 후 유형 변경 불가(LOST_ITEM_STATE_CONFLICT)",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "404", description = "게시글 또는 카테고리 없음")
     })
     public Response update(
             @PathVariable Long id,
@@ -113,21 +108,5 @@ public class LostItemController {
     ) {
         lostItemService.delete(id, principal.id());
         return ResponseEntity.noContent().build();
-    }
-
-    @PatchMapping("/{id}/complete")
-    @Operation(summary = "분실물 찾음·습득물 반환 완료", description = "게시글 작성자만 완료할 수 있습니다. 요청 본문은 없습니다. LOST의 statusLabel은 찾았어요, FOUND는 반환 완료이며 status는 모두 COMPLETED입니다. 같은 완료를 재요청해도 최초 completedAt을 유지합니다. CLOSED는 완료할 수 없습니다. 포인트는 지급하지 않습니다. 완료 후 내용·사진 수정과 삭제는 가능하지만 LOST/FOUND 유형은 바꿀 수 없습니다.")
-    @ApiResponse(responseCode = "200", description = "완료된 게시글. statusLabel·completedAt·photos 포함",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = Response.class)))
-    @ApiResponse(responseCode = "401", description = "유효한 Bearer JWT 필요",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "403", description = "작성자가 아님(LOST_ITEM_ACCESS_DENIED)",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "404", description = "게시글 없음(LOST_ITEM_NOT_FOUND)",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "409", description = "CLOSED 상태에서는 완료할 수 없음(LOST_ITEM_STATE_CONFLICT)",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
-    public Response complete(@PathVariable Long id, @AuthenticationPrincipal JwtPrincipal principal) {
-        return lostItemService.complete(id, principal.id());
     }
 }
