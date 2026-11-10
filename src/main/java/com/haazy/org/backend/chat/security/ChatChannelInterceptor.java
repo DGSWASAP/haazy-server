@@ -4,6 +4,7 @@ import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.security.SharedRequestLimiter;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
@@ -37,7 +38,6 @@ import org.springframework.util.StringUtils;
 public class ChatChannelInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String ERROR_TOPIC = "/topic/chat.error";
     /** 사용자별 오류 큐. 서버가 본인에게만 보내므로 로그인한 사용자라면 구독해도 안전하다. */
     private static final String USER_ERROR_QUEUE = "/user/queue/chat.error";
     private static final Pattern SUBSCRIBE_ROOM = Pattern.compile("^/topic/chat\\.(\\d+)$");
@@ -55,7 +55,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private final ChatSessionExpiry sessionExpiry;
     private final AccessSessionValidator accessSessions;
     private final ChatRateLimiter sendLimiter;
-    private final ChatRateLimiter subscribeLimiter = new ChatRateLimiter(20, 60);
+    private final ChatRateLimiter subscribeLimiter;
     private final ConcurrentHashMap<StompUser, Long> currentCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> membershipCache = new ConcurrentHashMap<>();
 
@@ -67,12 +67,19 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         this(jwtProvider, userRepository, chatRoomRepository, sessionExpiry, accessSessions, 5, 10);
     }
 
-    @Autowired
     public ChatChannelInterceptor(JwtProvider jwtProvider,
                                   UserRepository userRepository,
                                   ChatRoomRepository chatRoomRepository,
                                   ChatSessionExpiry sessionExpiry,
                                   AccessSessionValidator accessSessions,
+                                  double sendPerSecond, int sendBurst) {
+        this(jwtProvider, userRepository, chatRoomRepository, sessionExpiry, accessSessions, null, sendPerSecond, sendBurst);
+    }
+
+    @Autowired
+    public ChatChannelInterceptor(JwtProvider jwtProvider, UserRepository userRepository,
+                                  ChatRoomRepository chatRoomRepository, ChatSessionExpiry sessionExpiry,
+                                  AccessSessionValidator accessSessions, SharedRequestLimiter shared,
                                   @Value("${chat.rate-limit.send-per-second:5}") double sendPerSecond,
                                   @Value("${chat.rate-limit.send-burst:10}") int sendBurst) {
         this.jwtProvider = jwtProvider;
@@ -80,7 +87,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         this.chatRoomRepository = chatRoomRepository;
         this.sessionExpiry = sessionExpiry;
         this.accessSessions = accessSessions;
-        this.sendLimiter = new ChatRateLimiter(sendPerSecond, sendBurst);
+        this.sendLimiter = new ChatRateLimiter(sendPerSecond, sendBurst, shared, "chat.send");
+        this.subscribeLimiter = new ChatRateLimiter(20, 60, shared, "chat.subscribe");
     }
 
     @Override
@@ -106,6 +114,9 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
 
         if (!user.expiresAt().isAfter(Instant.now())) {
             throw new MessagingException("인증이 만료되었습니다.");
+        }
+        if (accessor.getSessionId() != null && !sessionExpiry.canExchange(accessor.getSessionId())) {
+            throw new MessagingException("인증 상태를 확인할 수 없습니다. 다시 연결해 주세요.");
         }
         if (StompCommand.SUBSCRIBE.equals(command)) {
             if (!subscribeLimiter.tryAcquire(user.id())) {
@@ -196,7 +207,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSubscribe(String destination, StompUser user) {
-        if (ERROR_TOPIC.equals(destination) || USER_ERROR_QUEUE.equals(destination)) {
+        if (USER_ERROR_QUEUE.equals(destination)) {
             return;
         }
         Matcher matcher = destination == null ? null : SUBSCRIBE_ROOM.matcher(destination);

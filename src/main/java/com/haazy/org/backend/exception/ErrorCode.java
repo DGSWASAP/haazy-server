@@ -19,6 +19,7 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_EXPIRED", "인증번호가 만료되었습니다. 다시 요청해주세요."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
     AUTH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
+    SECURITY_STATE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "SECURITY_STATE_UNAVAILABLE", "현재 인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
 
     AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "AI 글쓰기를 사용할 수 없습니다. 서버의 API 설정을 확인하거나 잠시 후 다시 시도해주세요."),
