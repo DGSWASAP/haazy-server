@@ -54,4 +54,5 @@ tasks.named('test') {
 // Supply credentials through the runtime environment; never package .env files.
 tasks.named('processResources') {
     exclude '.env', '.env.*', '**/.env', '**/.env.*'
+    exclude 'static/stomp-test.html'
 }

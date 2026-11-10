@@ -1,5 +1,7 @@
 package com.haazy.org.backend.user.controller;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -323,7 +325,7 @@ class UserProfileDetailsIntegrationTest {
 
     @Test
     void openApiContainsTheContractAndOnlyPublicResponseFields() throws Exception {
-        String spec = mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String spec = mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/users/{userId}/profile'].get.responses['200'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/PublicUserProfileResponse"))
                 .andExpect(jsonPath("$.paths['/api/users/{userId}/profile'].get.responses['401'].content['application/json'].schema['$ref']")

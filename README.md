@@ -1,5 +1,7 @@
 # haazy-server
 
+보안 점검 22개 항목의 반영 상태와 API 변경 사항은 [보안 수정 안내](docs/security-remediation.md)를 참고합니다.
+
 ## DB 마이그레이션
 
 - 신규 DB: 현재 엔티티로 스키마를 생성한 뒤 `docs/sql/email-verification.sql`만 적용합니다.
