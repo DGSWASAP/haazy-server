@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
+import com.haazy.org.backend.errand.repository.ErrandRepository;
+import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
 import com.haazy.org.backend.user.repository.RefreshSessionRepository;
 import com.haazy.org.backend.user.repository.UserRepository;
@@ -18,7 +20,8 @@ class UserProfileServiceTest {
     private final PointTransactionRepository points = mock(PointTransactionRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final UserProfileService service = new UserProfileService(users, points, encoder,
-            mock(ApplicationEventPublisher.class), mock(RefreshSessionRepository.class));
+            mock(ApplicationEventPublisher.class), mock(RefreshSessionRepository.class),
+            mock(ErrandRepository.class), mock(CommunityPostRepository.class));
 
     @Test
     void unknownProfileReturnsUserNotFound() {
