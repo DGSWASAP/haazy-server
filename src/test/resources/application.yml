@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:haazy-tests;MODE=MariaDB;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ''
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+    open-in-view: false
+  sql:
+    init:
+      mode: never
+  mail:
+    host: localhost
+    port: 1025
+    username: ''
+    password: ''
+jwt:
+  accept-legacy-tokens: true
+  secret: aGFhenktdGVzdC1qd3Qtc2VjcmV0LWtleS13aXRoLTMydnl0ZXM=
+  access-token-expiration: 3600000
+google:
+  client-id: ''
+app:
+  mail:
+    from: ''

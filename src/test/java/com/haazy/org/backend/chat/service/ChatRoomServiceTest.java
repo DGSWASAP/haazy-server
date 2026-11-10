@@ -12,6 +12,7 @@ import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -154,10 +155,8 @@ class ChatRoomServiceTest {
         verify(rooms, never()).save(any());
     }
 
-    private static com.haazy.org.backend.user.entity.User user(String email) {
-        var user = org.mockito.Mockito.mock(com.haazy.org.backend.user.entity.User.class);
-        when(user.getEmail()).thenReturn(email);
-        return user;
+    private static User user(String email) {
+        return User.builder().email(email).build();
     }
 
     private static ChatRoom room(String creator, String... participants) {
