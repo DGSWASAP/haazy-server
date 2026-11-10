@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @DynamicUpdate
@@ -48,6 +49,16 @@ public class User {
 
     @Column(nullable = false, length = 50)
     private String nickname;
+
+    @Builder.Default
+    @ColumnDefault("'default'")
+    @Column(name = "avatar_id", nullable = false, length = 16)
+    private String avatarId = "default";
+
+    @Builder.Default
+    @ColumnDefault("''")
+    @Column(nullable = false, length = 500)
+    private String introduction = "";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -84,8 +95,10 @@ public class User {
         }
     }
 
-    public void updateProfile(String name, String nickname) {
+    public void updateProfile(String name, String nickname, String avatarId, String introduction) {
         update(name, nickname, null);
+        if (avatarId != null) this.avatarId = avatarId;
+        if (introduction != null) this.introduction = introduction.strip();
     }
 
     public void changePassword(String encodedPassword) {
