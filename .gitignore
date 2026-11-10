@@ -51,3 +51,12 @@ __pycache__/
 *.py[cod]
 image-artifact/
 .env
+
+# env 파일 제외
+.env
+.env.*
+*.env
+
+# yml / yaml 파일 제외
+*.yml
+*.yaml

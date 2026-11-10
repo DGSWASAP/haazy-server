@@ -16,6 +16,14 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("select room from ChatRoom room where room.id = :id")
     Optional<ChatRoom> findByIdForUpdate(Long id);
 
+    @Query("SELECT COUNT(cr) FROM ChatRoom cr JOIN cr.participants p WHERE cr.id = :roomId AND p = :email")
+    long countParticipant(@Param("roomId") Long roomId, @Param("email") String email);
+
+    /** 방 전체를 로딩하지 않고 참여 여부만 확인한다. (STOMP 프레임마다 호출되는 경로) */
+    default boolean existsParticipant(Long roomId, String email) {
+        return countParticipant(roomId, email) > 0;
+    }
+
     /** 특정 유저가 참여 중인 채팅방 목록 */
     @Query("SELECT cr FROM ChatRoom cr JOIN cr.participants p WHERE p = :username")
     List<ChatRoom> findAllByParticipant(@Param("username") String username);
