@@ -65,4 +65,12 @@ public class Errand {
         this.content = content;
         this.price = price;
     }
+
+    public void assignFundedPerformer(Long performerId) {
+        this.performerId = performerId;
+        this.status = "IN_PROGRESS";
+    }
+
+    public void completeFundedErrand() { this.status = "COMPLETED"; }
+    public void cancelFundedErrand() { this.status = "CANCELLED"; }
 }

@@ -5,6 +5,7 @@ import com.haazy.org.backend.errand.controller.ErrandController;
 import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.errand.service.ErrandService;
+import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import com.haazy.org.backend.exception.GlobalExceptionHandler;
 import com.haazy.org.backend.security.JwtPrincipal;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,13 +40,15 @@ class ErrandApiTest {
     void setUp() {
         repository = mock(ErrandRepository.class);
         categories = mock(CategoryRepository.class);
-        mvc = MockMvcBuilders.standaloneSetup(new ErrandController(new ErrandService(repository, categories)))
+        mvc = MockMvcBuilders.standaloneSetup(new ErrandController(new ErrandService(repository, categories,
+                        mock(ErrandPointHoldService.class))))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         SecurityContextHolder.clearContext();
         errand = new Errand(10L, 1L, "편의점 심부름", "물을 사다 주세요", 2000);
         ReflectionTestUtils.setField(errand, "id", 1L);
         when(repository.findById(1L)).thenReturn(Optional.of(errand));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(errand));
         when(categories.existsById(1L)).thenReturn(true);
         when(repository.save(any(Errand.class))).thenAnswer(invocation -> {
             Errand saved = invocation.getArgument(0);
