@@ -2,6 +2,7 @@ package com.haazy.org.backend.chat.config;
 
 import com.haazy.org.backend.chat.security.ChatChannelInterceptor;
 import com.haazy.org.backend.chat.security.ChatSessionExpiry;
+import com.haazy.org.backend.chat.security.ChatOutboundInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -29,5 +30,10 @@ public class ChatWebSocketSecurityConfig implements WebSocketMessageBrokerConfig
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(chatChannelInterceptor);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(new ChatOutboundInterceptor(sessionExpiry));
     }
 }
