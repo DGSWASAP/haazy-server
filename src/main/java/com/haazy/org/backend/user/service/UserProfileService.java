@@ -4,6 +4,7 @@ import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
+import com.haazy.org.backend.errand.service.ErrandPhotoViews;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.UserProfileDto.PasswordChangeRequest;
@@ -33,6 +34,7 @@ public class UserProfileService {
     private final RefreshSessionRepository refreshSessions;
     private final ErrandRepository errands;
     private final CommunityPostRepository communityPosts;
+    private final ErrandPhotoViews photoViews;
 
     @Transactional(readOnly = true)
     public Response getProfile(Long userId) {
@@ -70,7 +72,8 @@ public class UserProfileService {
                 Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         return new PublicUserProfileDto.Response(user.getId(), user.getNickname(), user.getGrade().name(),
                 user.getAvatarId(), user.getIntroduction(), counts.pointBalance(), counts.completedErrands(),
-                counts.communityPosts(), PublicUserProfileDto.RecruitingErrands.from(recruiting));
+                counts.communityPosts(), PublicUserProfileDto.RecruitingErrands.from(recruiting,
+                        photoViews.forErrands(recruiting.getContent().stream().map(e -> e.getId()).toList())));
     }
 
     @Transactional

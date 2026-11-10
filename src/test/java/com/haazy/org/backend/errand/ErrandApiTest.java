@@ -5,6 +5,8 @@ import com.haazy.org.backend.errand.controller.ErrandController;
 import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.errand.service.ErrandService;
+import com.haazy.org.backend.errand.service.ErrandPhotoViews;
+import com.haazy.org.backend.errand.repository.ErrandPhotoRepository;
 import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import com.haazy.org.backend.exception.GlobalExceptionHandler;
 import com.haazy.org.backend.security.JwtPrincipal;
@@ -41,7 +43,7 @@ class ErrandApiTest {
         repository = mock(ErrandRepository.class);
         categories = mock(CategoryRepository.class);
         mvc = MockMvcBuilders.standaloneSetup(new ErrandController(new ErrandService(repository, categories,
-                        mock(ErrandPointHoldService.class))))
+                        mock(ErrandPointHoldService.class), new ErrandPhotoViews(mock(ErrandPhotoRepository.class)))))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         SecurityContextHolder.clearContext();
