@@ -28,11 +28,11 @@
   "introduction": "안녕하세요!",
   "completedErrandCount": 2,
   "communityPostCount": 3,
-  "permissions": {"canManageUsers": false}
+  "permissions": {"canManageUsers": false, "canReviewErrands": false}
 }
 ```
 
-`permissions.canManageUsers`는 저장된 현재 등급이 `ADMIN`일 때만 `true`다. 등급·권한을 수정 요청으로 바꿀 수 없다.
+`permissions.canManageUsers`는 저장된 현재 등급이 `ADMIN`일 때만 `true`다. `errand-flow`에서는 같은 관리자 역할 표시인 `canReviewErrands`도 제공한다. 본인이 당사자인 사건의 판정 금지 같은 건별 제약은 심부름 진행 응답의 권한을 따른다. 등급·권한을 수정 요청으로 바꿀 수 없다.
 
 `PATCH /api/users/me`는 기존 이름·닉네임 변경 형식과 호환된다. 네 필드 중 변경할 값만 보낸다. 성공하면 `200`과 최신 본인 프로필을 반환한다.
 
