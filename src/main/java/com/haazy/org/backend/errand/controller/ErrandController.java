@@ -223,7 +223,7 @@ public class ErrandController {
             ### 사용 방법
             본인이 작성한 MATCHING 상태의 글만 수정할 수 있습니다.
             PATCH이지만 categoryId·title·price를 모두 보내야 합니다.
-            content를 생략하면 기존 내용이 유지되지 않고 null로 변경됩니다.
+            content를 생략하거나 null로 보내면 기존 내용이 유지됩니다.
 
             ### 요청 예시
             ```json
