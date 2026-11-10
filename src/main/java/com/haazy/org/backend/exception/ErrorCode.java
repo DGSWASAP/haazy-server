@@ -61,6 +61,7 @@ public enum ErrorCode {
     INSUFFICIENT_POINTS(HttpStatus.CONFLICT, "INSUFFICIENT_POINTS", "사용 가능한 포인트가 부족합니다."),
     POINT_HOLD_NOT_FOUND(HttpStatus.NOT_FOUND, "POINT_HOLD_NOT_FOUND", "심부름의 포인트 보관 기록이 없습니다."),
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
+    WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "포인트 잔액을 다시 확인해 주세요."),
     USER_HAS_RESERVED_POINTS(HttpStatus.CONFLICT, "USER_HAS_RESERVED_POINTS", "포인트 보관·지급 대기 중인 심부름이 있어 회원을 삭제할 수 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
