@@ -88,6 +88,14 @@ Content-Type: application/json
 인증번호는 1분 동안 유효하고 5회까지만 확인할 수 있으며, 재발송은 1분 뒤 가능합니다.
 이미 가입된 이메일은 `409 DUPLICATE_EMAIL`을 반환합니다.
 
+학교 이메일 인증을 거친 최초 가입에는 100P를 지급합니다. 응답의
+`signupBonusPoints`는 이번 지급액(100 또는 0), `signupBonusStatus`는
+`PAID`/`ALREADY_PAID`/`HISTORY_UNKNOWN`입니다. 같은 이메일 재가입은 중복 지급하지 않으며,
+과거 지급 여부가 미확인인 기존 이메일은 자동 지급하지 않습니다. 회원 생성·원장·중복 방지
+이력·가입 토큰 소비를 함께 확정하거나 롤백합니다. 배포 전
+`docs/sql/signup-points.sql`을 적용합니다. 상세 계약과 과거 계정 처리 범위는
+[`docs/signup-points.md`](../../../../../../../../docs/signup-points.md)를 참고합니다.
+
 ### 인증 메일 설정
 
 Gmail을 발송 계정으로 사용할 때 Google 계정에서 2단계 인증과 앱 비밀번호를 준비한 뒤 서버 실행 환경에 설정합니다.
