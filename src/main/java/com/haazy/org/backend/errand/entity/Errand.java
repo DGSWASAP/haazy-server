@@ -59,7 +59,9 @@ public class Errand {
     public void update(Long categoryId, String title, String content, Integer price) {
         this.categoryId = categoryId;
         this.title = title;
-        this.content = content;
+        if (content != null) {
+            this.content = content;
+        }
         this.price = price;
     }
 }
