@@ -1,0 +1,76 @@
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.mariadb.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MariaDBDialect
+        format_sql: true
+        show_sql: false
+    open-in-view: false
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
+
+chat:
+  websocket:
+    send-buffer-limit: ${CHAT_WS_SEND_BUFFER_LIMIT:524288}
+    send-time-limit-ms: ${CHAT_WS_SEND_TIME_LIMIT_MS:20000}
+    revalidate-interval-seconds: ${CHAT_WS_REVALIDATE_SECONDS:15}
+    max-pending-total: ${CHAT_WS_MAX_PENDING_TOTAL:2000}
+    max-pending-per-ip: ${CHAT_WS_MAX_PENDING_PER_IP:10}
+  rate-limit:
+    send-per-second: ${CHAT_SEND_PER_SECOND:5}
+    send-burst: ${CHAT_SEND_BURST:10}
+
+google:
+  client-id: ${GOOGLE_CLIENT_ID:}
+
+app:
+  ai:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    openrouter:
+      api-key: ${OPENROUTER_API_KEY:}
+      model: ${OPENROUTER_MODEL:google/gemini-3.5-flash-lite}
+      base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+    min-request-interval: 10s
+    max-concurrent-requests: 2
+  auth:
+    trusted-proxy: ${AUTH_TRUSTED_PROXY:}
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+
+server:
+  error:
+    include-message: never
+    include-binding-errors: never
