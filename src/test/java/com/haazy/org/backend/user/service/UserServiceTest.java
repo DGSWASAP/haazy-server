@@ -21,6 +21,8 @@ import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.point.dto.SignupPointResult;
+import com.haazy.org.backend.point.service.SignupPointService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +49,9 @@ class UserServiceTest {
     @Mock
     private RefreshSessionService refreshSessionService;
 
+    @Mock
+    private SignupPointService signupPoints;
+
     private PasswordEncoder passwordEncoder;
     private UserService userService;
 
@@ -54,18 +59,24 @@ class UserServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
         userService = new UserService(userRepository, passwordEncoder,
-                googleEmailVerifier, emailVerificationService, refreshSessionService);
+                googleEmailVerifier, emailVerificationService, refreshSessionService, signupPoints);
     }
 
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
         String password = "Pass1!" + "한".repeat(22);
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", password, "\u2003홍길동 ", " 길동\u2003");
-        when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
-        when(userRepository.existsByEmail("haazy@gmail.com")).thenReturn(false);
+                "haazy@dgsw.hs.kr", "verification-token", password, "\u2003홍길동 ", " 길동\u2003");
+        when(emailVerificationService.normalize("haazy@dgsw.hs.kr")).thenReturn("haazy@dgsw.hs.kr");
+        when(userRepository.existsByEmail("haazy@dgsw.hs.kr")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+                .thenAnswer(invocation -> {
+                    User user = invocation.getArgument(0);
+                    org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 7L);
+                    return user;
+                });
+        when(signupPoints.awardForVerifiedSignup(7L))
+                .thenReturn(new SignupPointResult(100, SignupPointResult.Status.PAID));
 
         SignupResponse response = userService.signup(request);
 
@@ -76,10 +87,28 @@ class UserServiceTest {
         assertThat(passwordEncoder.matches(password, savedUser.getPassword())).isTrue();
         assertThat(savedUser.getName()).isEqualTo("홍길동");
         assertThat(savedUser.getNickname()).isEqualTo("길동");
-        assertThat(savedUser.getEmail()).isEqualTo("haazy@gmail.com");
+        assertThat(savedUser.getEmail()).isEqualTo("haazy@dgsw.hs.kr");
         assertThat(savedUser.getGoogleSubject()).isNull();
-        assertThat(response.email()).isEqualTo("haazy@gmail.com");
+        assertThat(response.email()).isEqualTo("haazy@dgsw.hs.kr");
         assertThat(response.grade()).isEqualTo("BRONZE");
+        assertThat(response.signupBonusPoints()).isEqualTo(100);
+        assertThat(response.signupBonusStatus()).isEqualTo(SignupPointResult.Status.PAID);
+        verify(signupPoints).awardForVerifiedSignup(7L);
+    }
+
+    @Test
+    void pointPersistenceFailureIsNotMisreportedAsDuplicateEmail() {
+        when(emailVerificationService.normalize("new@dgsw.hs.kr")).thenReturn("new@dgsw.hs.kr");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 8L);
+            return user;
+        });
+        var failure = new DataIntegrityViolationException("point persistence failure");
+        org.mockito.Mockito.doThrow(failure).when(signupPoints).awardForVerifiedSignup(8L);
+
+        assertThatThrownBy(() -> userService.signup(new SignupRequest(
+                "new@dgsw.hs.kr", "token", "Password1!", "이름", "별명"))).isSameAs(failure);
     }
 
     @Test

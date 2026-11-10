@@ -1,6 +1,7 @@
 package com.haazy.org.backend.user.dto;
 
 import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.point.dto.SignupPointResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Email;
@@ -99,16 +100,22 @@ public class UserDto {
             @Schema(description = "사용자 등급", example = "BRONZE")
             String grade,
             @Schema(description = "가입 시각")
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            @Schema(description = "이번 가입으로 실제 추가한 포인트(P). 첫 지급이면 100, 이미 받은 이메일 또는 과거 이력이 미확인이면 0. 현재 잔액은 내 정보/포인트 요약 API로 조회합니다.", example = "100")
+            long signupBonusPoints,
+            @Schema(description = "PAID: 이번 가입에서 지급, ALREADY_PAID: 같은 이메일에 과거 지급하여 추가 지급 안 함, HISTORY_UNKNOWN: 기존 이메일 지급 여부 미확인으로 자동 지급 보류")
+            SignupPointResult.Status signupBonusStatus
     ) {
-        public static SignupResponse from(User user) {
+        public static SignupResponse from(User user, SignupPointResult bonus) {
             return new SignupResponse(
                     user.getId(),
                     user.getEmail(),
                     user.getName(),
                     user.getNickname(),
                     user.getGrade().name(),
-                    user.getCreatedAt()
+                    user.getCreatedAt(),
+                    bonus.awardedPoints(),
+                    bonus.status()
             );
         }
     }
