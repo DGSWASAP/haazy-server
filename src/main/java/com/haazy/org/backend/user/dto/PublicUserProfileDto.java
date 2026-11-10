@@ -1,9 +1,11 @@
 package com.haazy.org.backend.user.dto;
 
 import com.haazy.org.backend.errand.entity.Errand;
+import com.haazy.org.backend.errand.dto.ErrandPhotoDto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 
 public final class PublicUserProfileDto {
@@ -29,8 +31,9 @@ public final class PublicUserProfileDto {
             long totalElements,
             int totalPages,
             boolean hasNext) {
-        public static RecruitingErrands from(Page<Errand> page) {
-            return new RecruitingErrands(page.getContent().stream().map(RecruitingErrand::from).toList(),
+        public static RecruitingErrands from(Page<Errand> page, Map<Long, List<ErrandPhotoDto.Response>> photos) {
+            return new RecruitingErrands(page.getContent().stream()
+                    .map(errand -> RecruitingErrand.from(errand, photos.getOrDefault(errand.getId(), List.of()))).toList(),
                     page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages(), page.hasNext());
         }
     }
@@ -43,10 +46,11 @@ public final class PublicUserProfileDto {
             String content,
             @Schema(description = "보상 포인트(P). 기존 심부름의 price와 같은 값") Integer price,
             @Schema(allowableValues = "MATCHING") String status,
-            LocalDateTime createdAt) {
-        public static RecruitingErrand from(Errand errand) {
+            LocalDateTime createdAt,
+            @Schema(description = "활성 심부름 사진. 없으면 빈 배열") List<ErrandPhotoDto.Response> photos) {
+        public static RecruitingErrand from(Errand errand, List<ErrandPhotoDto.Response> photos) {
             return new RecruitingErrand(errand.getId(), errand.getCategoryId(), errand.getTitle(),
-                    errand.getContent(), errand.getPrice(), errand.getStatus(), errand.getCreatedAt());
+                    errand.getContent(), errand.getPrice(), errand.getStatus(), errand.getCreatedAt(), List.copyOf(photos));
         }
     }
 }
