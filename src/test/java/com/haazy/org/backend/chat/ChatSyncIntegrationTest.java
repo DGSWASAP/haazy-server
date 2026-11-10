@@ -1,0 +1,291 @@
+package com.haazy.org.backend.chat;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.haazy.org.backend.chat.dto.*;
+import com.haazy.org.backend.chat.entity.*;
+import com.haazy.org.backend.chat.repository.*;
+import com.haazy.org.backend.chat.service.*;
+import com.haazy.org.backend.errand.entity.Errand;
+import com.haazy.org.backend.errand.repository.ErrandRepository;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.image.service.ImageProcessor;
+import com.haazy.org.backend.lost.entity.*;
+import com.haazy.org.backend.lost.repository.LostItemRepository;
+import com.haazy.org.backend.point.repository.PointTransactionRepository;
+import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.entity.*;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.IntFunction;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:chat-sync;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000")
+@AutoConfigureMockMvc
+class ChatSyncIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired ChatRoomRepository roomRepository;
+    @Autowired ChatMessageRepository messages;
+    @Autowired ChatPhotoRepository photos;
+    @Autowired ChatRoomService rooms;
+    @Autowired ChatService chat;
+    @Autowired ChatMessageService history;
+    @Autowired ChatPhotoService photoService;
+    @Autowired ErrandRepository errands;
+    @Autowired LostItemRepository lost;
+    @Autowired PointTransactionRepository ledger;
+    @Autowired ImageProcessor images;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired JwtProvider jwt;
+    @Autowired PlatformTransactionManager transactionManager;
+    @MockitoSpyBean SimpMessagingTemplate broker;
+    User owner,peer,outsider;
+
+    @BeforeEach void seed() {
+        owner=user("owner-");peer=user("peer-");outsider=user("outside-");
+        if(jdbc.queryForObject("select count(*) from categories where id=1",Long.class)==0)
+            jdbc.update("insert into categories(id,name,type) values(1,'심부름','ERRAND')");
+    }
+    @Test void simultaneousOppositeDirectRequestsHaveOneRoomAndGroupsAreNotReused() throws Exception {
+        var group=rooms.createRoom(new ChatRoomDto.CreateRequest("그룹",Set.of(peer.getEmail(),outsider.getEmail())),owner.getEmail());
+        var ids=concurrent(i->rooms.direct(i%2==0?owner.getId():peer.getId(),i%2==0?peer.getId():owner.getId()).id());
+        assertThat(new HashSet<>(ids)).hasSize(1);
+        assertThat(ids).doesNotContain(group.id());
+        mvc.perform(auth(post("/api/chat/rooms/direct"),owner).content("{\"recipientId\":"+peer.getId()+"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ids.getFirst()))
+                .andExpect(jsonPath("$.participantIds").isArray()).andExpect(jsonPath("$.members[0].nickname").exists());
+    }
+    @Test void inquiriesAreScopedByPostAndDoNotSelectOrMovePoints() throws Exception {
+        var post=errands.saveAndFlush(new Errand(owner.getId(),1L,"문의 글","내용",100));
+        var second=errands.saveAndFlush(new Errand(owner.getId(),1L,"다른 글","내용",100));
+        var ids=concurrent(i->rooms.errandInquiry(post.getId(),peer.getId()).id());
+        assertThat(new HashSet<>(ids)).hasSize(1);
+        assertThat(rooms.errandInquiry(second.getId(),peer.getId()).id()).isNotEqualTo(ids.getFirst());
+        assertThat(errands.findById(post.getId()).orElseThrow().getStatus()).isEqualTo("MATCHING");
+        assertThat(errands.findById(post.getId()).orElseThrow().getPerformerId()).isNull();
+        assertThat(ledger.balance(owner.getId())).isZero();assertThat(ledger.balance(peer.getId())).isZero();
+        mvc.perform(auth(post("/api/chat/rooms/inquiries/errands/"+post.getId()),owner)).andExpect(status().isForbidden());
+        jdbc.update("update errands set status='CANCELLED' where id=?",post.getId());
+        assertThat(rooms.errandInquiry(post.getId(),peer.getId()).id()).isEqualTo(ids.getFirst());
+        mvc.perform(auth(post("/api/chat/rooms/inquiries/errands/"+post.getId()),outsider))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHAT_INQUIRY_NOT_AVAILABLE"));
+    }
+    @Test void claimingLegacyDirectKeyCannotOverwriteAConcurrentLatestMessage() throws Exception {
+        Long room=direct();jdbc.update("update chat_rooms set direct_key=null where id=?",room);
+        String key="direct:"+Math.min(owner.getId(),peer.getId())+":"+Math.max(owner.getId(),peer.getId());
+        try(var worker=Executors.newSingleThreadExecutor()) {
+            Long latest=transaction().execute(status->{
+                var stale=roomRepository.findById(room).orElseThrow();
+                assertThat(stale.getLastMessageId()).isZero();
+                try {
+                    Long id=worker.submit(()->text(room,peer,"재사용 중 수신").id()).get(5,TimeUnit.SECONDS);
+                    stale.adoptDirectKey(key);return id;
+                } catch(Exception failure) {throw new IllegalStateException(failure);}
+            });
+            var current=roomRepository.findById(room).orElseThrow();
+            assertThat(current.getLastMessageId()).isEqualTo(latest);
+            assertThat(current.getDirectKey()).isEqualTo(key);
+            assertThat(rooms.direct(owner.getId(),peer.getId()).id()).isEqualTo(room);
+        }
+    }
+    @Test void lostItemInquiryUsesServerAuthorAndRequiresOpenPostForNewRoom() throws Exception {
+        var item=lost.saveAndFlush(LostItem.builder().authorId(owner.getId()).categoryId(1L).type(LostItemType.LOST)
+                .title("분실물").content("설명").location("도서관").occurredDate(LocalDate.now()).build());
+        var room=rooms.lostInquiry(item.getId(),peer.getId());
+        assertThat(room.participantIds()).containsExactlyInAnyOrder(owner.getId(),peer.getId());
+        assertThat(room.kind()).isEqualTo(ChatRoom.Kind.LOST_ITEM);
+        jdbc.update("update lost_items set status='COMPLETED' where id=?",item.getId());
+        assertThat(rooms.lostInquiry(item.getId(),peer.getId()).id()).isEqualTo(room.id());
+        mvc.perform(auth(post("/api/chat/rooms/inquiries/lost-items/"+item.getId()),outsider)).andExpect(status().isConflict());
+    }
+    @Test void inquiryRoomNamesFollowCurrentSanitizationRulesEvenWhenPostTitleDoesNot() {
+        var post=errands.saveAndFlush(new Errand(owner.getId(),1L,"<script>test</script>","내용",100));
+        assertThat(rooms.errandInquiry(post.getId(),peer.getId()).name()).isEqualTo("게시글 문의");
+        assertThat(errands.findById(post.getId()).orElseThrow().getTitle()).isEqualTo("<script>test</script>");
+    }
+    @Test void authenticatedSenderAndPublicNicknameOverrideBodyIdentityAndLongEmailFits() throws Exception {
+        Long room=direct();var key=UUID.randomUUID();
+        send(room,owner,key,"hello").andExpect(status().isOk())
+                .andExpect(jsonPath("$.senderId").value(owner.getId())).andExpect(jsonPath("$.senderNickname").value(owner.getNickname()))
+                .andExpect(jsonPath("$.username").value(owner.getEmail())).andExpect(jsonPath("$.requestId").value(key.toString()))
+                .andExpect(jsonPath("$.senderAvailable").value(true));
+        var longEmail=users.saveAndFlush(User.builder().email("x".repeat(50)+UUID.randomUUID().toString().substring(0,8)+"@dgsw.hs.kr")
+                .password("unused").name("비공개실명").nickname("긴메일별명").grade(UserGrade.BRONZE).build());
+        Long longRoom=rooms.direct(longEmail.getId(),peer.getId()).id();
+        send(longRoom,longEmail,UUID.randomUUID(),"긴 이메일 저장").andExpect(status().isOk()).andExpect(jsonPath("$.username").value(longEmail.getEmail()));
+    }
+    @Test void duplicateAndConcurrentMessageKeysPersistAndBroadcastOnce() throws Exception {
+        Long room=direct();var key=UUID.randomUUID();
+        var ids=concurrent(i->chat.sendMessage(room,owner.getId(),new ChatMessageRequestDto("spoofed", "같은 내용",key)).id());
+        assertThat(new HashSet<>(ids)).hasSize(1);
+        verify(broker,times(1)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        send(room,owner,key,"다른 내용").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHAT_REQUEST_CONFLICT"));
+        assertThat(jdbc.queryForObject("select count(*) from chat_messages where chat_room_id=?",Long.class,room)).isEqualTo(1);
+    }
+    @Test void rollbackPublishesNothingAndDoesNotAdvanceLatestMessage() {
+        Long room=direct();long before=messages.count();
+        var tx=transaction();tx.execute(status->{
+            chat.sendMessage(room,owner.getId(),new ChatMessageRequestDto(null,"롤백",UUID.randomUUID()));
+            verify(broker,never()).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+            status.setRollbackOnly();return null;
+        });
+        assertThat(messages.count()).isEqualTo(before);
+        assertThat(rooms.getRoom(room,owner.getId()).lastMessageId()).isZero();
+        verify(broker,never()).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+    }
+    @Test void unreadCountsUseWholeConversationExcludeOwnMessagesAndReadNeverMovesBack() throws Exception {
+        Long room=direct();var first=text(room,owner,"첫째");var own=text(room,peer,"내 메시지");var last=text(room,owner,"둘째");
+        mvc.perform(auth(get("/api/chat/rooms/"+room+"/messages/sync").param("size","1"),peer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1)).andExpect(jsonPath("$.hasMore").value(true));
+        assertThat(rooms.getRoom(room,peer.getId()).unreadCount()).isEqualTo(2);
+        var read=chat.markRead(room,peer.getId(),last.id());
+        var stale=chat.markRead(room,peer.getId(),first.id());
+        assertThat(stale.lastReadMessageId()).isEqualTo(last.id());assertThat(stale.readAt()).isEqualTo(read.readAt());
+        assertThat(rooms.getRoom(room,peer.getId()).unreadCount()).isZero();
+        text(room,owner,"새 메시지");assertThat(rooms.getRoom(room,peer.getId()).unreadCount()).isEqualTo(1);
+        verify(broker,times(1)).convertAndSend(eq("/topic/chat."+room+".reads"),any(ChatSyncDto.ReadReceipt.class));
+        assertThat(own.senderId()).isEqualTo(peer.getId());
+    }
+    @Test void parallelReadReceiptsKeepTheGreatestVisibleId() throws Exception {
+        Long room=direct();var a=text(room,owner,"a");var b=text(room,owner,"b");
+        concurrent(i->chat.markRead(room,peer.getId(),i%2==0?a.id():b.id()).lastReadMessageId());
+        assertThat(rooms.getRoom(room,peer.getId()).lastReadMessageId()).isEqualTo(b.id());
+    }
+    @Test void cursorReconnectReturnsMissingMessagesInStableIdOrderWithoutMarkingRead() throws Exception {
+        Long room=direct();var a=text(room,owner,"a");var b=text(room,owner,"b");
+        var first=history.sync(room,peer.getId(),0,1);assertThat(first.nextCursor()).isEqualTo(a.id());assertThat(first.hasMore()).isTrue();
+        var c=text(room,owner,"오프라인 동안");
+        var resumed=history.sync(room,peer.getId(),first.nextCursor(),100);
+        assertThat(resumed.content()).extracting(ChatMessageResponseDto::id).containsExactly(b.id(),c.id());
+        var empty=history.sync(room,peer.getId(),resumed.nextCursor(),100);
+        assertThat(empty.content()).isEmpty();assertThat(empty.nextCursor()).isEqualTo(c.id());
+        assertThat(rooms.getRoom(room,peer.getId()).unreadCount()).isEqualTo(3);
+    }
+    @Test void groupInviteHidesOldTextPhotoAndPreviewAndRepeatedInviteKeepsCutoff() throws Exception {
+        var third=user("third-");Long room=rooms.createRoom(new ChatRoomDto.CreateRequest("그룹",Set.of(peer.getEmail(),third.getEmail())),owner.getEmail()).id();
+        var old=text(room,owner,"숨길 이전 메시지");var photo=photoService.upload(room,owner.getId(),UUID.randomUUID(),image(20,10,Color.BLUE));
+        rooms.addParticipant(room,outsider.getEmail(),owner.getEmail());
+        assertThat(rooms.getRoom(room,outsider.getId()).lastMessage()).isNull();
+        assertThat(history.sync(room,outsider.getId(),0,20).content()).isEmpty();
+        mvc.perform(auth(get("/api/chat/rooms/"+room+"/messages/"+photo.id()+"/photo"),outsider)).andExpect(status().isNotFound());
+        mvc.perform(auth(put("/api/chat/rooms/"+room+"/read"),outsider).content("{\"lastReadMessageId\":"+old.id()+"}")).andExpect(status().isNotFound());
+        var newer=text(room,peer,"새 메시지");rooms.addParticipant(room,outsider.getEmail(),owner.getEmail());
+        var result=history.sync(room,outsider.getId(),photo.id(),20);
+        assertThat(result.content()).extracting(ChatMessageResponseDto::id).containsExactly(newer.id());
+        assertThat(rooms.getRoom(room,outsider.getId()).unreadCount()).isEqualTo(1);
+    }
+    @Test void nonMembersAndForeignOrFutureMessageIdsCannotReadWriteOrAcknowledge() throws Exception {
+        Long room=direct();var message=text(room,owner,"비공개");Long otherRoom=rooms.direct(peer.getId(),outsider.getId()).id();
+        mvc.perform(auth(get("/api/chat/rooms/"+room),outsider)).andExpect(status().isForbidden());
+        send(room,outsider,UUID.randomUUID(),"침입").andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/chat/rooms/"+room+"/messages/sync"),outsider)).andExpect(status().isForbidden());
+        mvc.perform(auth(put("/api/chat/rooms/"+otherRoom+"/read"),peer).content("{\"lastReadMessageId\":"+message.id()+"}")).andExpect(status().isNotFound());
+        mvc.perform(auth(put("/api/chat/rooms/"+room+"/read"),peer).content("{\"lastReadMessageId\":999999999}")).andExpect(status().isNotFound());
+        mvc.perform(multipart("/api/chat/rooms/"+room+"/photos").file(new MockMultipartFile("image","bad.png","image/png",new byte[]{1}))
+                .param("requestId",UUID.randomUUID().toString()).header("Authorization",token(outsider))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/chat/rooms/"+room+"/messages/sync")).andExpect(status().isUnauthorized());
+    }
+    @Test void rejoiningWithTheSameEmailDoesNotInheritMembershipOrSenderIdentity() throws Exception {
+        Long room=direct();var sent=text(room,owner,"이전 계정");String email=owner.getEmail();Long oldId=owner.getId();users.deleteById(oldId);
+        var replacement=users.saveAndFlush(User.builder().email(email).password("unused").name("새 계정").nickname("새 계정").grade(UserGrade.BRONZE).build());
+        mvc.perform(auth(get("/api/chat/rooms/"+room),replacement)).andExpect(status().isForbidden());
+        send(room,replacement,UUID.randomUUID(),"권한 위장").andExpect(status().isForbidden());
+        var restored=history.sync(room,peer.getId(),0,20).content().getFirst();
+        assertThat(restored.senderId()).isEqualTo(oldId);assertThat(restored.senderAvailable()).isFalse();assertThat(restored.senderNickname()).isEqualTo("탈퇴한 사용자");
+        assertThat(roomRepository.hasMember(room,replacement.getId())).isFalse();
+        assertThat(sent.senderId()).isNotEqualTo(replacement.getId());
+    }
+    @Test void photosAreAtomicDeduplicatedPrivateAndDeletedRetriesCannotRestoreThem() throws Exception {
+        Long room=direct();var key=UUID.randomUUID();var file=image(20,10,Color.RED);
+        var a=photoService.upload(room,owner.getId(),key,file);var b=photoService.upload(room,owner.getId(),key,file);
+        assertThat(a.id()).isEqualTo(b.id());assertThat(a.photo().width()).isEqualTo(20);
+        mvc.perform(auth(get(a.photo().url()),peer)).andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+                .andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(auth(delete(a.photo().url()),peer)).andExpect(status().isForbidden());
+        var deleted=chat.deletePhoto(room,a.id(),owner.getId());assertThat(deleted.revision()).isEqualTo(1);assertThat(deleted.photo().url()).isNull();
+        assertThat(chat.deletePhoto(room,a.id(),owner.getId()).revision()).isEqualTo(1);
+        mvc.perform(auth(get(a.photo().url()),peer)).andExpect(status().isNotFound());
+        assertThatThrownBy(()->photoService.upload(room,owner.getId(),key,file)).isInstanceOf(BusinessException.class);
+        var lookup=history.lookup(room,peer.getId(),List.of(a.id())).getFirst();assertThat(lookup.photo().deletedAt()).isNotNull();assertThat(lookup.revision()).isEqualTo(1);
+        verify(broker,times(2)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        assertThat(jdbc.queryForObject("select image_bytes from chat_message_photos where message_id=?",byte[].class,a.id())).isNull();
+    }
+    @Test void photoStoreFailureRollsBackMessageAndAllowsRetryWithSameKey() throws Exception {
+        Long room=direct();var key=UUID.randomUUID();var file=image(23,17,Color.MAGENTA);
+        String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(images.prepare(file,2048).bytes()));
+        long before=messages.count();jdbc.execute("alter table chat_message_photos add constraint fail_chat_photo check (image_hash <> '"+hash+"')");
+        try {
+            mvc.perform(multipart("/api/chat/rooms/"+room+"/photos").file(file).param("requestId",key.toString()).header("Authorization",token(owner)))
+                    .andExpect(status().isInternalServerError());
+        } finally {jdbc.execute("alter table chat_message_photos drop constraint fail_chat_photo");}
+        assertThat(messages.count()).isEqualTo(before);assertThat(rooms.getRoom(room,peer.getId()).lastMessageId()).isZero();
+        verify(broker,never()).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        assertThat(photoService.upload(room,owner.getId(),key,file).photo()).isNotNull();
+    }
+    @Test void invalidInputsPageBoundsAndSameKeyDifferentMessageKindAreRejected() throws Exception {
+        Long room=direct();var key=UUID.randomUUID();text(room,owner,"정상");
+        send(room,owner,UUID.randomUUID()," ").andExpect(status().isBadRequest());
+        send(room,owner,UUID.randomUUID(),"x".repeat(4001)).andExpect(status().isBadRequest());
+        chat.sendMessage(room,owner.getId(),new ChatMessageRequestDto(null,"문자",key));
+        mvc.perform(multipart("/api/chat/rooms/"+room+"/photos").file(image(20,10,Color.BLACK)).param("requestId",key.toString()).header("Authorization",token(owner)))
+                .andExpect(status().isConflict());
+        mvc.perform(auth(get("/api/chat/rooms/my/page").param("size","101"),owner)).andExpect(status().isBadRequest());
+        mvc.perform(auth(get("/api/chat/rooms/"+room+"/messages/sync").param("afterId","-1"),owner)).andExpect(status().isBadRequest());
+        mvc.perform(auth(get("/api/chat/rooms/my/page"),outsider)).andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty());
+        mvc.perform(multipart("/api/chat/rooms/"+room+"/photos").file(new MockMultipartFile("image","bad.png","image/png",new byte[]{1,2}))
+                .param("requestId",UUID.randomUUID().toString()).header("Authorization",token(owner))).andExpect(status().isBadRequest());
+    }
+    @Test void swaggerPublishesSecuritySchemasAndPhotoJsonErrors() throws Exception {
+        String api=mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/messages/sync'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/messages/{messageId}/photo'].get.responses['403'].content['application/json'].schema['$ref']").value("#/components/schemas/ErrorResponse"))
+                .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/photos'].post.requestBody.content['multipart/form-data'].schema['$ref']").value("#/components/schemas/ChatPhotoUploadRequest"))
+                .andExpect(jsonPath("$.components.schemas.ChatMessageResponseDto.properties.senderId").exists())
+                .andReturn().getResponse().getContentAsString();
+        Files.createDirectories(Path.of("build/api-docs"));Files.writeString(Path.of("build/api-docs/haazy-chat-sync.json"),api);
+    }
+    User user(String prefix) {return users.saveAndFlush(User.builder().email(prefix+UUID.randomUUID()+"@dgsw.hs.kr")
+            .password("unused").name("비공개 실명").nickname(prefix+"별명").grade(UserGrade.BRONZE).build());}
+    Long direct() {return rooms.direct(owner.getId(),peer.getId()).id();}
+    ChatMessageResponseDto text(Long room,User sender,String content) {return chat.sendMessage(room,sender.getId(),new ChatMessageRequestDto("spoofed",content,UUID.randomUUID()));}
+    String token(User user) {return "Bearer "+jwt.createAccessToken(user);}
+    MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request,User user) {return request.header("Authorization",token(user)).contentType(MediaType.APPLICATION_JSON);}
+    ResultActions send(Long room,User sender,UUID key,String content) throws Exception {return mvc.perform(auth(post("/api/chat/rooms/"+room+"/messages"),sender)
+            .content("{\"username\":\"victim@example.com\",\"requestId\":\""+key+"\",\"content\":\""+content+"\"}"));}
+    MockMultipartFile image(int width,int height,Color color) throws Exception {
+        var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();g.setColor(color);g.fillRect(0,0,width,height);g.dispose();
+        var output=new ByteArrayOutputStream();ImageIO.write(image,"PNG",output);image.flush();return new MockMultipartFile("image","photo.png","image/png",output.toByteArray());
+    }
+    <T>List<T> concurrent(IntFunction<T> operation) throws Exception {
+        var start=new CountDownLatch(1);try(var pool=Executors.newFixedThreadPool(4)) {
+            var calls=java.util.stream.IntStream.range(0,4).mapToObj(i->pool.submit(()->{start.await(5,TimeUnit.SECONDS);return operation.apply(i);})).toList();
+            start.countDown();var result=new ArrayList<T>();for(var call:calls)result.add(call.get(15,TimeUnit.SECONDS));return result;
+        }
+    }
+    TransactionTemplate transaction() {var t=new TransactionTemplate(transactionManager);t.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);return t;}
+}

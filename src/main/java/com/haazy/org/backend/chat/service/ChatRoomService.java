@@ -1,167 +1,131 @@
 package com.haazy.org.backend.chat.service;
 
-import com.haazy.org.backend.chat.dto.ChatRoomDto;
+import com.haazy.org.backend.chat.dto.*;
 import com.haazy.org.backend.chat.entity.ChatRoom;
-import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
-import com.haazy.org.backend.chat.repository.ChatRoomRepository;
-import com.haazy.org.backend.exception.BusinessException;
-import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.chat.entity.ChatRoom.Kind;
+import com.haazy.org.backend.chat.repository.*;
+import com.haazy.org.backend.errand.repository.ErrandRepository;
+import com.haazy.org.backend.lost.entity.LostItemStatus;
+import com.haazy.org.backend.lost.repository.LostItemRepository;
+import com.haazy.org.backend.exception.*;
+import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.EmailNormalizer;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
 
-@Service
-@RequiredArgsConstructor
+@Service @RequiredArgsConstructor @Transactional(isolation=Isolation.READ_COMMITTED)
 public class ChatRoomService {
-
-    private static final int MAX_PARTICIPANTS = 20;
-    private static final int MAX_EMAIL_LENGTH = 254;
-    private static final int MAX_NAME_LENGTH = 100;
-
-    private final ChatRoomRepository chatRoomRepository;
+    private static final int MAX_PARTICIPANTS=20;
+    private final ChatRoomRepository rooms;
+    private final ChatMessageRepository messages;
     private final UserRepository users;
+    private final ErrandRepository errands;
+    private final LostItemRepository lostItems;
+    private final ChatAccess access;
+    private final ChatViews views;
 
-    /**
-     * 채팅방 생성.
-     * 1:1 채팅인 경우 이미 두 유저 간 채팅방이 있으면 기존 방을 반환한다.
-     * 요청자(callerEmail)가 participants에 없으면 자동으로 추가한다.
-     * 요청자 외 참여자가 최소 1명 있어야 하며, 모든 참여자는 실존하는 사용자여야 한다.
-     */
-    @Transactional
-    public ChatRoomDto.Response createRoom(ChatRoomDto.CreateRequest request, String callerEmail) {
-        String name = sanitizeRoomName(request.name());
-
-        // 이메일은 항상 정규화해서 저장/비교한다. (대소문자·공백 차이로 같은 사람이 중복 참여하는 것을 막는다.)
-        Set<String> others = new LinkedHashSet<>();
-        if (request.participants() != null) {
-            for (String participant : request.participants()) {
-                if (participant == null || participant.isBlank() || participant.length() > MAX_EMAIL_LENGTH) {
-                    throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-                }
-                String email = EmailNormalizer.normalize(participant);
-                if (!email.equals(callerEmail)) {
-                    others.add(email);
-                }
-            }
+    public ChatRoomDto.Response createRoom(ChatRoomDto.CreateRequest request,String callerEmail) {
+        User caller=byEmail(callerEmail);
+        if(request.name()==null || request.name().isBlank())throw new BusinessException(ErrorCode.CHAT_ROOM_NAME_REQUIRED);
+        if(request.name().strip().length()>100 || !ChatRoomDto.NAME_PATTERN.matcher(request.name().strip()).matches())throw invalid();
+        Set<String> emails=new HashSet<>();emails.add(caller.getEmail());
+        if(request.participants()!=null)for(String email:request.participants()) {
+            if(email==null || email.isBlank() || email.length()>254)throw invalid();
+            emails.add(EmailNormalizer.normalize(email));
         }
-        // 나 홀로 방 금지
-        if (others.isEmpty() || others.size() + 1 > MAX_PARTICIPANTS) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
-        // 존재하지 않는 계정(유령 참여자) 금지.
-        // 1:1 방은 두 사용자의 행을 id 순서로 잠근 채 확인한다. 이 잠금이 이 트랜잭션의 첫 DB 조회여야
-        // (REPEATABLE READ 스냅샷이 잠금 이후에 만들어져) 먼저 커밋된 같은 방을 볼 수 있다.
-        if (others.size() == 1) {
-            Set<String> lockTargets = new LinkedHashSet<>(others);
-            lockTargets.add(callerEmail);
-            Set<String> found = users.findAllByEmailInForUpdate(lockTargets).stream()
-                    .map(user -> user.getEmail())
-                    .collect(Collectors.toSet());
-            if (!found.containsAll(others)) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-            }
-        } else if (!new HashSet<>(users.findExistingEmails(others)).containsAll(others)) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
-
-        Set<String> participants = new HashSet<>(others);
-        participants.add(callerEmail);
-
-        // 참여자가 정확히 2명이면 기존 1:1 채팅방 재사용
-        if (participants.size() == 2) {
-            String other = others.iterator().next();
-            return chatRoomRepository.findDirectRoom(callerEmail, other)
-                    .map(ChatRoomDto.Response::fromEntity)
-                    .orElseGet(() -> ChatRoomDto.Response.fromEntity(saveNewRoom(name, participants, callerEmail)));
-        }
-        return ChatRoomDto.Response.fromEntity(saveNewRoom(name, participants, callerEmail));
+        if(emails.size()>MAX_PARTICIPANTS || emails.size()<2)throw invalid();
+        var people=emails.stream().map(this::byEmail).toList();
+        if(people.size()==2)return direct(caller.getId(),people.stream().filter(u->!u.getId().equals(caller.getId())).findFirst().orElseThrow().getId(),Kind.DIRECT,null,request.name().strip());
+        var room=save(request.name().strip(),people,caller.getId(),Kind.GROUP,null,null);
+        return views.room(room,caller.getId());
     }
+    public ChatRoomDto.Response direct(Long caller,Long recipient) {return direct(caller,recipient,Kind.DIRECT,null,"1:1 대화");}
 
-    /**
-     * 채팅방 단건 조회 — 본인이 참여 중인 방만 조회 가능
-     */
-    @Transactional(readOnly = true)
-    public ChatRoomDto.Response getRoom(Long chatRoomId, String callerEmail) {
-        ChatRoom chatRoom = chatRoomRepository.findById(chatRoomId)
-                .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
-        if (!chatRoom.getParticipants().contains(callerEmail)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-        return ChatRoomDto.Response.fromEntity(chatRoom);
+    public ChatRoomDto.Response errandInquiry(Long id,Long caller) {
+        var post=errands.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
+        var key=directKey(caller,post.getRequesterId(),Kind.ERRAND,id);
+        var existing=rooms.findByDirectKey(key);
+        if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
+        if(!"MATCHING".equals(post.getStatus()))throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
+        return direct(caller,post.getRequesterId(),Kind.ERRAND,id,inquiryName(post.getTitle()));
     }
-
-    /** 내가 참여 중인 채팅방 목록 */
-    @Transactional(readOnly = true)
-    public List<ChatRoomDto.Response> getMyRooms(String callerEmail) {
-        return chatRoomRepository.findAllByParticipant(callerEmail)
-                .stream()
-                .map(ChatRoomDto.Response::fromEntity)
-                .collect(Collectors.toList());
+    public ChatRoomDto.Response lostInquiry(Long id,Long caller) {
+        var post=lostItems.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.LOST_ITEM_NOT_FOUND));
+        var key=directKey(caller,post.getAuthorId(),Kind.LOST_ITEM,id);
+        var existing=rooms.findByDirectKey(key);
+        if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
+        if(post.getStatus()!=LostItemStatus.SEARCHING && post.getStatus()!=LostItemStatus.KEEPING)
+            throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
+        return direct(caller,post.getAuthorId(),Kind.LOST_ITEM,id,inquiryName(post.getTitle()));
     }
-
-    /**
-     * 채팅방 참여자 추가 — 방을 만든 사용자만 가능. (1:1 방에 초대하면 그룹 방이 된다.)
-     * 생성자 정보가 없는 기존(레거시) 방은 현재 참여자 누구나 초대할 수 있고,
-     * 처음 초대한 참여자가 생성자로 기록된다.
-     */
-    @Transactional
-    public ChatRoomDto.Response addParticipant(Long chatRoomId, String username, String callerEmail) {
-        ChatRoom chatRoom = chatRoomRepository.findByIdForUpdate(chatRoomId)
-                .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
-
-        boolean legacyRoom = chatRoom.getCreatorEmail() == null;
-        boolean allowed = legacyRoom
-                ? chatRoom.getParticipants().contains(callerEmail)
-                : callerEmail.equals(chatRoom.getCreatorEmail());
-        if (!allowed) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
+    private ChatRoomDto.Response direct(Long caller,Long recipient,Kind kind,Long contextId,String name) {
+        String key=directKey(caller,recipient,kind,contextId);
+        var people=new ArrayList<User>();
+        for(Long id:java.util.stream.Stream.of(caller,recipient).sorted().toList())
+            people.add(users.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND)));
+        var existing=rooms.findByDirectKey(key);
+        if(existing.isPresent())return views.room(existing.get(),caller);
+        if(kind==Kind.DIRECT) {
+            var old=rooms.findLegacyDirect(caller,recipient,Kind.DIRECT,PageRequest.of(0,1));
+            if(!old.isEmpty()) {old.getFirst().adoptDirectKey(key);return views.room(old.getFirst(),caller);}
         }
-        if (username == null || username.isBlank() || username.length() > MAX_EMAIL_LENGTH) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
-        String email = EmailNormalizer.normalize(username);
-        if (!chatRoom.getParticipants().contains(email)) {
-            if (chatRoom.getParticipants().size() >= MAX_PARTICIPANTS || !users.existsByEmail(email)) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-            }
-            chatRoom.addParticipant(email, LocalDateTime.now());
-        }
-        if (legacyRoom) {
-            chatRoom.claimCreatorIfAbsent(callerEmail);
-        }
-        return ChatRoomDto.Response.fromEntity(chatRoom);
+        return views.room(save(name,people,caller,kind,contextId,key),caller);
     }
-
-    // ── private ──────────────────────────────────────────────────────────────
-
-    /** 앞뒤 공백 제거 후 제어 문자·HTML 태그 문자·방향 조작 문자를 포함한 이름을 거부한다. */
-    private static String sanitizeRoomName(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new BusinessException(ErrorCode.CHAT_ROOM_NAME_REQUIRED);
-        }
-        String name = raw.strip();
-        if (name.length() > MAX_NAME_LENGTH || !ChatRoomDto.NAME_PATTERN.matcher(name).matches()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
-        return name;
+    private String directKey(Long caller,Long recipient,Kind kind,Long contextId) {
+        if(caller==null || recipient==null || caller<1 || recipient<1)throw invalid();
+        if(caller.equals(recipient))throw new BusinessException(ErrorCode.FORBIDDEN);
+        return kind.name().toLowerCase(Locale.ROOT)+":"+(contextId==null?"":contextId+":")+Math.min(caller,recipient)+":"+Math.max(caller,recipient);
     }
-
-    private ChatRoom saveNewRoom(String name, Set<String> participants, String creatorEmail) {
-        ChatRoom chatRoom = ChatRoom.builder()
-                .name(name)
-                .participants(participants)
-                .creatorEmail(creatorEmail)
-                .createdAt(LocalDateTime.now())
-                .build();
-        return chatRoomRepository.save(chatRoom);
+    private ChatRoom save(String name,List<User> people,Long creator,Kind kind,Long context,String key) {
+        var email=people.stream().filter(u->u.getId().equals(creator)).findFirst().orElseThrow().getEmail();
+        var room=ChatRoom.builder().name(name).participants(people.stream().map(User::getEmail).collect(Collectors.toSet()))
+                .createdAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS)).creatorEmail(email).build();
+        room.initialize(creator,kind,context,key,people.stream().map(User::getId).collect(Collectors.toSet()));
+        return rooms.saveAndFlush(room);
     }
+    @Transactional(readOnly=true)
+    public ChatRoomDto.Response getRoom(Long id,Long caller) {var room=access.room(id);access.member(room,caller);return views.room(room,caller);}
+    @Transactional(readOnly=true)
+    public ChatRoomDto.Response getRoom(Long id,String email) {return getRoom(id,byEmail(email).getId());}
+    @Transactional(readOnly=true)
+    public List<ChatRoomDto.Response> getMyRooms(String email) {Long caller=byEmail(email).getId();return load(rooms.idsForMember(caller),caller);}
+    @Transactional(readOnly=true)
+    public ChatSyncDto.RoomPage page(Long caller,int page,int size) {
+        if(page<0 || size<1 || size>100)throw invalid();
+        var ids=rooms.pageForMember(caller,PageRequest.of(page,size));return ChatSyncDto.RoomPage.of(ids,load(ids.getContent(),caller));
+    }
+    private List<ChatRoomDto.Response> load(List<Long> ids,Long caller) {
+        if(ids.isEmpty())return List.of();
+        var loaded=rooms.loadMembers(ids).stream().collect(Collectors.toMap(ChatRoom::getId,Function.identity()));
+        return views.rooms(ids.stream().map(loaded::get).toList(),caller);
+    }
+    public ChatRoomDto.Response addParticipant(Long id,String username,String callerEmail) {
+        Long caller=byEmail(callerEmail).getId();var room=access.locked(id);access.member(room,caller);
+        if(room.getKind()==Kind.ERRAND || room.getKind()==Kind.LOST_ITEM)throw new BusinessException(ErrorCode.FORBIDDEN);
+        boolean legacy=room.getCreatorUserId()==null && room.getCreatorEmail()==null;
+        if(!legacy && !Objects.equals(caller,room.getCreatorUserId()))throw new BusinessException(ErrorCode.FORBIDDEN);
+        if(username==null || username.isBlank() || username.length()>254)throw invalid();
+        var invited=byEmail(username);
+        if(!room.getMembers().containsKey(invited.getId())) {
+            if(room.getMembers().size()>=MAX_PARTICIPANTS)throw invalid();
+            room.addMember(invited.getId(),invited.getEmail(),LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),messages.lastId(id));
+            if(room.getKind()==Kind.DIRECT)room.expandToGroup();
+        }
+        if(legacy)room.claimCreatorIfAbsent(caller,callerEmail);
+        return views.room(room,caller);
+    }
+    private User byEmail(String email) {return users.findByEmail(EmailNormalizer.normalize(email)).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND));}
+    private String inquiryName(String title) {
+        String name=title==null?"":title.strip();
+        return name.length()<=100 && ChatRoomDto.NAME_PATTERN.matcher(name).matches()?name:"게시글 문의";
+    }
+    private BusinessException invalid() {return new BusinessException(ErrorCode.VALIDATION_FAILED);}
 }
