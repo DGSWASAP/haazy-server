@@ -17,6 +17,7 @@ import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,8 @@ class AdminUserServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        adminUserService = new AdminUserService(userRepository, passwordEncoder, events);
+        adminUserService = new AdminUserService(userRepository, passwordEncoder, events,
+                org.mockito.Mockito.mock(ErrandPointHoldRepository.class));
     }
 
     @Test

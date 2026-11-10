@@ -8,6 +8,8 @@ import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
+import com.haazy.org.backend.point.entity.PointHoldState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +24,7 @@ public class AdminUserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher events;
+    private final ErrandPointHoldRepository pointHolds;
 
     @Transactional
     public Response create(CreateRequest request) {
@@ -72,6 +75,10 @@ public class AdminUserService {
 
         if (user.getId().equals(adminId)) {
             throw new BusinessException(ErrorCode.SELF_DELETION_NOT_ALLOWED);
+        }
+
+        if (pointHolds.activeForUser(user.getId(), PointHoldState.RESERVED) > 0) {
+            throw new BusinessException(ErrorCode.USER_HAS_RESERVED_POINTS);
         }
 
         userRepository.delete(user);
