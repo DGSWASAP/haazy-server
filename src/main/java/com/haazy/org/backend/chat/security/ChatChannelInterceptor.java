@@ -37,10 +37,9 @@ import org.springframework.util.StringUtils;
 public class ChatChannelInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String ERROR_TOPIC = "/topic/chat.error";
     /** 사용자별 오류 큐. 서버가 본인에게만 보내므로 로그인한 사용자라면 구독해도 안전하다. */
     private static final String USER_ERROR_QUEUE = "/user/queue/chat.error";
-    private static final Pattern SUBSCRIBE_ROOM = Pattern.compile("^/topic/chat\\.(\\d+)$");
+    private static final Pattern SUBSCRIBE_ROOM = Pattern.compile("^/topic/chat\\.(\\d+)(?:\\.reads)?$");
     private static final Pattern SEND_ROOM = Pattern.compile("^/app/chat\\.(\\d+)$");
 
     /** 참여자는 제거되지 않으므로 "참여 중" 확인 결과만 짧게 캐시해 프레임마다 DB를 조회하지 않는다. */
@@ -54,7 +53,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatSessionExpiry sessionExpiry;
     private final AccessSessionValidator accessSessions;
-    private final ChatRateLimiter sendLimiter;
+    private final ChatSendLimiter sendLimiter;
     private final ChatRateLimiter subscribeLimiter = new ChatRateLimiter(20, 60);
     private final ConcurrentHashMap<StompUser, Long> currentCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> membershipCache = new ConcurrentHashMap<>();
@@ -67,20 +66,25 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         this(jwtProvider, userRepository, chatRoomRepository, sessionExpiry, accessSessions, 5, 10);
     }
 
-    @Autowired
     public ChatChannelInterceptor(JwtProvider jwtProvider,
                                   UserRepository userRepository,
                                   ChatRoomRepository chatRoomRepository,
                                   ChatSessionExpiry sessionExpiry,
                                   AccessSessionValidator accessSessions,
-                                  @Value("${chat.rate-limit.send-per-second:5}") double sendPerSecond,
-                                  @Value("${chat.rate-limit.send-burst:10}") int sendBurst) {
+                                  double sendPerSecond,int sendBurst) {
+        this(jwtProvider,userRepository,chatRoomRepository,sessionExpiry,accessSessions,new ChatSendLimiter(sendPerSecond,sendBurst));
+    }
+
+    @Autowired
+    public ChatChannelInterceptor(JwtProvider jwtProvider,UserRepository userRepository,
+                                  ChatRoomRepository chatRoomRepository,ChatSessionExpiry sessionExpiry,
+                                  AccessSessionValidator accessSessions,ChatSendLimiter sendLimiter) {
         this.jwtProvider = jwtProvider;
         this.userRepository = userRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.sessionExpiry = sessionExpiry;
         this.accessSessions = accessSessions;
-        this.sendLimiter = new ChatRateLimiter(sendPerSecond, sendBurst);
+        this.sendLimiter = sendLimiter;
     }
 
     @Override
@@ -116,6 +120,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         } else if (StompCommand.SEND.equals(command)) {
             // 속도 제한을 DB 조회보다 먼저 확인해 과다 전송이 커넥션 풀을 소모하지 못하게 한다.
             if (!sendLimiter.tryAcquire(user.id())) {
+                // Rejected ordered frames must not leave an authenticated socket silently stalled.
+                if(accessor.getSessionId()!=null)sessionExpiry.closeSocket(accessor.getSessionId(),"Chat rate exceeded");
                 throw new MessagingException("메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해 주세요.");
             }
             requireCurrent(user);
@@ -196,7 +202,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSubscribe(String destination, StompUser user) {
-        if (ERROR_TOPIC.equals(destination) || USER_ERROR_QUEUE.equals(destination)) {
+        if (USER_ERROR_QUEUE.equals(destination) || "/user/queue/chat.errors".equals(destination)
+                || "/user/queue/chat.acks".equals(destination)) {
             return;
         }
         Matcher matcher = destination == null ? null : SUBSCRIBE_ROOM.matcher(destination);
@@ -223,7 +230,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     }
 
     private void requireParticipant(Long chatRoomId, StompUser user) {
-        String cacheKey = chatRoomId + ":" + user.email();
+        String cacheKey = chatRoomId + ":" + user.id();
         long now = System.nanoTime();
         Long cachedUntil = membershipCache.get(cacheKey);
         if (cachedUntil != null && now - cachedUntil < MEMBERSHIP_TTL_NANOS) {
@@ -231,10 +238,10 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         }
 
         // 방 전체(참여자 컬렉션 포함)를 불러오지 않고 참여 여부만 한 번의 가벼운 쿼리로 확인한다.
-        if (!chatRoomRepository.existsParticipant(chatRoomId, user.email())) {
+        if (!chatRoomRepository.hasMember(chatRoomId, user.id())) {
             membershipCache.remove(cacheKey);
             // 방 존재 여부를 노출하지 않도록 없는 방과 비참여 방을 동일하게 거부한다.
-            log.warn("채팅방 접근 거부: room={}, user={}", chatRoomId, user.email());
+            log.warn("채팅방 접근 거부: room={}, userId={}", chatRoomId, user.id());
             throw new MessagingException("채팅방에 접근할 수 없습니다.");
         }
         if (membershipCache.size() >= MEMBERSHIP_CACHE_LIMIT) {

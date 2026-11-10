@@ -1,0 +1,134 @@
+# 채팅 문의·읽음·재연결·사진 계약
+
+`chat-sync`는 최신 `develop`의 채팅 보안·안정성 수정을 유지하면서 확장한 변경이다. 운영 배포 완료를 뜻하지 않는다. 모든 REST API는 Bearer JWT가 필요하며, STOMP는 CONNECT 헤더로 JWT를 검증한다. 응답·사진은 `Cache-Control: no-store`다.
+
+## 사용자 식별과 기존 필드
+
+- 새 앱은 **숫자 회원 ID**를 사용한다. 메시지 `senderId`와 `/api/users/me.id`를 비교하여 본인 메시지를 판별한다. 닉네임·기본 이미지 ID로 표시하며 실명은 사용하지 않는다.
+- 구버전 `participants`, 메시지 `username`, 그룹 초대 `username`은 **이메일**이다. 로그인 ID나 닉네임이 아니다. 기존 앱 호환용 응답 필드는 유지하지만 새 앱의 표시·본인 판별·접근 권한 검사에 사용하지 않는다.
+- 새 방·메시지의 참여/발신 ID는 서버가 정한다. REST 본문 또는 STOMP의 `username`으로 발신자를 위조할 수 없다. 방 멤버십은 이메일 대신 ID로 검사하므로 같은 이메일 재가입이 예전 대화를 상속하지 않는다.
+- 과거 메시지의 발신 ID를 안전하게 확인하지 못하면 `senderId: null`, `senderAvailable: false`, 닉네임은 `탈퇴한 사용자`다. 클라이언트가 이메일로 다시 추측하지 않는다. 현재 계정이 삭제돼도 기존 숫자 ID·메시지는 보존한다.
+- 이 변경은 실제 회원 탈퇴·보관 기간·이메일 호환 필드 익명화 정책을 구현하지 않는다.
+
+## 방 생성과 게시글 문의
+
+| API | 요청·규칙 |
+| --- | --- |
+| POST `/api/chat/rooms/direct` | `{"recipientId": 12}`. 상대 ID로 일반 1:1 방을 열며 자기 자신은 불가 |
+| POST `/api/chat/rooms/inquiries/errands/{id}` | 본문 없음. 게시글 작성자와 문의. 최초 생성은 `MATCHING`만 가능 |
+| POST `/api/chat/rooms/inquiries/lost-items/{id}` | 본문 없음. 분실물 작성자와 문의. 최초 생성은 `SEARCHING`·`KEEPING`만 가능 |
+| POST `/api/chat/rooms` | 호환: `{"name":"그룹 이름","participants":["a@dgsw.hs.kr","b@dgsw.hs.kr"]}` |
+| POST `/api/chat/rooms/{id}/participants` | 호환: `{"username":"invite@dgsw.hs.kr"}`. 그룹·일반 1:1방 생성자만 초대 |
+
+일반 1:1은 정렬한 두 회원 ID, 문의방은 게시글 종류·ID와 두 회원 ID를 유니크 키로 사용한다. 두 회원을 ID 순서로 잠그고 기존 키를 확인하므로 양방향·동시 생성에서도 같은 방을 반환한다. 문의방의 상대는 서버가 게시글 작성자로 결정하며 요청에서 다른 상대를 지정할 수 없다. 작성자 자신의 글 문의는 `403`이다.
+
+서로 다른 게시글의 문의방과 일반 1:1 방은 별개다. 같은 문의방이 이미 있으면 게시글 완료 이후에도 재사용하고 기존 대화에서 계속 연락할 수 있다. 글 삭제 뒤에는 문의 생성 경로가 `404`여도 기존 방의 참여자는 방 ID로 대화에 접근할 수 있다. 문의는 신청·수행자 선정·포인트 보관·정산을 실행하지 않는다.
+
+호환 생성은 정규화 이메일로 등록된 회원을 확인하고 본인을 포함해 2~20명만 받는다. 이름은 공백 제외 필수·최대 100자다. 정규화 후 두 명이면 일반 1:1 방을 재사용한다. 일반 1:1방 생성자가 초대하면 그룹으로 전환하고 기존 1:1 유니크 키를 해제한다. 이후 두 회원의 일반 1:1 열기는 별도 비공개 방을 생성한다. 게시글 문의방은 항상 1:1이며 추가 초대를 금지한다. 생성자 이메일·ID가 모두 없는 과거 방은 ID로 확인된 기존 참여자가 처음 초대할 때만 생성자로 기록한다. 초대 이메일은 최대 254자이며 반복 초대는 처음 정한 이력 범위를 유지한다.
+
+기존 중복 1:1 방을 병합·삭제하지 않는다. 다음 일반 1:1 열기에서 가장 오래된 적합한 방에 유니크 키를 부여해 재사용하며 다른 과거 방과 메시지는 그대로 보존한다.
+
+## 방·메시지 조회
+
+| API | 목록 규칙 |
+| --- | --- |
+| GET `/api/chat/rooms/my/page?page=0&size=20` | 본인 대화방. page 최소 0, size 1~100. 최신 메시지 ID·방 ID 내림차순 |
+| GET `/api/chat/rooms/{id}` | 참여 중인 방의 최신 상태·안 읽음·회원 표시 정보 |
+| GET `/api/chat/rooms/{id}/messages/sync?afterId=0&size=50` | 서버 메시지 ID 오름차순. size 1~100. ID는 해당 방에서 본인이 볼 수 있는 위치여야 함 |
+| GET `/api/chat/rooms/{id}/messages/lookup?ids=1,2` | 이미 받은 메시지 1~100개의 최신 상태. 입력 순서·ID 중복 제거 |
+| GET `/api/chat/rooms/my` | 호환: 본인 방 전체 배열 |
+| GET `/api/chat/rooms/{id}/messages` | 호환: limit 기본 500·최대 1000, beforeId 이전 메시지의 최신 페이지를 ID 오름차순 배열로 반환. 새 앱은 `/sync` 사용 |
+
+방 페이지는 `content`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`다. 비어 있으면 `content: []`다. 각 방에는 다음을 추가한다.
+
+- `participantIds`, `members`: 회원 ID·닉네임·이미지 ID·존재 여부·각 회원의 읽음 위치.
+- `kind`: `DIRECT`, `GROUP`, `ERRAND`, `LOST_ITEM`, 그리고 `contextId`.
+- `lastMessageId`, `lastMessage`: 마지막 메시지 위치·미리보기. 호출자가 볼 수 없는 초대 전 미리보기는 null.
+- `unreadCount`: 본인이 볼 수 있는 전체 이력 중 읽음 위치 이후의 상대 메시지 수. 본인 메시지를 제외하며 페이지 크기와 무관하다.
+- `lastReadMessageId`: 호출자의 서버 읽음 위치. 단순 조회로 변경하지 않는다.
+
+`/sync`는 `content`, `nextCursor`, `hasMore`, `lastMessageId`다. 빈 결과에서는 입력 커서를 유지한다. `lastMessageId`는 최신 위치 참고값이고 `nextCursor`를 대신하지 않는다. 초대 전 메시지·사진은 조회·미리보기·안 읽음·읽음 확인에서 모두 제외한다. 새 초대는 그 시점의 마지막 메시지 ID를 경계로 사용하고, 과거 초대의 시간 경계도 보존한다.
+
+메시지는 기존 필드와 함께 `senderId`, `senderNickname`, `senderAvatarId`, `senderAvailable`, `requestId`, `kind`(`TEXT`/`PHOTO`), `revision`, `photo`를 제공한다. `revision`이 큰 동일 메시지가 최신이다. 사진 삭제 전 전파가 늦게 도착해도 큰 revision의 삭제 상태를 되돌리지 않는다.
+
+## 문자 전송·재전송
+
+REST: `POST /api/chat/rooms/{id}/messages`
+
+```json
+{"requestId":"302e228c-de69-4159-99f3-2902cb78e16d","content":"안녕하세요."}
+```
+
+문자는 공백 제외 필수·최대 1000자다. 앞뒤 공백은 저장 전 제거한다. 새 메시지마다 UUID를 만들고 HTTP 응답 유실·STOMP 재연결 후 재전송에도 같은 키를 사용한다. 같은 방·발신자·키의 동일 내용은 기존 메시지를 반환하고, 다른 내용·다른 메시지 종류는 `409 CHAT_REQUEST_CONFLICT`다. 다른 회원의 키와는 구분한다.
+
+REST 문자·사진과 STOMP SEND는 회원별 동일 속도 제한 버킷(기본 초당 5개·버스트 10개)을 공유한다. HTTP 초과는 `429 CHAT_RATE_LIMITED`, STOMP 초과는 `Chat rate exceeded` 사유로 연결을 종료하므로 잠시 기다린 뒤 재연결한다. 연결 heartbeat·버퍼 한도·세션 재검증과 현재/참여 상태의 짧은 캐시는 기존 설정을 유지한다.
+
+구버전의 requestId 생략은 허용하되 서버가 새 UUID를 만들므로 재전송 중복 방지를 보장하지 않는다. 새 앱은 반드시 UUID를 보낸다. 메시지 생성과 방의 최신 위치는 하나의 트랜잭션으로 저장한다. DB 확정 이후에만 실시간 전파하며 재전송은 새 메시지 이벤트를 만들지 않는다.
+
+## 읽음
+
+`PUT /api/chat/rooms/{id}/read`
+
+```json
+{"lastReadMessageId": 57}
+```
+
+본인이 화면에서 확인한 해당 방의 메시지 ID를 보낸다. 다른 방·미래·초대 전 ID는 `404`이며 임의로 안 읽음 수를 0으로 만들지 못한다. 같은/이전 위치 재전송과 여러 기기의 동시 읽음에서도 가장 큰 위치를 유지한다. 새 위치만 저장·전파하고 최초 반영한 `readAt`은 반복 호출로 바꾸지 않는다. 응답·전파는 `chatRoomId`, `readerId`, `lastReadMessageId`, `readAt`이다.
+
+## WebSocket와 복구 순서
+
+직접 WebSocket은 `/ws`, 브라우저 SockJS는 `/ws-sockjs`다. CONNECT 프레임에 `Authorization: Bearer ...`를 넣고 메시지 전송의 HTTP 헤더만으로 인증됐다고 가정하지 않는다.
+
+| 동작 | STOMP 경로·본문 |
+| --- | --- |
+| 구독 | `/topic/chat.{id}` — 새 메시지 또는 사진 삭제 후 최신 메시지 |
+| 구독 | `/topic/chat.{id}.reads` — 읽음 위치 |
+| 구독 | `/user/queue/chat.acks` — 본인 메시지 저장/재전송 결과 |
+| 구독 | `/user/queue/chat.errors` — 본인 전송의 오류 |
+| SEND | `/app/chat.{id}` — REST와 같은 문자 JSON |
+
+개인 큐는 다른 회원을 경로에 지정할 수 없다. 오류는 `code`, `message`, `chatRoomId`, `requestId`이며 구문 오류는 두 ID가 null일 수 있다. 전역 `/topic/chat.error`는 구독·전파하지 않는다. 구버전 개인 `/user/queue/chat.error`는 호환용 메시지 형식으로 유지하며 새 앱은 복수형 `/user/queue/chat.errors`를 사용한다. 같은 회원의 다른 기기에도 ack/error가 전달될 수 있으므로 앱은 requestId·방 ID로 자신의 보류 요청을 대조한다.
+
+인증·비참여 구독·지원하지 않는 목적지 등 채널 단계 오류는 STOMP ERROR/연결 종료일 수 있다. 연결 만료·로그아웃·비밀번호/계정 보안 상태 변경에 따른 기존 연결 폐기 정책은 유지한다. 유효한 토큰으로 재연결하며 인증 갱신 정책은 기존 계약을 따른다.
+
+새 연결 또는 재연결 시:
+
+1. 유효한 토큰으로 CONNECT하고 개인 큐·현재 대화의 메시지/읽음을 구독한다.
+2. 마지막 **REST 동기화 커서**부터 `/sync`를 `hasMore: false`까지 반복한다. WebSocket에서 본 가장 큰 ID로 REST 커서를 건너뛰지 않는다.
+3. ID로 중복을 제거하고 동일 ID에서는 큰 revision을 반영한다. 메시지 수신 순서와 서버 ID가 동일하다고 가정하지 않는다.
+4. 캐시한 사진 메시지 ID를 `/lookup`에 최대 100개씩 보내 최신 삭제/revision을 반영한다. 삭제된 이미지 캐시를 폐기한다. 새 메시지 커서만으로 과거 사진 삭제를 찾는다고 가정하지 않는다.
+5. 화면에 실제로 표시한 위치를 별도 `/read`로 확정한다.
+
+현재 실시간 전파는 프로세스 내 SimpleBroker이며 다중 서버용 외부 브로커·기기 백그라운드 푸시는 포함하지 않는다. 저장 직후 프로세스가 종료되거나 연결이 끊겨 실시간 전파를 놓쳐도 저장 이력은 REST로 복구한다. ack는 DB 저장 결과이며 상대 기기의 수신/읽음을 보장하는 신호가 아니다.
+
+## 사진
+
+| API | 규칙 |
+| --- | --- |
+| POST `/api/chat/rooms/{id}/photos` | multipart의 `requestId` UUID·`image` 필수. 사진 한 장을 메시지로 원자적 저장 |
+| GET `/api/chat/rooms/{id}/messages/{messageId}/photo` | 참여·이력 권한을 확인한 뒤 JPEG 바이트 반환. Bearer 필요 |
+| DELETE 같은 경로 | 발신자만 사진 바이트 삭제. 메시지/재전송 키는 보존 |
+
+JPEG/PNG 실제 형식을 검사하며 원본 최대 5MiB·2000만 화소다. 기존 이미지 처리기를 재사용해 최대 변 2048px JPEG로 변환하고 방향을 보정하며 EXIF/GPS를 제거한다. 사진 디코딩 전에 참여 권한을 확인하고 저장 직전에 다시 검사한다. 파일·메시지를 함께 DB에 저장하므로 실패 시 미연결 파일이 남지 않는다. 영상·임의 파일·한 메시지의 여러 사진은 지원하지 않는다.
+
+동일 UUID·동일 정제 이미지 재전송은 같은 메시지다. 다른 사진 또는 문자와의 키 충돌은 `409`다. 삭제 후에는 바이트를 비우고 `photo.url: null`, `deletedAt`, 증가한 revision을 반환한다. 반복 삭제는 같은 결과이고 이전 업로드 재전송으로 복원되지 않는다. 본인이 보낸 사진이어도 초대 전·다른 방의 메시지에는 접근할 수 없다.
+
+## 오류·배포·검증
+
+성공 쓰기/반복 호출은 `200`이며 오류는 공통 `ErrorResponse`다.
+
+| HTTP | 대표 code |
+| --- | --- |
+| 400 | VALIDATION_FAILED, CHAT_MESSAGE_CONTENT_REQUIRED, INVALID_IMAGE |
+| 401 | UNAUTHORIZED |
+| 403 | FORBIDDEN |
+| 404 | CHAT_ROOM_NOT_FOUND, CHAT_MESSAGE_NOT_FOUND, CHAT_PHOTO_NOT_FOUND, USER_NOT_FOUND, ERRAND_NOT_FOUND, LOST_ITEM_NOT_FOUND |
+| 409 | CHAT_REQUEST_CONFLICT, CHAT_INQUIRY_NOT_AVAILABLE |
+| 413 | IMAGE_TOO_LARGE |
+| 429 | CHAT_RATE_LIMITED |
+
+`chat-history-access.sql`·`chat-hardening.sql` 이후 **`docs/sql/chat-sync.sql`을 배포 전에 적용**한다. 채팅 생성·초대·전송과 사용자 삭제를 중단한 상태에서 실행하고 `JPA_DDL_AUTO=validate`로 시작한다. 회원 ID 멤버십·읽음/이력 경계·요청 키·사진·방 최신 위치를 추가하고 기존 이메일 길이를 254자로 확장한다. 운영 DB 적용·환경 파일 수정·커밋·푸시·배포는 이 구현 단계에서 수행하지 않는다.
+
+과거 방은 회원 생성 시각이 방/초대 시각 이전인 유일한 현재 계정만 연결한다. 시각·이메일로 확인할 수 없는 참여자/발신자를 임의로 신규 계정에 연결하지 않는다. 작성자 이메일은 남아 있지만 ID를 확인할 수 없는 과거 그룹의 초대 권한을 다른 회원에게 넘기지 않는다. 이 데이터는 별도 확인이 필요하다. 변환 완료 표시를 남겨 SQL 재실행으로 재가입 계정을 재연결하거나 읽음 위치·초대 경계·기존 유니크 키를 초기화하지 않는다. 과거 중복 방·메시지는 삭제하지 않는다.
+
+테스트는 H2 MariaDB 모드에서 REST·JPA·동시 요청·정산 무변경·초대 전 미리보기/사진 보호·같은 이메일 재가입·읽음 단조 증가·사진 원자성/삭제 재전송·SQL 재실행·Swagger를 검사한다. 실제 로컬 WebSocket으로 인증 발신자·재전송 ack·개인 오류·재연결 이력·읽음 전파를 확인한다. 실제 MariaDB 배포와 Android/iOS 백그라운드·종료 상태 검증은 별도다. 생성 명세는 `build/api-docs/haazy-chat-sync.json`이다.
