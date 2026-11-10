@@ -8,9 +8,9 @@ import com.haazy.org.backend.community.entity.CommunityPost;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityLikeRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
+import com.haazy.org.backend.common.BoardLimits;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,8 +39,8 @@ public class CommunityPostService {
     }
 
     @Transactional(readOnly = true)
-    public List<Response> findAll() {
-        return communityPostRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+    public List<Response> findAll(int page, int size) {
+        return communityPostRepository.findAll(BoardLimits.page(page, size))
                 .stream().map(Response::from).toList();
     }
 
