@@ -77,6 +77,9 @@ public enum ErrorCode {
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
     WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "포인트 잔액을 다시 확인해 주세요."),
     USER_HAS_RESERVED_POINTS(HttpStatus.CONFLICT, "USER_HAS_RESERVED_POINTS", "포인트 보관·지급 대기 중인 심부름이 있어 회원을 삭제할 수 없습니다."),
+    INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND, "INQUIRY_NOT_FOUND", "문의를 찾을 수 없습니다."),
+    INQUIRY_REQUEST_CONFLICT(HttpStatus.CONFLICT, "INQUIRY_REQUEST_CONFLICT", "같은 requestId로 문의 내용을 변경할 수 없습니다."),
+    INQUIRY_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "INQUIRY_RATE_LIMITED", "문의는 10분 동안 최대 5건 접수할 수 있습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
     private final HttpStatus status;
