@@ -39,14 +39,15 @@ public final class UserProfileDto {
             return new Response(user.getId(), user.getEmail(), user.getName(), user.getNickname(),
                     user.getGrade().name(), user.getCreatedAt(), pointBalance, user.getAvatarId(),
                     user.getIntroduction(), completedErrandCount, communityPostCount,
-                    new Permissions(user.getGrade() == UserGrade.ADMIN));
+                    new Permissions(user.getGrade() == UserGrade.ADMIN,user.getGrade() == UserGrade.ADMIN));
         }
     }
 
     @Schema(name = "UserProfilePermissions", description = "서버가 현재 회원 등급으로 계산한 권한. 클라이언트가 수정할 수 없습니다.")
     public record Permissions(
             @Schema(description = "관리자 회원 관리 API 사용 권한. 서버의 실제 권한 검사는 별도로 유지됩니다.")
-            boolean canManageUsers) {}
+            boolean canManageUsers,
+            @Schema(description = "심부름 검토 목록 조회·최종 판정 권한") boolean canReviewErrands) {}
 
     @Schema(name = "UserProfileUpdateRequest")
     public record UpdateRequest(
