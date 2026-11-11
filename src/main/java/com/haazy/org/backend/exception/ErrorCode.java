@@ -19,6 +19,7 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_EXPIRED", "인증번호가 만료되었습니다. 다시 요청해주세요."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
     AUTH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
+    SECURITY_STATE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "SECURITY_STATE_UNAVAILABLE", "현재 인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
 
     AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "AI 글쓰기를 사용할 수 없습니다. 서버의 API 설정을 확인하거나 잠시 후 다시 시도해주세요."),
@@ -78,6 +79,7 @@ public enum ErrorCode {
     ERRAND_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ERRAND_REQUEST_CONFLICT", "같은 요청 ID로 내용을 변경할 수 없습니다."),
     POINT_HOLD_NOT_FOUND(HttpStatus.NOT_FOUND, "POINT_HOLD_NOT_FOUND", "심부름의 포인트 보관 기록이 없습니다."),
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
+    WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "포인트 잔액을 다시 확인해 주세요."),
     USER_HAS_RESERVED_POINTS(HttpStatus.CONFLICT, "USER_HAS_RESERVED_POINTS", "포인트 보관·지급 대기 중인 심부름이 있어 회원을 삭제할 수 없습니다."),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND, "INQUIRY_NOT_FOUND", "문의를 찾을 수 없습니다."),
     INQUIRY_REQUEST_CONFLICT(HttpStatus.CONFLICT, "INQUIRY_REQUEST_CONFLICT", "같은 requestId로 문의 내용을 변경할 수 없습니다."),

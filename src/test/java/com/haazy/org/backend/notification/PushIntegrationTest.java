@@ -35,6 +35,7 @@ import com.haazy.org.backend.point.entity.PointTransaction;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.support.ApiDocumentationAuth;
 import com.haazy.org.backend.settings.dto.SettingsDto.PreferencePatch;
 import com.haazy.org.backend.settings.service.NotificationPreferenceService;
 import com.haazy.org.backend.user.entity.RefreshSession;
@@ -575,7 +576,8 @@ class PushIntegrationTest {
     @Test
     void openApiShowsAuthenticatedDeviceRegistrationAndSettings() throws Exception {
         var result =
-                mvc.perform(get("/v3/api-docs/haazy"))
+                mvc.perform(get("/v3/api-docs/haazy")
+                                .header("Authorization", ApiDocumentationAuth.adminBearer(users, jwt)))
                         .andExpect(status().isOk())
                         .andExpect(
                                 jsonPath(

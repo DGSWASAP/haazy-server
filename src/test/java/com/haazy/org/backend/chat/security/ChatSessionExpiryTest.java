@@ -6,11 +6,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.haazy.org.backend.security.RefreshSessionRevoked;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import java.net.InetSocketAddress;
 import java.time.Instant;
+import java.time.Duration;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +73,7 @@ class ChatSessionExpiryTest {
 
             withChecker.revalidate();
 
-            verify(revoked).close(CloseStatus.POLICY_VIOLATION.withReason("Session revoked"));
+            verify(revoked, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Session revoked"));
             verify(healthy, never()).close(any());
         } finally {
             withChecker.shutdown();
@@ -79,10 +86,12 @@ class ChatSessionExpiryTest {
             throw new IllegalStateException("db down");
         }, 0, 100, 10, "");
         try {
-            openSocket(failing, "s", "10.0.0.1");
+            WebSocketSession socket = openSocket(failing, "s", "10.0.0.1");
             failing.schedule("s", new StompUser(1L, "a@example.com", Instant.now().plusSeconds(60), 0, null));
 
             failing.revalidate(); // 예외가 밖으로 새면 주기 작업이 영구 중단된다.
+            assertThat(failing.canExchange("s")).isFalse();
+            verify(socket, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Session validation unavailable"));
         } finally {
             failing.shutdown();
         }
@@ -97,7 +106,7 @@ class ChatSessionExpiryTest {
             WebSocketSession third = openSocket(limited, "3", "10.0.0.9");
             WebSocketSession otherHost = openSocket(limited, "4", "10.0.0.10");
 
-            verify(third).close(CloseStatus.POLICY_VIOLATION.withReason("Too many pending connections"));
+            verify(third, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Too many pending connections"));
             verify(first, never()).close(any());
             verify(second, never()).close(any());
             verify(otherHost, never()).close(any());
@@ -117,6 +126,43 @@ class ChatSessionExpiryTest {
             verify(next, never()).close(any());
         } finally {
             limited.shutdown();
+        }
+    }
+
+    @Test
+    void validationLeaseExpiresEvenIfTheDatabaseCheckHasNotReturned() throws Exception {
+        ChatSessionExpiry checked = new ChatSessionExpiry(users -> Set.of(), 0, 100, 10, "");
+        try {
+            openSocket(checked, "lease", "10.0.0.1");
+            checked.schedule("lease", new StompUser(1L, "a@example.com", Instant.now().plusSeconds(60), 0, null));
+            assertThat(checked.canExchange("lease")).isTrue();
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(checked.canExchange("lease")).isFalse());
+        } finally {
+            checked.shutdown();
+        }
+    }
+
+    @Test
+    void blockedSocketClosuresCannotOccupyTheExpiryScheduler() throws Exception {
+        var blocked = new CountDownLatch(8);
+        var release = new CountDownLatch(1);
+        try {
+            for (int i = 0; i < 8; i++) {
+                String id = "blocked-" + i;
+                WebSocketSession socket = openSocket(expiry, id, "10.0.0." + (i + 1));
+                doAnswer(call -> {
+                    blocked.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                    return null;
+                }).when(socket).close(any());
+                expiry.schedule(id, new StompUser(1L, "a@example.com", Instant.now(), 0, null));
+            }
+            assertThat(blocked.await(2, TimeUnit.SECONDS)).isTrue();
+            WebSocketSession next = openSocket(expiry, "next", "10.0.0.100");
+            expiry.schedule("next", new StompUser(2L, "b@example.com", Instant.now(), 0, null));
+            verify(next, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Token expired"));
+        } finally {
+            release.countDown();
         }
     }
 
