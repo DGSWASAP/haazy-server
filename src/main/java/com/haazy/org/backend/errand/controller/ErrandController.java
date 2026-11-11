@@ -5,6 +5,7 @@ import com.haazy.org.backend.errand.dto.ErrandListResponseDto;
 import com.haazy.org.backend.errand.service.ErrandService;
 import com.haazy.org.backend.security.JwtPrincipal;
 import jakarta.validation.Valid;
+import org.springframework.validation.annotation.Validated;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -51,7 +52,7 @@ public class ErrandController {
             ### 입력 조건
             - categoryId: 필수, 1 이상, 존재하는 카테고리
             - title: 필수, 공백만 입력 불가, 최대 100자
-            - content: 선택
+            - content: 선택, 최대 10,000자
             - price: 필수, 정수, 0 이상
 
             ### 성공
@@ -72,7 +73,7 @@ public class ErrandController {
     @PostMapping
     public ResponseEntity<Long> createErrand(
             @AuthenticationPrincipal JwtPrincipal principal,
-            @Valid @RequestBody ErrandDto dto
+            @Validated(ErrandDto.Create.class) @RequestBody ErrandDto dto
     ) {
         Long errandId = errandService.createErrand(principal.id(), dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(errandId);
@@ -225,8 +226,8 @@ public class ErrandController {
     @Operation(summary = "일 수정", description = """
             ### 사용 방법
             본인이 작성한 MATCHING 상태의 글만 수정할 수 있습니다.
-            PATCH이지만 categoryId·title·price를 모두 보내야 합니다.
-            content를 생략하면 기존 내용이 유지되지 않고 null로 변경됩니다.
+            변경할 필드만 보내면 됩니다. 생략한 categoryId·title·content·price는 기존 값을 유지합니다.
+            content는 null 또는 빈 문자열로 보내면 비웁니다. categoryId·title·price의 명시적 null은 허용하지 않습니다.
             보상 포인트가 바뀌면 보관액도 함께 조정합니다. 과거 보관 기록 없는 글은 이때 보관합니다.
             사용 가능액이 부족하면 글과 기존 보관액을 모두 유지합니다.
 
@@ -236,13 +237,14 @@ public class ErrandController {
             ```
 
             ### 입력 조건
-            등록과 동일합니다. 제목은 최대 100자이며 보상금은 0 이상입니다.
+            제목은 공백이 아닌 최대 100자, 본문은 최대 10,000자이며 보상금은 0 이상 정수입니다.
+            보상금 변경 시 보관 포인트도 함께 조정합니다.
 
             ### 성공
             204 No Content. 수정이 완료되었으며 응답 본문이 없는 것이 정상입니다.
 
             ### 오류
-            - 400 VALIDATION_FAILED: 필수값 누락, 제목 101자 이상, 잘못된 JSON·타입
+            - 400 VALIDATION_FAILED: 빈 제목, 길이 초과, 잘못된 JSON·타입 또는 허용하지 않는 null
             - 400 ERRAND_NOT_EDITABLE: MATCHING이 아닌 글
             - 401 UNAUTHORIZED: JWT 없음·만료·잘못된 토큰
             - 403 ERRAND_ACCESS_DENIED: 다른 사람이 작성한 글

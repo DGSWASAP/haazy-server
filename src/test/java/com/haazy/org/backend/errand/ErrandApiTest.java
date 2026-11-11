@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -30,6 +31,7 @@ class ErrandApiTest {
     private ErrandRepository repository;
     private CategoryRepository categories;
     private Errand errand;
+    private ErrandPointHoldService pointHolds;
 
     @org.junit.jupiter.api.AfterEach
     void clearAuthentication() {
@@ -40,8 +42,9 @@ class ErrandApiTest {
     void setUp() {
         repository = mock(ErrandRepository.class);
         categories = mock(CategoryRepository.class);
+        pointHolds = mock(ErrandPointHoldService.class);
         mvc = MockMvcBuilders.standaloneSetup(new ErrandController(new ErrandService(repository, categories,
-                        mock(ErrandPointHoldService.class))))
+                        pointHolds)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         SecurityContextHolder.clearContext();
@@ -174,5 +177,75 @@ class ErrandApiTest {
                     .content(body("정수 보상금").replace("2000", value)))
                     .andExpect(status().isCreated());
         }
+    }
+
+    @Test
+    void priceOnlyPatchPreservesTheExistingTextAndCategoryAndAdjustsPoints() throws Exception {
+        login(10L);
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content("{\"price\":3000}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(errand.getContent()).isEqualTo("물을 사다 주세요");
+        assertThat(errand.getTitle()).isEqualTo("편의점 심부름");
+        assertThat(errand.getCategoryId()).isEqualTo(1L);
+        assertThat(errand.getPrice()).isEqualTo(3000);
+        verify(pointHolds).adjust(1L, 3000);
+        verifyNoInteractions(categories);
+    }
+
+    @Test
+    void omittingContentPreservesItEvenWithThePreviousFullPatchFormat() throws Exception {
+        login(10L);
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":1,\"title\":\"새 제목\",\"price\":2000}"))
+                .andExpect(status().isNoContent());
+        assertThat(errand.getContent()).isEqualTo("물을 사다 주세요");
+    }
+
+    @Test
+    void explicitNullOrEmptyContentClearsItWithoutChangingTheReservedPoints() throws Exception {
+        login(10L);
+        for (String json : List.of("{\"content\":null}", "{\"content\":\"\"}")) {
+            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isNoContent());
+        }
+        assertThat(errand.getContent()).isEmpty();
+        assertThat(errand.getPrice()).isEqualTo(2000);
+        verifyNoInteractions(pointHolds);
+    }
+
+    @Test
+    void patchRejectsBlankOrNullTitleAndCreateStillRequiresItsFields() throws Exception {
+        login(10L);
+        for (String json : List.of("{\"title\":\"\"}", "{\"title\":\"   \"}", "{\"title\":null}")) {
+            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String json : List.of("{}", "{\"price\":100}", "{\"categoryId\":1,\"price\":100}")) {
+            mvc.perform(post("/api/errands").contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(repository, categories, pointHolds);
+    }
+
+    @Test
+    void patchCannotSpoofTheContentPresenceFlagToEraseOmittedContent() throws Exception {
+        login(10L);
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"새 제목\",\"contentPresent\":true}"))
+                .andExpect(status().isNoContent());
+        assertThat(errand.getContent()).isEqualTo("물을 사다 주세요");
+        verifyNoInteractions(pointHolds);
+    }
+
+    @Test
+    void oversizedContentIsRejectedOnCreateAndPatch() throws Exception {
+        login(10L);
+        String oversized = body("제목").replace("물을 사다 주세요", "가".repeat(10_001));
+        mvc.perform(post("/api/errands").contentType(MediaType.APPLICATION_JSON).content(oversized))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(oversized))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(repository, categories, pointHolds);
     }
 }
