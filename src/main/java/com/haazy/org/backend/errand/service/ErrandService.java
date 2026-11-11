@@ -86,9 +86,17 @@ public class ErrandService {
     public void updateErrand(Long errandId, Long requesterId, ErrandDto dto) {
         Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
-        validateCategory(dto.getCategoryId());
-        pointHolds.adjust(errandId, dto.getPrice());
-        errand.update(dto.getCategoryId(), dto.getTitle(), dto.getContent(), dto.getPrice());
+        if (dto.getCategoryId() != null) {
+            validateCategory(dto.getCategoryId());
+        }
+        if (dto.getPrice() != null) {
+            pointHolds.adjust(errandId, dto.getPrice());
+        }
+        errand.update(
+                dto.getCategoryId() == null ? errand.getCategoryId() : dto.getCategoryId(),
+                dto.getTitle() == null ? errand.getTitle() : dto.getTitle(),
+                dto.isContentPresent() ? dto.getContent() : errand.getContent(),
+                dto.getPrice() == null ? errand.getPrice() : dto.getPrice());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

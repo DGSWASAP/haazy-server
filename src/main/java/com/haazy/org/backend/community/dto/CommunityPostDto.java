@@ -1,6 +1,7 @@
 package com.haazy.org.backend.community.dto;
 
 import com.haazy.org.backend.community.entity.CommunityPost;
+import com.haazy.org.backend.common.BoardLimits;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,7 @@ public class CommunityPostDto {
             @Schema(description = "게시글 제목, 최대 100자", example = "테스트", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
             @NotBlank(message = "내용은 필수입니다.")
+            @Size(max = BoardLimits.MAX_CONTENT_LENGTH, message = "내용은 10,000자 이하여야 합니다.")
             @Schema(description = "게시글 내용", example = "테스트1", requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {}
@@ -32,6 +34,7 @@ public class CommunityPostDto {
             @Schema(description = "수정할 제목, 최대 100자", example = "수정한 제목", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
             @NotBlank(message = "내용은 필수입니다.")
+            @Size(max = BoardLimits.MAX_CONTENT_LENGTH, message = "내용은 10,000자 이하여야 합니다.")
             @Schema(description = "수정할 내용", example = "수정한 내용", requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {}
