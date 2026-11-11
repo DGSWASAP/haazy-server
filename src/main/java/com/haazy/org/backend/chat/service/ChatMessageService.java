@@ -1,77 +1,49 @@
 package com.haazy.org.backend.chat.service;
 
-import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
-import com.haazy.org.backend.chat.entity.ChatMessage;
-import com.haazy.org.backend.chat.entity.ChatRoom;
-import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
+import com.haazy.org.backend.chat.dto.*;
 import com.haazy.org.backend.chat.repository.ChatMessageRepository;
-import com.haazy.org.backend.chat.repository.ChatRoomRepository;
-import com.haazy.org.backend.exception.BusinessException;
-import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.exception.*;
+import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.user.service.EmailNormalizer;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.stream.Collectors;
-
-@Service
-@RequiredArgsConstructor
+@Service @RequiredArgsConstructor @Transactional(readOnly=true)
 public class ChatMessageService {
+    public static final int DEFAULT_LIMIT=500,MAX_LIMIT=1000;
+    private final ChatAccess access;
+    private final ChatMessageRepository messages;
+    private final UserRepository users;
+    private final ChatViews views;
 
-    private final ChatRoomRepository chatRoomRepository;
-    private final ChatMessageRepository chatMessageRepository;
-
-    public static final int DEFAULT_LIMIT = 500;
-    public static final int MAX_LIMIT = 1000;
-
-    /** 기존 호출 호환용: 최신 {@value #DEFAULT_LIMIT}건. */
-    @Transactional(readOnly = true)
-    public List<ChatMessageResponseDto> getMessages(Long chatRoomId, String callerEmail) {
-        return getMessages(chatRoomId, callerEmail, null, null);
+    public List<ChatMessageResponseDto> getMessages(Long id,String email) {
+        return getMessages(id,email,null,null);
     }
-
-    /**
-     * 채팅방 메시지 히스토리 조회 (시간 오름차순 반환)
-     * 본인이 참여 중인 방의 메시지만 조회 가능
-     *
-     * @param limit    가져올 최대 건수. 생략 시 {@value #DEFAULT_LIMIT}, 최대 {@value #MAX_LIMIT}
-     * @param beforeId 이 id보다 오래된 메시지만 조회(이전 페이지 로딩용). 생략 시 가장 최신부터
-     */
-    @Transactional(readOnly = true)
-    public List<ChatMessageResponseDto> getMessages(Long chatRoomId, String callerEmail, Integer limit, Long beforeId) {
-        ChatRoom chatRoom = chatRoomRepository.findById(chatRoomId)
-                .orElseThrow(() -> new ChatRoomNotFoundException(chatRoomId));
-
-        // 본인이 참여 중인 방인지 검증
-        if (!chatRoom.getParticipants().contains(callerEmail)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-
-        int size = limit == null ? DEFAULT_LIMIT : Math.min(Math.max(limit, 1), MAX_LIMIT);
-        Pageable page = PageRequest.of(0, size);
-        var cutoff = chatRoom.getHistoryCutoffs().get(callerEmail);
-
-        List<ChatMessage> newestFirst;
-        if (cutoff == null) {
-            newestFirst = beforeId == null
-                    ? chatMessageRepository.findByChatRoomIdOrderByIdDesc(chatRoomId, page)
-                    : chatMessageRepository.findByChatRoomIdAndIdLessThanOrderByIdDesc(chatRoomId, beforeId, page);
-        } else {
-            newestFirst = beforeId == null
-                    ? chatMessageRepository.findByChatRoomIdAndCreatedAtGreaterThanOrderByIdDesc(chatRoomId, cutoff, page)
-                    : chatMessageRepository.findByChatRoomIdAndIdLessThanAndCreatedAtGreaterThanOrderByIdDesc(
-                            chatRoomId, beforeId, cutoff, page);
-        }
-
-        List<ChatMessageResponseDto> result = newestFirst.stream()
-                .map(ChatMessageResponseDto::fromEntity)
-                .collect(Collectors.toCollection(ArrayList::new));
-        Collections.reverse(result);
-        return result;
+    public List<ChatMessageResponseDto> getMessages(Long id,String email,Integer limit,Long beforeId) {
+        Long caller=users.findByEmail(EmailNormalizer.normalize(email)).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND)).getId();
+        var room=access.room(id);var member=access.member(room,caller);
+        int size=limit==null?DEFAULT_LIMIT:Math.min(Math.max(limit,1),MAX_LIMIT);
+        var rows=new ArrayList<>(messages.legacyVisible(id,beforeId,member.getVisibleAfterId(),member.getHistoryCutoff(),PageRequest.of(0,size)));
+        Collections.reverse(rows);return views.messages(rows);
+    }
+    public ChatSyncDto.Messages sync(Long id,Long caller,long afterId,int size) {
+        if(afterId<0 || size<1 || size>100)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        var room=access.room(id);var member=access.member(room,caller);
+        if(afterId>0 && afterId!=member.getVisibleAfterId())access.visible(room,caller,afterId);
+        var rows=messages.visible(id,afterId,member.getVisibleAfterId(),member.getHistoryCutoff(),PageRequest.of(0,size+1));
+        boolean more=rows.size()>size;
+        if(more)rows=rows.subList(0,size);
+        return new ChatSyncDto.Messages(views.messages(rows),rows.isEmpty()?afterId:rows.getLast().getId(),more,messages.lastId(id));
+    }
+    public void requireMember(Long id,Long caller) {access.member(access.room(id),caller);}
+    public List<ChatMessageResponseDto> lookup(Long id,Long caller,List<Long> ids) {
+        var room=access.room(id);access.member(room,caller);
+        if(ids==null || ids.isEmpty() || ids.size()>100 || ids.stream().anyMatch(v->v==null || v<1))
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        return views.messages(ids.stream().distinct().map(messageId->access.visible(room,caller,messageId)).toList());
     }
 }

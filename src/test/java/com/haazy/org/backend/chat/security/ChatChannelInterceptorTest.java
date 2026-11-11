@@ -18,6 +18,7 @@ import io.jsonwebtoken.MalformedJwtException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
@@ -59,9 +60,7 @@ class ChatChannelInterceptorTest {
     }
 
     private void room(Long id, String... participants) {
-        for (String participant : participants) {
-            when(chatRoomRepository.existsParticipant(id, participant)).thenReturn(true);
-        }
+        org.mockito.Mockito.lenient().when(chatRoomRepository.hasMember(id,1L)).thenReturn(Set.of(participants).contains("a@x.com"));
     }
 
     @Test
@@ -129,7 +128,7 @@ class ChatChannelInterceptorTest {
 
     @Test
     void unknownRoomAndUnknownDestinationAreRejected() {
-        when(chatRoomRepository.existsParticipant(any(), any())).thenReturn(false);
+        when(chatRoomRepository.hasMember(any(), any())).thenReturn(false);
         StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
         assertThatThrownBy(() -> interceptor.preSend(
                 frame(StompCommand.SEND, "/app/chat.99", null, user), null))
@@ -210,7 +209,7 @@ class ChatChannelInterceptorTest {
         }
 
         org.mockito.Mockito.verify(chatRoomRepository, org.mockito.Mockito.times(1))
-                .existsParticipant(1L, "a@x.com");
+                .hasMember(1L, 1L);
     }
 
     @Test
@@ -238,5 +237,25 @@ class ChatChannelInterceptorTest {
 
         assertThatThrownBy(() -> strict.preSend(connect, null)).isInstanceOf(MessagingException.class);
         org.mockito.Mockito.verify(expiry).closeSocket("socket-1", "Session revoked");
+    }
+    @Test
+    void readReceiptsAndPrivateQueuesAreScopedToTheAuthenticatedUser() {
+        room(1L,"a@x.com","b@x.com");
+        var user=new StompUser(1L,"a@x.com",Instant.now().plusSeconds(60),0,null);
+        assertThat(interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/topic/chat.1.reads",null,user),null)).isNotNull();
+        assertThat(interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/user/queue/chat.acks",null,user),null)).isNotNull();
+        assertThat(interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/user/queue/chat.errors",null,user),null)).isNotNull();
+        assertThatThrownBy(()->interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/user/b@x.com/queue/chat.errors",null,user),null)).isInstanceOf(MessagingException.class);
+        assertThatThrownBy(()->interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/topic/chat.error",null,user),null)).isInstanceOf(MessagingException.class);
+    }
+    @Test
+    void cachedMembershipDoesNotPassToANewIdWithTheSameEmail() {
+        room(1L,"a@x.com");
+        when(userRepository.existsByIdAndSecurityVersion(2L,0L)).thenReturn(true);
+        var old=new StompUser(1L,"a@x.com",Instant.now().plusSeconds(60),0,null);
+        var rejoined=new StompUser(2L,"a@x.com",Instant.now().plusSeconds(60),0,null);
+        assertThat(interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/topic/chat.1",null,old),null)).isNotNull();
+        assertThatThrownBy(()->interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/topic/chat.1",null,rejoined),null)).isInstanceOf(MessagingException.class);
+        org.mockito.Mockito.verify(chatRoomRepository).hasMember(1L,2L);
     }
 }
