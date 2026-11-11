@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -51,12 +52,13 @@ public class CommunityPostController {
     }
 
     @GetMapping
-    @Operation(summary = "게시글 전체 조회", description = "작성 시각이 최근인 게시글부터 반환합니다.")
+    @Operation(summary = "게시글 목록 조회", description = "최신순 배열을 반환합니다. page는 0부터, size는 기본 20·최대 100입니다. 다음 목록은 page를 1씩 늘려 조회합니다.")
     @ApiResponse(responseCode = "200", description = "조회 완료",
             content = @Content(mediaType = "application/json",
                     array = @ArraySchema(schema = @Schema(implementation = Response.class))))
-    public List<Response> findAll() {
-        return communityPostService.findAll();
+    public List<Response> findAll(@RequestParam(defaultValue = "0") int page,
+                                  @RequestParam(defaultValue = "20") int size) {
+        return communityPostService.findAll(page, size);
     }
 
     @GetMapping("/{id}")

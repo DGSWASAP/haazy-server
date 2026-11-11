@@ -1,5 +1,7 @@
 package com.haazy.org.backend.point;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -268,7 +270,7 @@ class SignupPointIntegrationTest {
 
     @Test
     void swaggerDocumentsSignupBonusAndFailureContracts() throws Exception {
-        String spec = mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String spec = mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/auth/user/signup'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/auth/user/signup'].post.description").value(org.hamcrest.Matchers.containsString("HISTORY_UNKNOWN")))
                 .andExpect(jsonPath("$.paths['/auth/user/signup'].post.responses['400'].content['application/json'].schema['$ref']").value("#/components/schemas/ErrorResponse"))

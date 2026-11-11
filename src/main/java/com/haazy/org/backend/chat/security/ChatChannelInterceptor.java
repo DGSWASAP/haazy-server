@@ -4,6 +4,7 @@ import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.security.SharedRequestLimiter;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
@@ -13,7 +14,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
@@ -54,7 +54,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
     private final ChatSessionExpiry sessionExpiry;
     private final AccessSessionValidator accessSessions;
     private final ChatSendLimiter sendLimiter;
-    private final ChatRateLimiter subscribeLimiter = new ChatRateLimiter(20, 60);
+    private final ChatRateLimiter subscribeLimiter;
     private final ConcurrentHashMap<StompUser, Long> currentCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> membershipCache = new ConcurrentHashMap<>();
 
@@ -71,20 +71,23 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
                                   ChatRoomRepository chatRoomRepository,
                                   ChatSessionExpiry sessionExpiry,
                                   AccessSessionValidator accessSessions,
-                                  double sendPerSecond,int sendBurst) {
-        this(jwtProvider,userRepository,chatRoomRepository,sessionExpiry,accessSessions,new ChatSendLimiter(sendPerSecond,sendBurst));
+                                  double sendPerSecond, int sendBurst) {
+        this(jwtProvider, userRepository, chatRoomRepository, sessionExpiry, accessSessions,
+                new ChatSendLimiter(null, sendPerSecond, sendBurst), null);
     }
 
     @Autowired
-    public ChatChannelInterceptor(JwtProvider jwtProvider,UserRepository userRepository,
-                                  ChatRoomRepository chatRoomRepository,ChatSessionExpiry sessionExpiry,
-                                  AccessSessionValidator accessSessions,ChatSendLimiter sendLimiter) {
+    public ChatChannelInterceptor(JwtProvider jwtProvider, UserRepository userRepository,
+                                  ChatRoomRepository chatRoomRepository, ChatSessionExpiry sessionExpiry,
+                                  AccessSessionValidator accessSessions, ChatSendLimiter sendLimiter,
+                                  SharedRequestLimiter shared) {
         this.jwtProvider = jwtProvider;
         this.userRepository = userRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.sessionExpiry = sessionExpiry;
         this.accessSessions = accessSessions;
         this.sendLimiter = sendLimiter;
+        this.subscribeLimiter = new ChatRateLimiter(20, 60, shared, "chat.subscribe");
     }
 
     @Override
@@ -110,6 +113,9 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
 
         if (!user.expiresAt().isAfter(Instant.now())) {
             throw new MessagingException("인증이 만료되었습니다.");
+        }
+        if (accessor.getSessionId() != null && !sessionExpiry.canExchange(accessor.getSessionId())) {
+            throw new MessagingException("인증 상태를 확인할 수 없습니다. 다시 연결해 주세요.");
         }
         if (StompCommand.SUBSCRIBE.equals(command)) {
             if (!subscribeLimiter.tryAcquire(user.id())) {

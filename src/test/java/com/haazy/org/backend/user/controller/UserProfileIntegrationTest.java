@@ -1,5 +1,7 @@
 package com.haazy.org.backend.user.controller;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -313,7 +315,7 @@ class UserProfileIntegrationTest {
 
     @Test
     void swaggerGroupsProfileAndHistoryEndpointsUnderMyPage() throws Exception {
-        mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/users/me'].get.tags").value(contains("마이페이지")))
                 .andExpect(jsonPath("$.paths['/api/users/me'].patch.tags").value(contains("마이페이지")))
                 .andExpect(jsonPath("$.paths['/api/users/me/password'].patch.tags").value(contains("마이페이지")))

@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -63,11 +64,12 @@ public class LostItemController {
     }
 
     @GetMapping
-    @Operation(summary = "분실물·습득물 게시글 전체 조회", description = "createdAt 내림차순, 같은 시각이면 id 내림차순으로 전체 배열을 반환합니다. 페이지 구분은 없습니다. 사진은 첨부 시각·id 오름차순의 메타데이터 배열이며 없으면 photos: []입니다. 사진 바이트는 각 url에서 Bearer 인증으로 조회합니다.")
+    @Operation(summary = "분실물·습득물 게시글 목록 조회", description = "createdAt·id 내림차순 배열을 반환합니다. page는 0부터, size는 기본 20·최대 100입니다. 다음 목록은 page를 1씩 늘려 조회합니다. 사진은 메타데이터만 포함하며 없으면 photos: []입니다. 사진 바이트는 각 url에서 Bearer 인증으로 조회합니다.")
     @ApiResponse(responseCode = "200", description = "조회 완료",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = Response.class))))
-    public List<Response> findAll() {
-        return lostItemService.findAll();
+    public List<Response> findAll(@RequestParam(defaultValue = "0") int page,
+                                  @RequestParam(defaultValue = "20") int size) {
+        return lostItemService.findAll(page, size);
     }
 
     @GetMapping("/{id}")

@@ -1,0 +1,21 @@
+package com.haazy.org.backend.errand.repository;
+
+import com.haazy.org.backend.errand.entity.ErrandApplication;
+import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.ApplicationStatus;
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.*;
+import org.springframework.data.repository.query.Param;
+
+public interface ErrandApplicationRepository extends JpaRepository<ErrandApplication,Long> {
+    Optional<ErrandApplication> findByIdAndErrand_Id(Long id,Long errandId);
+    Optional<ErrandApplication> findByErrand_IdAndApplicantIdAndStatus(Long errandId,Long applicantId,ApplicationStatus status);
+    @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByErrand_Id(Long errandId,Pageable page);
+    @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByApplicantId(Long applicantId,Pageable page);
+    @Modifying(flushAutomatically=true)
+    @Query("update ErrandApplication a set a.status=:rejected,a.activeKey=null,a.updatedAt=:now where a.errand.id=:errandId and a.status=:applied")
+    int rejectPending(@Param("errandId")Long errandId,@Param("applied")ApplicationStatus applied,
+                      @Param("rejected")ApplicationStatus rejected,@Param("now")Instant now);
+}

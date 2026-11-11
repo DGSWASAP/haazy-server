@@ -31,7 +31,7 @@ public class PublicUserProfileController {
     private final UserProfileService profiles;
 
     @GetMapping
-    @Operation(summary = "회원 공개 프로필 조회", description = "로그인한 회원이 사용자 ID로 공개 프로필을 조회합니다. 닉네임·등급·기본 이미지 ID·자기소개·포인트 잔액·완료 수행 건수·현재 커뮤니티 글 수와 해당 회원이 작성한 모집 중 심부름을 반환합니다. 실명·이메일·연락처·인증정보는 포함하지 않습니다. 심부름은 MATCHING 상태만 작성 시각·ID 내림차순으로 조회합니다. page는 0부터, size는 기본 20·최대 100입니다. 전체 활동 집계는 페이지에 영향받지 않습니다. 빈 목록은 content: []이며 소개가 없으면 빈 문자열입니다.")
+    @Operation(summary = "회원 공개 프로필 조회", description = "로그인한 회원이 사용자 ID로 공개 프로필을 조회합니다. 닉네임·등급·기본 이미지 ID·자기소개·포인트 잔액·완료 수행 건수·현재 커뮤니티 글 수와 해당 회원이 작성한 모집 중 심부름을 반환합니다. 실명·이메일·연락처·인증정보는 포함하지 않습니다. 심부름은 MATCHING 상태만 작성 시각·ID 내림차순으로 조회하며 각 글의 photos에 활성 사진 메타데이터를 제공합니다. 사진이 없으면 []이며 url 조회에도 Bearer 헤더가 필요합니다. page는 0부터, size는 기본 20·최대 100입니다. 전체 활동 집계는 페이지에 영향받지 않습니다. 빈 목록은 content: []이며 소개가 없으면 빈 문자열입니다.")
     @ApiResponse(responseCode = "200", description = "공개 프로필과 모집 중 심부름 페이지",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = Response.class)))
     @ApiResponse(responseCode = "400", description = "잘못된 사용자 ID 또는 페이지 조건(VALIDATION_FAILED)",

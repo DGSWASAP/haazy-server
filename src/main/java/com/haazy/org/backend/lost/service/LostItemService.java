@@ -2,6 +2,7 @@ package com.haazy.org.backend.lost.service;
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.common.BoardLimits;
 import com.haazy.org.backend.lost.dto.LostItemDto.CreateRequest;
 import com.haazy.org.backend.lost.dto.LostItemDto.CategoryResponse;
 import com.haazy.org.backend.lost.dto.LostItemDto.Response;
@@ -16,7 +17,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,8 +56,8 @@ public class LostItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<Response> findAll() {
-        List<LostItem> items = lostItemRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    public List<Response> findAll(int page, int size) {
+        List<LostItem> items = lostItemRepository.findAll(BoardLimits.page(page, size)).getContent();
         if (items.isEmpty()) return List.of();
         var groupedPhotos = photos.findMetadataForItems(items.stream().map(LostItem::getId).toList()).stream()
                 .collect(Collectors.groupingBy(LostItemPhotoRepository.Metadata::getLostItemId,

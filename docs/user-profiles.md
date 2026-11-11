@@ -28,11 +28,11 @@
   "introduction": "안녕하세요!",
   "completedErrandCount": 2,
   "communityPostCount": 3,
-  "permissions": {"canManageUsers": false}
+  "permissions": {"canManageUsers": false, "canReviewErrands": false}
 }
 ```
 
-`permissions.canManageUsers`는 저장된 현재 등급이 `ADMIN`일 때만 `true`다. 등급·권한을 수정 요청으로 바꿀 수 없다.
+`permissions.canManageUsers`는 저장된 현재 등급이 `ADMIN`일 때만 `true`다. `errand-flow`에서는 같은 관리자 역할 표시인 `canReviewErrands`도 제공한다. 본인이 당사자인 사건의 판정 금지 같은 건별 제약은 심부름 진행 응답의 권한을 따른다. 등급·권한을 수정 요청으로 바꿀 수 없다.
 
 `PATCH /api/users/me`는 기존 이름·닉네임 변경 형식과 호환된다. 네 필드 중 변경할 값만 보낸다. 성공하면 `200`과 최신 본인 프로필을 반환한다.
 
@@ -79,7 +79,8 @@
         "content": "점심시간에 부탁드립니다.",
         "price": 100,
         "status": "MATCHING",
-        "createdAt": "2026-11-09T12:00:00"
+        "createdAt": "2026-11-09T12:00:00",
+        "photos": []
       }
     ],
     "page": 0,
@@ -102,7 +103,7 @@
 
 현재 완료된 수행 기록이 없으면 `completedErrandCount`는 실제 DB 기준 0이다. 전체 심부름 이력 수를 완료 수행 건수로 대신 사용하지 않는다. `pointBalance`는 확정 원장 합계이며 보관액·지급 대기액을 구분한 값이 아니다. `point-stats` 변경에서는 별도 `GET /api/points/me/summary`로 보관액·가용액·지급 대기액을 제공한다. 자세한 계약과 아직 남은 심부름 승인 흐름은 [통계·포인트 보관 문서](point-stats.md)를 따른다.
 
-`page`는 0부터 시작하고 기본 0, `size`는 기본 20·최소 1·최대 100이다. 모집 중 심부름을 `createdAt` 내림차순, 같은 시각이면 `id` 내림차순으로 정렬한다. 페이지 조건은 심부름 목록에만 적용하며 프로필의 전체 집계에는 영향을 주지 않는다. 마지막 페이지 뒤를 요청하면 빈 `content`와 실제 전체 개수를 반환한다.
+`page`는 0부터 시작하고 기본 0, `size`는 기본 20·최소 1·최대 100이다. 모집 중 심부름을 `createdAt` 내림차순, 같은 시각이면 `id` 내림차순으로 정렬한다. 페이지 조건은 심부름 목록에만 적용하며 프로필의 전체 집계에는 영향을 주지 않는다. 마지막 페이지 뒤를 요청하면 빈 `content`와 실제 전체 개수를 반환한다. 각 심부름의 `photos`에는 활성 사진 메타데이터가 생성 시각·ID 오름차순으로 들어가며, 없으면 `[]`다. 사진 조회에도 Bearer 헤더를 사용한다. [심부름 사진 계약](errand-photos.md)을 따른다.
 
 모집 중인 글이 없으면 `content: []`, `totalElements: 0`, `totalPages: 0`, `hasNext: false`다. 소개가 없으면 `introduction: ""`다.
 

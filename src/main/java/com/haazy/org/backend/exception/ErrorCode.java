@@ -19,6 +19,7 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_EXPIRED", "인증번호가 만료되었습니다. 다시 요청해주세요."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "EMAIL_VERIFICATION_REQUIRED", "이메일 인증을 완료해주세요."),
     AUTH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
+    SECURITY_STATE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "SECURITY_STATE_UNAVAILABLE", "현재 인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_VERIFICATION_RATE_LIMITED", "인증번호는 1분 후 다시 요청할 수 있습니다."),
 
     AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "AI 글쓰기를 사용할 수 없습니다. 서버의 API 설정을 확인하거나 잠시 후 다시 시도해주세요."),
@@ -53,6 +54,9 @@ public enum ErrorCode {
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CATEGORY_NOT_FOUND", "카테고리를 찾을 수 없습니다."),
     ERRAND_ACCESS_DENIED(HttpStatus.FORBIDDEN, "ERRAND_ACCESS_DENIED", "해당 심부름에 접근할 권한이 없습니다."),
     ERRAND_NOT_EDITABLE(HttpStatus.BAD_REQUEST, "ERRAND_NOT_EDITABLE", "현재 상태에서는 심부름을 수정할 수 없습니다."),
+    ERRAND_PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND, "ERRAND_PHOTO_NOT_FOUND", "심부름 사진을 찾을 수 없습니다."),
+    ERRAND_PHOTO_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "ERRAND_PHOTO_LIMIT_EXCEEDED", "심부름 사진은 게시글당 최대 5장까지 첨부할 수 있습니다."),
+    ERRAND_PHOTO_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ERRAND_PHOTO_REQUEST_CONFLICT", "같은 업로드 요청 ID로 사진을 변경하거나 삭제된 사진을 다시 올릴 수 없습니다."),
     LOST_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "LOST_ITEM_NOT_FOUND", "분실물 게시글을 찾을 수 없습니다."),
     LOST_ITEM_ACCESS_DENIED(HttpStatus.FORBIDDEN, "LOST_ITEM_ACCESS_DENIED", "분실물 게시글 작성자만 수정하거나 삭제할 수 있습니다."),
     LOST_ITEM_STATE_CONFLICT(HttpStatus.CONFLICT, "LOST_ITEM_STATE_CONFLICT", "현재 분실물 게시글 상태에서는 요청을 처리할 수 없습니다."),
@@ -64,8 +68,14 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "지원하지 않는 요청 Content-Type입니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "지원하지 않는 요청 메서드입니다."),
     INSUFFICIENT_POINTS(HttpStatus.CONFLICT, "INSUFFICIENT_POINTS", "사용 가능한 포인트가 부족합니다."),
+    ERRAND_STATE_CONFLICT(HttpStatus.CONFLICT, "ERRAND_STATE_CONFLICT", "현재 심부름 단계에서는 처리할 수 없습니다."),
+    ERRAND_APPLICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "ERRAND_APPLICATION_NOT_FOUND", "신청 내역을 찾을 수 없습니다."),
+    ERRAND_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "ERRAND_ACTION_NOT_FOUND", "완료·취소 요청을 찾을 수 없습니다."),
+    ERRAND_REVIEW_REQUIRED(HttpStatus.CONFLICT, "ERRAND_REVIEW_REQUIRED", "운영자 검토 단계에서는 당사자가 정산할 수 없습니다. 의견을 제출해주세요."),
+    ERRAND_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ERRAND_REQUEST_CONFLICT", "같은 요청 ID로 내용을 변경할 수 없습니다."),
     POINT_HOLD_NOT_FOUND(HttpStatus.NOT_FOUND, "POINT_HOLD_NOT_FOUND", "심부름의 포인트 보관 기록이 없습니다."),
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
+    WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "포인트 잔액을 다시 확인해 주세요."),
     USER_HAS_RESERVED_POINTS(HttpStatus.CONFLICT, "USER_HAS_RESERVED_POINTS", "포인트 보관·지급 대기 중인 심부름이 있어 회원을 삭제할 수 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
