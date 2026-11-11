@@ -73,12 +73,10 @@ public class ChatMessageController {
     /**
      * 오류 알림.
      * - /user/queue/chat.error : 발신자 본인에게만 전달 (권장)
-     * - /topic/chat.error      : 기존 클라이언트 호환용 전체 방송. 프론트가 위 경로로 옮겨 가면 제거한다.
      */
     private void sendError(String sender, Long chatRoomId, String message) {
         ChatMessageResponseDto dto = new ChatMessageResponseDto(null, chatRoomId, "system", message, null);
         messagingTemplate.convertAndSendToUser(sender, "/queue/chat.error", dto);
-        messagingTemplate.convertAndSend("/topic/chat.error", dto);
     }
 
     // ── HTTP REST ─────────────────────────────────────────────────────────────

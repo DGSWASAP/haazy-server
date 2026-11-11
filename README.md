@@ -1,6 +1,7 @@
 # haazy-server
 
 보안 점검 22개 항목의 반영 상태와 API 변경 사항은 [보안 수정 안내](docs/security-remediation.md)를 참고합니다.
+분산 요청 제한과 채팅 세션·의존성 보완의 배포 절차는 [후속 보안 수정 안내](docs/security-followup.md)를 참고합니다.
 
 ## DB 마이그레이션
 
@@ -22,6 +23,7 @@
   이전 기본값이나 노출된 비밀값을 사용 중이면 배포 전에 교체합니다. JWT 키를 교체하면 기존 액세스 토큰이 무효화됩니다.
 - `JPA_DDL_AUTO=validate`인 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
   `docs/sql/chat-history-access.sql`, `docs/sql/auth-session-cleanup.sql`을 순서대로 적용합니다. 마지막 스크립트는 앱을 중지한 상태에서 실행합니다.
+  이번 버전 시작 전에는 `docs/sql/shared-security-rate-limits.sql`도 적용해야 합니다.
   비밀번호나 사용자 등급이 바뀌면 이전 액세스·리프레시 토큰이 무효화되고 활성 채팅 연결이 종료됩니다.
   사용자 삭제 시에도 활성 채팅 연결을 종료합니다. 계정당 세션은 최대 5개이며, 초과 로그인 시 가장 먼저 발급된 세션이 종료됩니다.
   만료·무효화된 세션과 만료된 리프레시 토큰 재사용 기록은 주기적으로 정리합니다.
@@ -30,7 +32,7 @@
   각각 계정별 5회, 두 API를 합해 IP별 60회로 제한합니다. 모두 10분 기준입니다.
   이미 가입한 이메일로 인증메일을 요청하면 `409 DUPLICATE_EMAIL`을 반환합니다.
   Google 로그인·연동에는 `@dgsw.hs.kr` 이메일과 학교 Google Workspace 도메인이 필요합니다.
-  제한은 서버 프로세스별로 적용됩니다. 프록시 뒤에서는 실제 접속 주소를 `X-Real-IP`로 덮어쓰는
+  인증·채팅 요청 제한은 공유 DB를 통해 서버 간 합산 적용합니다. 프록시 뒤에서는 실제 접속 주소를 `X-Real-IP`로 덮어쓰는
   프록시의 직접 연결 IP를 `AUTH_TRUSTED_PROXY`에 설정합니다. 여러 IP는 쉼표로 구분하며, 설정된 프록시의 단일 IP 헤더만 신뢰합니다.
   설정을 비워두면 서버와 직접 연결한 상대의 IP를 사용합니다.
 - Mailcow 내부 SMTP처럼 인증 없이 접속하도록 제한된 SMTP 경로에서는
@@ -50,7 +52,9 @@
   현재 참여자가 초대할 수 있으며, 처음 초대한 참여자가 생성자로 기록됩니다.
 - `GET /api/chat/rooms/{id}/messages`는 최신 500건을 시간 오름차순으로 반환합니다.
   `limit`은 최대 1000이며, 이전 대화는 응답의 첫 메시지 ID를 `beforeId`로 전달해 조회합니다.
-- 오류는 발신자의 `/user/queue/chat.error`에서 받습니다. 기존 `/topic/chat.error`도
-  호환을 위해 유지하므로 프론트가 개인 오류 큐로 전환되면 전체 오류 방송을 제거합니다.
+- 오류는 발신자의 `/user/queue/chat.error`에서만 받습니다. `/topic/chat.error`의 전송과 구독은 차단합니다.
+  프론트의 기존 공용 오류 구독은 배포 전에 개인 오류 큐로 전환해야 합니다.
+- 공유 DB 세션 검사는 기본 500ms 주기입니다. 마지막 확인이 1초 이상 지났거나 검사가 실패하면
+  송수신을 차단합니다. DB가 느리거나 장애가 나면 채팅 연결이 종료될 수 있으므로 정상화 후 재연결합니다.
 - 송신 버퍼, 미인증 연결 수와 전송 속도는 `.env.example`의 `CHAT_WS_*`, `CHAT_SEND_*`로
   조정할 수 있습니다. 기본값은 `src/main/resources/application.yml`에 정의되어 있습니다.
