@@ -1,6 +1,7 @@
 package com.haazy.org.backend.point;
 
 import static org.assertj.core.api.Assertions.*;
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -321,6 +322,34 @@ class PointFundingIntegrationTest {
     }
 
     @Test
+    void priceOnlyPatchPreservesTextAndKeepsTheReservationAtomic() throws Exception {
+        credit(owner, 5000);
+        Long id = create(1200);
+        Errand original = errands.findById(id).orElseThrow();
+        String originalContent = original.getContent();
+        String originalTitle = original.getTitle();
+
+        mvc.perform(auth(patch("/api/errands/" + id)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":1800}"))
+                .andExpect(status().isNoContent());
+        Errand changed = errands.findById(id).orElseThrow();
+        assertThat(changed.getContent()).isEqualTo(originalContent);
+        assertThat(changed.getTitle()).isEqualTo(originalTitle);
+        assertThat(changed.getPrice()).isEqualTo(1800);
+        assertThat(holds.findByErrandId(id).orElseThrow().getAmount()).isEqualTo(1800);
+        assertThat(summaries.getSummary(owner.getId()).availableBalance()).isEqualTo(3200);
+
+        mvc.perform(auth(patch("/api/errands/" + id)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":6000,\"content\":null}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_POINTS"));
+        Errand unchanged = errands.findById(id).orElseThrow();
+        assertThat(unchanged.getContent()).isEqualTo(originalContent);
+        assertThat(unchanged.getPrice()).isEqualTo(1800);
+        assertThat(holds.findByErrandId(id).orElseThrow().getAmount()).isEqualTo(1800);
+        assertThat(ledger.balance(owner.getId())).isEqualTo(5000);
+    }
+
+    @Test
     void legacyUnfundedAssignmentsAreUnknownRatherThanInventedPendingRewards() throws Exception {
         credit(owner,5000);
         Errand legacy=errands.saveAndFlush(new Errand(owner.getId(),1L,"이전 글","내용",900));
@@ -419,7 +448,7 @@ class PointFundingIntegrationTest {
 
     @Test
     void openApiDescribesSummaryAndItsAuthentication() throws Exception {
-        String spec=mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String spec=mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/points/me/summary'].get.responses['200'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/PointSummaryResponse"))
                 .andExpect(jsonPath("$.paths['/api/points/me/summary'].get.responses['401'].content['application/json'].schema['$ref']")
