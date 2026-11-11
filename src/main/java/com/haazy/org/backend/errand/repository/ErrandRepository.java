@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 
 public interface ErrandRepository extends JpaRepository<Errand, Long> {
@@ -35,6 +36,13 @@ public interface ErrandRepository extends JpaRepository<Errand, Long> {
             @Param("keyword") String keyword,
             Pageable pageable
     );
+
+    @Query("""
+            select distinct e.status from Errand e
+            where (e.requesterId = :userId or e.performerId = :userId)
+              and e.status not in ('COMPLETED', 'CANCELLED')
+            """)
+    List<String> findUnfinishedStatusesForUser(@Param("userId") Long userId);
 
     Page<Errand> findByRequesterId(Long requesterId, Pageable pageable);
 

@@ -19,6 +19,7 @@ import com.haazy.org.backend.lost.repository.LostItemRepository;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.*;
+import com.haazy.org.backend.support.ApiDocumentationAuth;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -261,7 +262,9 @@ class ChatSyncIntegrationTest {
                 .param("requestId",UUID.randomUUID().toString()).header("Authorization",token(owner))).andExpect(status().isBadRequest());
     }
     @Test void swaggerPublishesSecuritySchemasAndPhotoJsonErrors() throws Exception {
-        String api=mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String api = mvc.perform(get("/v3/api-docs/haazy")
+                        .header("Authorization", ApiDocumentationAuth.adminBearer(users, jwt)))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/messages/sync'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/messages/{messageId}/photo'].get.responses['403'].content['application/json'].schema['$ref']").value("#/components/schemas/ErrorResponse"))
                 .andExpect(jsonPath("$.paths['/api/chat/rooms/{id}/photos'].post.requestBody.content['multipart/form-data'].schema['$ref']").value("#/components/schemas/ChatPhotoUploadRequest"))

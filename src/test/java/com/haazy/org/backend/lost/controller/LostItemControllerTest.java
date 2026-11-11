@@ -111,7 +111,7 @@ class LostItemControllerTest {
 
     @Test
     void returnsItemList() throws Exception {
-        when(service.findAll()).thenReturn(List.of(response()));
+        when(service.findAll(0, 20)).thenReturn(List.of(response()));
 
         mockMvc.perform(get("/lost/items"))
                 .andExpect(status().isOk())
