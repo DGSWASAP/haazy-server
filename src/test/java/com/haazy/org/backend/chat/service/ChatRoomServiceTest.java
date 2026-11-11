@@ -1,166 +1,89 @@
 package com.haazy.org.backend.chat.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
+import static org.assertj.core.api.Assertions.*;
 import com.haazy.org.backend.chat.dto.ChatRoomDto;
 import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.repository.ChatRoomRepository;
-import com.haazy.org.backend.exception.BusinessException;
-import com.haazy.org.backend.exception.ErrorCode;
-import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.exception.*;
+import com.haazy.org.backend.user.entity.*;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
-@ExtendWith(MockitoExtension.class)
+@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:chat-room-compat;MODE=MariaDB;DB_CLOSE_DELAY=-1")
 class ChatRoomServiceTest {
-
-    @Mock
-    private ChatRoomRepository rooms;
-    @Mock
-    private UserRepository users;
-
-    private ChatRoomService service;
-
-    @BeforeEach
-    void setUp() {
-        service = new ChatRoomService(rooms, users);
+    @Autowired ChatRoomService service;
+    @Autowired ChatRoomRepository rooms;
+    @Autowired UserRepository users;
+    User owner,member,third,invited;
+    @BeforeEach void seed() {owner=user();member=user();third=user();invited=user();}
+    @Test void roomWithoutAnyOtherParticipantIsRejected() {
+        long before=rooms.count();
+        for(Set<String> participants:List.of(Set.<String>of(),Set.of(owner.getEmail().toUpperCase(Locale.ROOT)+" ")))
+            assertThatThrownBy(()->service.createRoom(new ChatRoomDto.CreateRequest("혼자",participants),owner.getEmail()))
+                    .isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        assertThatThrownBy(()->service.createRoom(new ChatRoomDto.CreateRequest("혼자",null),owner.getEmail())).isInstanceOf(BusinessException.class);
+        assertThat(rooms.count()).isEqualTo(before);
     }
-
-    @Test
-    void roomWithoutAnyOtherParticipantIsRejected() {
-        assertThatThrownBy(() -> service.createRoom(new ChatRoomDto.CreateRequest("혼자", Set.of()), "a@x.com"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
-        assertThatThrownBy(() -> service.createRoom(new ChatRoomDto.CreateRequest("혼자", null), "a@x.com"))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.createRoom(new ChatRoomDto.CreateRequest("혼자", Set.of("A@x.com ")), "a@x.com"))
-                .isInstanceOf(BusinessException.class);
-        verify(rooms, never()).save(any());
+    @Test void nonexistentParticipantIsRejected() {
+        long before=rooms.count();String ghost="ghost-"+UUID.randomUUID()+"@x.test";
+        assertThatThrownBy(()->service.createRoom(new ChatRoomDto.CreateRequest("유령",Set.of(ghost)),owner.getEmail())).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->service.createRoom(new ChatRoomDto.CreateRequest("유령그룹",Set.of(member.getEmail(),ghost)),owner.getEmail())).isInstanceOf(BusinessException.class);
+        assertThat(rooms.count()).isEqualTo(before);
     }
-
-    @Test
-    void nonexistentParticipantIsRejected() {
-        when(users.findAllByEmailInForUpdate(any())).thenReturn(List.of(user("a@x.com")));
-        when(users.findExistingEmails(any())).thenReturn(List.of("b@x.com"));
-
-        assertThatThrownBy(() -> service.createRoom(new ChatRoomDto.CreateRequest("유령", Set.of("ghost@x.com")), "a@x.com"))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.createRoom(
-                new ChatRoomDto.CreateRequest("유령그룹", Set.of("b@x.com", "ghost@x.com")), "a@x.com"))
-                .isInstanceOf(BusinessException.class);
-        verify(rooms, never()).save(any());
+    @Test void participantEmailsAreNormalizedBeforeLookupAndStorage() {
+        var created=service.createRoom(new ChatRoomDto.CreateRequest(" 둘만의 방 ",Set.of(" "+member.getEmail().toUpperCase(Locale.ROOT)+" ")),owner.getEmail());
+        assertThat(created.participants()).containsExactlyInAnyOrder(owner.getEmail(),member.getEmail());
+        assertThat(created.name()).isEqualTo("둘만의 방");
+        assertThat(rooms.findById(created.id()).orElseThrow().getCreatorUserId()).isEqualTo(owner.getId());
     }
-
-    @Test
-    void participantEmailsAreNormalizedBeforeLookupAndStorage() {
-        when(users.findAllByEmailInForUpdate(any())).thenReturn(List.of(user("a@x.com"), user("b@x.com")));
-        when(rooms.findDirectRoom("a@x.com", "b@x.com")).thenReturn(Optional.empty());
-        when(rooms.save(any(ChatRoom.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        service.createRoom(new ChatRoomDto.CreateRequest(" 둘만의 방 ", Set.of(" B@X.com ")), "a@x.com");
-
-        ArgumentCaptor<ChatRoom> saved = ArgumentCaptor.forClass(ChatRoom.class);
-        verify(rooms).save(saved.capture());
-        assertThat(saved.getValue().getParticipants()).containsExactlyInAnyOrder("a@x.com", "b@x.com");
-        assertThat(saved.getValue().getName()).isEqualTo("둘만의 방");
-        assertThat(saved.getValue().getCreatorEmail()).isEqualTo("a@x.com");
+    @Test void roomNamesWithScriptsOrControlCharactersAreRejected() {
+        long before=rooms.count();
+        for(String name:List.of("<script>alert(1)</script>","a\u0000b","line\nbreak","rtl\u202Eoverride","   "))
+            assertThatThrownBy(()->service.createRoom(new ChatRoomDto.CreateRequest(name,Set.of(member.getEmail())),owner.getEmail())).isInstanceOf(BusinessException.class);
+        assertThat(rooms.count()).isEqualTo(before);
     }
-
-    @Test
-    void roomNamesWithScriptsOrControlCharactersAreRejected() {
-        for (String name : List.of("<script>alert(1)</script>", "a\u0000b", "line\nbreak", "rtl‮override", "   ")) {
-            assertThatThrownBy(() -> service.createRoom(new ChatRoomDto.CreateRequest(name, Set.of("b@x.com")), "a@x.com"))
-                    .isInstanceOf(BusinessException.class);
-        }
-        verify(rooms, never()).save(any());
+    @Test void emojiRoomNamesStillWork() {
+        String name="👨‍👩‍👧 가족방 ❤️";
+        assertThat(service.createRoom(new ChatRoomDto.CreateRequest(name,Set.of(member.getEmail())),owner.getEmail()).name()).isEqualTo(name);
     }
-
-    @Test
-    void emojiRoomNamesStillWork() {
-        assertThat(ChatRoomDto.NAME_PATTERN.matcher("👨‍👩‍👧 가족방 ❤️").matches()).isTrue();
-        assertThat(ChatRoomDto.NAME_PATTERN.matcher("<b>x</b>").matches()).isFalse();
+    @Test void creatorCanInviteIntoADirectRoomAndItBecomesAGroup() {
+        Long id=service.direct(owner.getId(),member.getId()).id();
+        var expanded=service.addParticipant(id,invited.getEmail(),owner.getEmail());
+        assertThat(expanded.kind()).isEqualTo(ChatRoom.Kind.GROUP);
+        assertThat(expanded.participantIds()).containsExactlyInAnyOrder(owner.getId(),member.getId(),invited.getId());
+        assertThat(rooms.findById(id).orElseThrow().getDirectKey()).isNull();
+        assertThat(service.direct(owner.getId(),member.getId()).id()).isNotEqualTo(id);
     }
-
-    @Test
-    void creatorCanInviteIntoADirectRoomAndItBecomesAGroup() {
-        ChatRoom direct = room("a@x.com", "a@x.com", "b@x.com");
-        when(rooms.findByIdForUpdate(1L)).thenReturn(Optional.of(direct));
-        when(users.existsByEmail("c@x.com")).thenReturn(true);
-
-        service.addParticipant(1L, " C@x.com ", "a@x.com");
-
-        assertThat(direct.getParticipants()).containsExactlyInAnyOrder("a@x.com", "b@x.com", "c@x.com");
-        assertThat(direct.getHistoryCutoffs()).containsKey("c@x.com");
+    @Test void nonCreatorCannotInviteIntoARoomThatHasACreator() {
+        Long id=service.createRoom(new ChatRoomDto.CreateRequest("그룹",Set.of(member.getEmail(),third.getEmail())),owner.getEmail()).id();
+        assertThatThrownBy(()->service.addParticipant(id,invited.getEmail(),member.getEmail()))
+                .isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
     }
-
-    @Test
-    void nonCreatorCannotInviteIntoARoomThatHasACreator() {
-        ChatRoom group = room("a@x.com", "a@x.com", "b@x.com", "c@x.com");
-        when(rooms.findByIdForUpdate(1L)).thenReturn(Optional.of(group));
-
-        assertThatThrownBy(() -> service.addParticipant(1L, "d@x.com", "b@x.com"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    @Test void anyParticipantCanInviteIntoALegacyRoomAndBecomesItsCreator() {
+        Long id=legacy();service.addParticipant(id,invited.getEmail(),member.getEmail());
+        var saved=rooms.findById(id).orElseThrow();
+        assertThat(saved.getCreatorEmail()).isEqualTo(member.getEmail());assertThat(saved.getCreatorUserId()).isEqualTo(member.getId());
+        assertThat(service.getRoom(id,member.getId()).participantIds()).contains(invited.getId());
     }
-
-    @Test
-    void anyParticipantCanInviteIntoALegacyRoomAndBecomesItsCreator() {
-        ChatRoom legacy = room(null, "a@x.com", "b@x.com", "c@x.com");
-        when(rooms.findByIdForUpdate(1L)).thenReturn(Optional.of(legacy));
-        when(users.existsByEmail("d@x.com")).thenReturn(true);
-
-        service.addParticipant(1L, "d@x.com", "b@x.com");
-
-        assertThat(legacy.getParticipants()).contains("d@x.com");
-        assertThat(legacy.getCreatorEmail()).isEqualTo("b@x.com");
+    @Test void outsiderCannotInviteIntoALegacyRoom() {
+        Long id=legacy();
+        assertThatThrownBy(()->service.addParticipant(id,invited.getEmail(),third.getEmail()))
+                .isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(rooms.findById(id).orElseThrow().getCreatorUserId()).isNull();
     }
-
-    @Test
-    void outsiderCannotInviteIntoALegacyRoom() {
-        ChatRoom legacy = room(null, "a@x.com", "b@x.com");
-        when(rooms.findByIdForUpdate(1L)).thenReturn(Optional.of(legacy));
-
-        assertThatThrownBy(() -> service.addParticipant(1L, "d@x.com", "eve@x.com"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-        assertThat(legacy.getCreatorEmail()).isNull();
+    @Test void existingDirectRoomIsReusedFromBothDirectionsWithoutChangingItsCreator() {
+        Long id=service.direct(owner.getId(),member.getId()).id();long before=rooms.count();
+        assertThat(service.direct(member.getId(),owner.getId()).id()).isEqualTo(id);
+        assertThat(rooms.count()).isEqualTo(before);assertThat(rooms.findById(id).orElseThrow().getCreatorUserId()).isEqualTo(owner.getId());
     }
-
-    @Test
-    void directRoomCreationLocksBothUsersBeforeLookingForAnExistingRoom() {
-        when(users.findAllByEmailInForUpdate(any())).thenReturn(List.of(user("a@x.com"), user("b@x.com")));
-        ChatRoom existing = room("a@x.com", "a@x.com", "b@x.com");
-        when(rooms.findDirectRoom("a@x.com", "b@x.com")).thenReturn(Optional.of(existing));
-
-        service.createRoom(new ChatRoomDto.CreateRequest("dm", Set.of("b@x.com")), "a@x.com");
-
-        var order = org.mockito.Mockito.inOrder(users, rooms);
-        order.verify(users).findAllByEmailInForUpdate(any());
-        order.verify(rooms).findDirectRoom("a@x.com", "b@x.com");
-        verify(rooms, never()).save(any());
+    Long legacy() {
+        var room=ChatRoom.builder().name("과거 그룹").participants(new HashSet<>(Set.of(owner.getEmail(),member.getEmail())))
+                .createdAt(LocalDateTime.now()).build();
+        room.initialize(null,ChatRoom.Kind.GROUP,null,null,Set.of(owner.getId(),member.getId()));return rooms.saveAndFlush(room).getId();
     }
-
-    private static User user(String email) {
-        return User.builder().email(email).build();
-    }
-
-    private static ChatRoom room(String creator, String... participants) {
-        return ChatRoom.builder().name("room").participants(new HashSet<>(Set.of(participants)))
-                .creatorEmail(creator).createdAt(LocalDateTime.now()).build();
-    }
+    User user() {return users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@x.test").password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build());}
 }

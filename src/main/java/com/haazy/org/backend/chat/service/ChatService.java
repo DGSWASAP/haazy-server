@@ -1,58 +1,95 @@
 package com.haazy.org.backend.chat.service;
 
-import com.haazy.org.backend.chat.dto.ChatMessageRequestDto;
-import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
-import com.haazy.org.backend.chat.entity.ChatMessage;
-import com.haazy.org.backend.chat.exception.ChatRoomNotFoundException;
-import com.haazy.org.backend.chat.repository.ChatMessageRepository;
-import com.haazy.org.backend.chat.repository.ChatRoomRepository;
-import com.haazy.org.backend.exception.BusinessException;
-import com.haazy.org.backend.exception.ErrorCode;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import com.haazy.org.backend.chat.dto.*;
+import com.haazy.org.backend.chat.entity.*;
+import com.haazy.org.backend.chat.repository.*;
+import com.haazy.org.backend.exception.*;
+import com.haazy.org.backend.image.service.ImageProcessor.PreparedImage;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
 
-@Service
-@RequiredArgsConstructor
+@Service @RequiredArgsConstructor @Transactional(isolation=Isolation.READ_COMMITTED)
 public class ChatService {
+    private final ChatAccess access;
+    private final ChatMessageRepository messages;
+    private final ChatPhotoRepository photos;
+    private final UserRepository users;
+    private final ChatViews views;
+    private final ApplicationEventPublisher events;
 
-    private final ChatRoomRepository chatRoomRepository;
-    private final ChatMessageRepository chatMessageRepository;
-
-    /** STOMP 메시지 전송 — 저장 후 ResponseDto 반환 */
-    @Transactional
-    public ChatMessageResponseDto sendMessage(Long chatRoomId, ChatMessageRequestDto request) {
-        String content = normalizeContent(request == null ? null : request.content());
-        // 방 전체(참여자 컬렉션 포함)를 불러올 필요가 없으므로 존재 여부만 확인한다.
-        if (!chatRoomRepository.existsById(chatRoomId)) {
-            throw new ChatRoomNotFoundException(chatRoomId);
+    public ChatMessageResponseDto sendMessage(Long id,Long caller,ChatMessageRequestDto request) {
+        String content=normalizeContent(request==null?null:request.content());
+        var room=access.locked(id);access.member(room,caller);
+        String key=(request.requestId()==null?UUID.randomUUID():request.requestId()).toString();
+        var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,key);
+        if(previous.isPresent()) {
+            if(previous.get().getKind()!=ChatMessage.Kind.TEXT || !previous.get().getContent().equals(content))throw conflict();
+            return views.message(previous.get());
         }
-
-        ChatMessage chatMessage = ChatMessage.builder()
-                .chatRoomId(chatRoomId)
-                .content(content)
-                .sender(request.username())
-                .createdAt(LocalDateTime.now())
-                .build();
-
-        chatMessageRepository.save(chatMessage);
-        return ChatMessageResponseDto.fromEntity(chatMessage);
+        return save(room,caller,key,content,ChatMessage.Kind.TEXT,null);
     }
-
-    /** 공백뿐인 메시지와 길이 초과 메시지를 거부하고, 줄바꿈/탭을 제외한 제어 문자를 제거한다. */
+    public ChatMessageResponseDto sendPhoto(Long id,Long caller,UUID requestId,PreparedImage image) {
+        if(requestId==null)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        var room=access.locked(id);access.member(room,caller);
+        String hash=hash(image.bytes());
+        var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,requestId.toString());
+        if(previous.isPresent()) {
+            var photo=photos.findById(previous.get().getId()).orElseThrow(this::conflict);
+            if(previous.get().getKind()!=ChatMessage.Kind.PHOTO || photo.getDeletedAt()!=null || !photo.getImageHash().equals(hash))throw conflict();
+            return views.message(previous.get());
+        }
+        return save(room,caller,requestId.toString(),"",ChatMessage.Kind.PHOTO,image);
+    }
+    private ChatMessageResponseDto save(ChatRoom room,Long caller,String requestId,String content,ChatMessage.Kind kind,PreparedImage image) {
+        var user=users.findById(caller).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
+        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,user.getEmail(),requestId,content,kind,now()));
+        if(image!=null)photos.saveAndFlush(new ChatMessagePhoto(saved,hash(image.bytes()),image.bytes(),image.width(),image.height()));
+        room.recordMessage(saved.getId());
+        var response=views.message(saved);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
+    }
+    public ChatSyncDto.ReadReceipt markRead(Long id,Long caller,Long messageId) {
+        if(messageId==null || messageId<1)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        var room=access.locked(id);var member=access.member(room,caller);access.visible(room,caller,messageId);
+        boolean changed=member.markRead(messageId,now());
+        var receipt=new ChatSyncDto.ReadReceipt(id,caller,member.getLastReadMessageId(),member.getReadAt());
+        if(changed)events.publishEvent(new ChatRealtime.ReadCommitted(receipt));return receipt;
+    }
+    @Transactional(readOnly=true)
+    public byte[] downloadPhoto(Long id,Long messageId,Long caller) {
+        var room=access.room(id);access.visible(room,caller,messageId);
+        var photo=photos.findById(messageId).orElseThrow(()->new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
+        if(photo.getDeletedAt()!=null)throw new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND);
+        return photo.getImageBytes();
+    }
+    public ChatMessageResponseDto deletePhoto(Long id,Long messageId,Long caller) {
+        var room=access.locked(id);var message=access.visible(room,caller,messageId);
+        if(!Objects.equals(message.getSenderId(),caller))throw new BusinessException(ErrorCode.FORBIDDEN);
+        var photo=photos.findById(messageId).orElseThrow(()->new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
+        if(photo.getDeletedAt()==null) {
+            photo.remove(now());message.photoRemoved();photos.flush();
+            var response=views.message(message);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
+        }
+        return views.message(message);
+    }
+    private LocalDateTime now() {return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);}
     static String normalizeContent(String raw) {
-        if (raw == null) {
-            throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
-        }
-        String content = raw.replaceAll("[\\p{Cc}&&[^\\n\\t]]", "").strip();
-        if (content.isEmpty()) {
-            throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
-        }
-        if (content.length() > ChatMessage.MAX_CONTENT_LENGTH) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        }
+        if(raw==null)throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
+        String content=raw.replaceAll("[\\p{Cc}&&[^\\n\\t]]","").strip();
+        if(content.isEmpty())throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
+        if(content.length()>ChatMessage.MAX_CONTENT_LENGTH)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         return content;
+    }
+    private BusinessException conflict() {return new BusinessException(ErrorCode.CHAT_REQUEST_CONFLICT);}
+    private String hash(byte[] bytes) {
+        try {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(NoSuchAlgorithmException e) {throw new IllegalStateException(e);}
     }
 }

@@ -19,6 +19,19 @@ jobs:
     name: Test and build image
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    services:
+      security-db:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: haazy_security_ci
+          MARIADB_USER: security_ci
+          MARIADB_PASSWORD: ci-only-password
+          MARIADB_ROOT_PASSWORD: ci-only-root-password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=12
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,7 +50,19 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
       - name: Run tests and build executable JAR
-        run: bash ./gradlew --no-daemon clean test bootJar
+        env:
+          SECURITY_TEST_DB_URL: jdbc:mariadb://127.0.0.1:${{ job.services.security-db.ports[3306] }}/haazy_security_ci
+          SECURITY_TEST_DB_DRIVER: org.mariadb.jdbc.Driver
+          SECURITY_TEST_DB_USER: security_ci
+          SECURITY_TEST_DB_PASSWORD: ci-only-password
+          SECURITY_TEST_DB_DIALECT: org.hibernate.dialect.MariaDBDialect
+        run: bash ./gradlew --no-daemon clean test bootJar writeRuntimeDependencies
+
+      - name: Verify security check scripts
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Check known runtime dependency vulnerabilities
+        run: python3 scripts/audit_dependencies.py build/reports/security/runtime-dependencies.json --output build/reports/security/dependency-audit.json
 
       - name: Verify deployment helper safeguards
         run: python3 -m unittest discover -s docker/deploy/tests -v
@@ -102,3 +127,21 @@ jobs:
           set -euo pipefail
           sudo -n /usr/local/sbin/haazy-deploy \
             "$GITHUB_WORKSPACE/deploy-artifact" "$GITHUB_SHA"
+
+  verify-public-security:
+    name: Verify public security after deployment
+    needs: deploy
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out verification scripts on a hosted runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify HTTPS and anonymous documentation access
+        env:
+          PUBLIC_ORIGIN: ${{ vars.HAAZY_PUBLIC_ORIGIN || 'https://haazy-aws.duckdns.org' }}
+        run: python3 scripts/verify_public_security.py "$PUBLIC_ORIGIN"

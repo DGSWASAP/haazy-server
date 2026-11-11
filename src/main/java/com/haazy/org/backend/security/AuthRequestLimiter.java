@@ -29,13 +29,23 @@ public class AuthRequestLimiter {
     private final Map<Rule, LinkedHashMap<String, Bucket>> buckets = new EnumMap<>(Rule.class);
     private final Set<String> trustedProxies;
     private final LongSupplier nanoTime;
+    private final SharedRequestLimiter shared;
 
     @Autowired
-    public AuthRequestLimiter(@Value("${app.auth.trusted-proxy:}") String trustedProxy) {
-        this(trustedProxy, System::nanoTime);
+    public AuthRequestLimiter(@Value("${app.auth.trusted-proxy:}") String trustedProxy, SharedRequestLimiter shared) {
+        this(trustedProxy, System::nanoTime, shared);
+    }
+
+    public AuthRequestLimiter(String trustedProxy) {
+        this(trustedProxy, System::nanoTime, null);
     }
 
     AuthRequestLimiter(String trustedProxy, LongSupplier nanoTime) {
+        this(trustedProxy, nanoTime, null);
+    }
+
+    private AuthRequestLimiter(String trustedProxy, LongSupplier nanoTime, SharedRequestLimiter shared) {
+        this.shared = shared;
         this.nanoTime = nanoTime;
         this.trustedProxies = Arrays.stream(trustedProxy.split(","))
                 .map(String::strip)
@@ -82,7 +92,14 @@ public class AuthRequestLimiter {
         charge(Rule.TOKEN_REFRESH_IP, clientAddress(request));
     }
 
-    private synchronized void charge(Rule rule, String key) {
+    private void charge(Rule rule, String key) {
+        chargeLocally(rule, key);
+        if (shared != null && !shared.fixedWindow("auth." + rule.name(), key, rule.limit, Duration.ofMinutes(10))) {
+            throw new BusinessException(ErrorCode.AUTH_RATE_LIMITED);
+        }
+    }
+
+    private synchronized void chargeLocally(Rule rule, String key) {
         long now = nanoTime.getAsLong();
         var scope = buckets.computeIfAbsent(rule, ignored -> new LinkedHashMap<>());
         // Fixed windows expire in insertion order, so only the head needs to be checked.

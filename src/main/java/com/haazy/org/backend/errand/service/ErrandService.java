@@ -24,6 +24,7 @@ public class ErrandService {
     private final ErrandRepository errandRepository;
     private final CategoryRepository categoryRepository;
     private final ErrandPointHoldService pointHolds;
+    private final ErrandPhotoViews photoViews;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long createErrand(Long requesterId, ErrandDto dto) {
@@ -62,34 +63,40 @@ public class ErrandService {
         } else {
             errands = errandRepository.findAll(pageable);
         }
-        return errands.map(ErrandListResponseDto::from);
+        return photoViews.attach(errands);
     }
 
     @Transactional(readOnly = true)
     public ErrandListResponseDto getErrand(Long errandId) {
-        return ErrandListResponseDto.from(findErrand(errandId));
+        return photoViews.attach(findErrand(errandId));
     }
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getMyErrands(Long requesterId, int page, int size) {
         Pageable pageable = createPageable(page, size);
-        return errandRepository.findByRequesterId(requesterId, pageable)
-                .map(ErrandListResponseDto::from);
+        return photoViews.attach(errandRepository.findByRequesterId(requesterId, pageable));
     }
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getMyHistory(Long userId, int page, int size) {
-        return errandRepository.findByRequesterIdOrPerformerId(userId, userId, createPageable(page, size))
-                .map(ErrandListResponseDto::from);
+        return photoViews.attach(errandRepository.findByRequesterIdOrPerformerId(userId, userId, createPageable(page, size)));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateErrand(Long errandId, Long requesterId, ErrandDto dto) {
         Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
-        validateCategory(dto.getCategoryId());
-        pointHolds.adjust(errandId, dto.getPrice());
-        errand.update(dto.getCategoryId(), dto.getTitle(), dto.getContent(), dto.getPrice());
+        if (dto.getCategoryId() != null) {
+            validateCategory(dto.getCategoryId());
+        }
+        if (dto.getPrice() != null) {
+            pointHolds.adjust(errandId, dto.getPrice());
+        }
+        errand.update(
+                dto.getCategoryId() == null ? errand.getCategoryId() : dto.getCategoryId(),
+                dto.getTitle() == null ? errand.getTitle() : dto.getTitle(),
+                dto.isContentPresent() ? dto.getContent() : errand.getContent(),
+                dto.getPrice() == null ? errand.getPrice() : dto.getPrice());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
