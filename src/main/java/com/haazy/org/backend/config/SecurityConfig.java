@@ -54,7 +54,7 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
                         .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
-                        .requestMatchers("/api/admin/inquiries/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/inquiries/**", "/api/admin/reports/**").hasRole("ADMIN")
                         .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
