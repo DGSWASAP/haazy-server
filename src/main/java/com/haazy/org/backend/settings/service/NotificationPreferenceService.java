@@ -39,17 +39,21 @@ public class NotificationPreferenceService {
     return Preferences.from(p);
   }
 
-  /**
-   * Dispatchers must call immediately before sending, including retries. This is not OS permission.
-   */
+  public record PushPermission(boolean enabled, long version) {}
+
   @Transactional(readOnly = true)
   public boolean allowsPush(Long userId, Category category) {
+    return permission(userId, category).enabled();
+  }
+
+  @Transactional(readOnly = true)
+  public PushPermission permission(Long userId, Category category) {
     java.util.Objects.requireNonNull(category, "category");
-    if (!users.existsById(userId)) return false;
-    var p = preferences.findById(userId).orElse(null);
-    return p == null
-        || (p.isPushEnabled()
-            && (category == Category.CHAT ? p.isChatEnabled() : p.isErrandEnabled()));
+    if (!users.existsById(userId)) return new PushPermission(false, 0);
+    return preferences.findById(userId).map(p -> switch (category) {
+      case CHAT -> new PushPermission(p.isPushEnabled() && p.isChatEnabled(), p.getChatEpoch());
+      case ERRAND -> new PushPermission(p.isPushEnabled() && p.isErrandEnabled(), p.getErrandEpoch());
+    }).orElseGet(() -> new PushPermission(true, 0));
   }
 
   private NotificationPreference load(Long userId) {

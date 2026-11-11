@@ -21,13 +21,29 @@ public class NotificationPreference {
   @Column(name = "errand_enabled", nullable = false)
   private boolean errandEnabled = true;
 
+  @Column(name = "chat_epoch", nullable = false)
+  private long chatEpoch;
+
+  @Column(name = "errand_epoch", nullable = false)
+  private long errandEpoch;
+
   public NotificationPreference(Long userId) {
     this.userId = userId;
   }
 
   public void update(Boolean push, Boolean chat, Boolean errand) {
-    if (push != null) pushEnabled = push;
-    if (chat != null) chatEnabled = chat;
-    if (errand != null) errandEnabled = errand;
+    if (push != null && pushEnabled != push) {
+      pushEnabled = push;
+      chatEpoch++;
+      errandEpoch++;
+    }
+    if (chat != null && chatEnabled != chat) {
+      chatEnabled = chat;
+      chatEpoch++;
+    }
+    if (errand != null && errandEnabled != errand) {
+      errandEnabled = errand;
+      errandEpoch++;
+    }
   }
 }
