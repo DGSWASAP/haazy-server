@@ -14,6 +14,9 @@ import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.time.Clock;
+import org.springframework.context.ApplicationEventPublisher;
+import com.haazy.org.backend.notification.service.PushEvents.ErrandEvent;
+import com.haazy.org.backend.notification.entity.PushTypes.Kind;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -36,6 +39,7 @@ public class ErrandWorkflowService {
     private final ErrandPointHoldService funding;
     private final UserRepository users;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public ApplicationResponse apply(Long id,Long actor,ApplicationRequest request) {
         Errand e=locked(id);
@@ -45,7 +49,11 @@ public class ErrandWorkflowService {
         if(previous.isPresent()) return applicationResponse(application(e,previous.get().getResultId()));
         if(stage(e)!=Stage.MATCHING) throw conflict();
         ErrandApplication app=applications.findByErrand_IdAndApplicantIdAndStatus(id,actor,ApplicationStatus.APPLIED)
-                .orElseGet(()->applications.saveAndFlush(new ErrandApplication(e,actor,text(request.message(),500,false),now())));
+                .orElseGet(()->{
+                    var created=applications.saveAndFlush(new ErrandApplication(e,actor,text(request.message(),500,false),now()));
+                    notify(e,Kind.ERRAND_APPLICATION,"application:"+created.getId(),created.getId(),null,actor,List.of(e.getRequesterId()));
+                    return created;
+                });
         saveKey(e,actor,Operation.APPLY,key,app.getId());
         return applicationResponse(app);
     }
@@ -71,6 +79,7 @@ public class ErrandWorkflowService {
         funding.assignPerformer(id,app.getApplicantId());
         app.select(now());
         applications.rejectPending(id,ApplicationStatus.APPLIED,ApplicationStatus.REJECTED,now());
+        notify(e,Kind.ERRAND_SELECTED,"selected:"+id,null,null,actor,List.of(app.getApplicantId()));
         return view(e,actor);
     }
 
@@ -121,11 +130,17 @@ public class ErrandWorkflowService {
         ErrandAction created=actions.saveAndFlush(new ErrandAction(e,key,kind,actor,reason,now(),!unselected));
         saveKey(e,actor,op,key,created.getId());
         if(unselected) {
+            var applicants=applications.findApplicantIds(e.getId(),ApplicationStatus.APPLIED);
             funding.release(e.getId());
             created.resolve(Resolution.CANCEL,reason,actor,now());
             e.setWorkflow(Stage.CANCELLED,created.getId());
             applications.rejectPending(e.getId(),ApplicationStatus.APPLIED,ApplicationStatus.REJECTED,now());
-        } else e.setWorkflow(kind==ActionKind.COMPLETION?Stage.COMPLETION_PENDING:Stage.CANCELLATION_PENDING,created.getId());
+            notify(e,Kind.ERRAND_CANCELLED,"action:"+created.getId()+":resolved",null,created.getId(),actor,applicants);
+        } else {
+            e.setWorkflow(kind==ActionKind.COMPLETION?Stage.COMPLETION_PENDING:Stage.CANCELLATION_PENDING,created.getId());
+            notifyParties(e,kind==ActionKind.COMPLETION?Kind.ERRAND_COMPLETION_REQUESTED:Kind.ERRAND_CANCELLATION_REQUESTED,
+                    "action:"+created.getId()+":requested",null,created.getId(),actor);
+        }
         return view(e,actor);
     }
 
@@ -145,10 +160,13 @@ public class ErrandWorkflowService {
         if(request.decision()==ResponseDecision.AGREE) {
             if(a.getKind()==ActionKind.COMPLETION) funding.settle(id);else funding.release(id);
             a.respond(actor,request.decision(),reason,responseTime);
+            notifyParties(e,a.getKind()==ActionKind.COMPLETION?Kind.ERRAND_COMPLETED:Kind.ERRAND_CANCELLED,
+                    "action:"+a.getId()+":resolved",null,a.getId(),actor);
         } else {
             a.respond(actor,request.decision(),reason,responseTime);
             a.escalate(ReviewCause.DISAGREEMENT,actor,reason,responseTime);
             e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
+            notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),actor);
         }
         return view(e,actor);
     }
@@ -161,6 +179,7 @@ public class ErrandWorkflowService {
         if(stage(e)==Stage.UNDER_REVIEW && Objects.equals(e.getCurrentActionId(),a.getId())) return view(e,actor);
         if(a.getStatus()!=ActionStatus.PENDING || !Objects.equals(e.getCurrentActionId(),a.getId())) throw conflict();
         a.escalate(ReviewCause.DISAGREEMENT,actor,reason,now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
+        notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),actor);
         return view(e,actor);
     }
 
@@ -176,7 +195,9 @@ public class ErrandWorkflowService {
         }
         if(stage(e)!=Stage.UNDER_REVIEW || a.getStatus()!=ActionStatus.ESCALATED
                 || !Objects.equals(e.getCurrentActionId(),actionId)) throw conflict();
-        return OpinionResponse.from(opinions.saveAndFlush(new ErrandReviewOpinion(a,actor,key,content,now())));
+        var saved=opinions.saveAndFlush(new ErrandReviewOpinion(a,actor,key,content,now()));
+        notifyParties(e,Kind.ERRAND_REVIEW_OPINION,"opinion:"+saved.getId(),saved.getId(),a.getId(),actor);
+        return OpinionResponse.from(saved);
     }
 
     @Transactional(readOnly=true)
@@ -206,7 +227,10 @@ public class ErrandWorkflowService {
         if(stage(e)!=Stage.UNDER_REVIEW || a.getStatus()!=ActionStatus.ESCALATED
                 || !Objects.equals(e.getCurrentActionId(),actionId)) throw conflict();
         if(request.decision()==Resolution.COMPLETE) funding.settle(id);else funding.release(id);
-        a.resolve(request.decision(),reason,actor,now());return view(e,actor);
+        a.resolve(request.decision(),reason,actor,now());
+        notifyParties(e,request.decision()==Resolution.COMPLETE?Kind.ERRAND_COMPLETED:Kind.ERRAND_CANCELLED,
+                "action:"+a.getId()+":resolved",null,a.getId(),actor);
+        return view(e,actor);
     }
 
     public WorkflowResponse resolveReview(Long actionId,Long actor,ResolveRequest request) {
@@ -224,7 +248,9 @@ public class ErrandWorkflowService {
         ErrandAction a=current(e);
         if(a==null || a.getStatus()!=ActionStatus.PENDING || a.getDeadlineAt()==null
                 || now().isBefore(a.getDeadlineAt()) || !"IN_PROGRESS".equals(e.getStatus())) return false;
-        a.escalate(ReviewCause.TIMEOUT,null,"48시간 미응답",now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());return true;
+        a.escalate(ReviewCause.TIMEOUT,null,"48시간 미응답",now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
+        notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),null);
+        return true;
     }
 
     private WorkflowResponse view(Errand e,Long actor) {
@@ -238,6 +264,15 @@ public class ErrandWorkflowService {
                 party && phase==Stage.UNDER_REVIEW,operator && !party && phase==Stage.UNDER_REVIEW);
         return new WorkflowResponse(e.getId(),e.getStatus(),phase,e.getRequesterId(),e.getPerformerId(),e.getPrice(),
                 hold==null?null:hold.getState(),a==null?null:ActionResponse.from(a,opinions.countByAction_Id(a.getId())),permissions);
+    }
+
+    private void notifyParties(Errand e,Kind kind,String key,Long reference,Long action,Long actor) {
+        var recipients=new ArrayList<Long>();recipients.add(e.getRequesterId());
+        if(e.getPerformerId()!=null)recipients.add(e.getPerformerId());
+        notify(e,kind,key,reference,action,actor,recipients);
+    }
+    private void notify(Errand e,Kind kind,String key,Long reference,Long action,Long actor,List<Long> recipients) {
+        events.publishEvent(new ErrandEvent("errand:"+key,kind,e.getId(),reference,action,actor,List.copyOf(recipients)));
     }
 
     private boolean reserved(Errand e) {
