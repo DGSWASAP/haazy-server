@@ -1,6 +1,7 @@
 package com.haazy.org.backend.lost.dto;
 
 import com.haazy.org.backend.lost.entity.LostItem;
+import com.haazy.org.backend.common.BoardLimits;
 import com.haazy.org.backend.lost.entity.LostItemStatus;
 import com.haazy.org.backend.lost.entity.LostItemType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,7 +41,7 @@ public final class LostItemDto {
             @NotBlank @Size(max = 100)
             @Schema(description = "제목", example = "검은색 지갑을 잃어버렸어요", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
-            @NotBlank
+            @NotBlank @Size(max = BoardLimits.MAX_CONTENT_LENGTH)
             @Schema(description = "상세 내용", example = "학생증이 들어 있는 검은색 지갑입니다.", requiredMode = Schema.RequiredMode.REQUIRED)
             String content,
             @NotBlank @Size(max = 255)
@@ -69,7 +70,7 @@ public final class LostItemDto {
             @NotBlank @Size(max = 100)
             @Schema(description = "제목", example = "검은색 지갑을 찾습니다", requiredMode = Schema.RequiredMode.REQUIRED)
             String title,
-            @NotBlank
+            @NotBlank @Size(max = BoardLimits.MAX_CONTENT_LENGTH)
             @Schema(description = "상세 내용", example = "본관에서 분실했습니다.", requiredMode = Schema.RequiredMode.REQUIRED)
             String content,
             @NotBlank @Size(max = 255)

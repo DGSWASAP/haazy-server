@@ -1,5 +1,7 @@
 package com.haazy.org.backend.lost.controller;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -369,7 +371,7 @@ class LostItemLifecycleIntegrationTest {
     @Test
     void emptyListAndPhotoContractAreAvailableInOpenApi() throws Exception {
         mvc.perform(auth(get("/lost/items"))).andExpect(status().isOk()).andExpect(content().json("[]"));
-        String specification = mvc.perform(get("/v3/api-docs/haazy"))
+        String specification = mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/lost/items/{id}/complete'].patch.responses['403'].content['application/json'].schema['$ref']").value("#/components/schemas/ErrorResponse"))
                 .andExpect(jsonPath("$.paths['/lost/items/{itemId}/photos'].post.responses['413']").exists())

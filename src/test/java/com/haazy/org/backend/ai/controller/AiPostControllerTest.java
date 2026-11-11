@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -176,7 +177,7 @@ class AiPostControllerTest {
 
     @Test
     void openApiDocumentsMultipartUploadAndBearerAuthentication() throws Exception {
-        mvc.perform(get("/v3/api-docs/haazy"))
+        mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/ai/post-drafts'].post.requestBody"
                         + ".content['multipart/form-data'].schema").exists())
