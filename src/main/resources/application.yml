@@ -44,7 +44,7 @@ chat:
   websocket:
     send-buffer-limit: ${CHAT_WS_SEND_BUFFER_LIMIT:524288}
     send-time-limit-ms: ${CHAT_WS_SEND_TIME_LIMIT_MS:20000}
-    revalidate-interval-seconds: ${CHAT_WS_REVALIDATE_SECONDS:15}
+    revalidate-interval-ms: ${CHAT_WS_REVALIDATE_INTERVAL_MS:500}
     max-pending-total: ${CHAT_WS_MAX_PENDING_TOTAL:2000}
     max-pending-per-ip: ${CHAT_WS_MAX_PENDING_PER_IP:10}
   rate-limit:

@@ -10,10 +10,17 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.*;
+import org.springframework.http.CacheControl;
 
 @RestController
 @RequestMapping("/api/chat/rooms")
 @RequiredArgsConstructor
+@Tag(name="채팅",description="참여자와 발신자의 본인 판별은 숫자 회원 ID 사용. 이메일 필드는 구버전 호환용")
+@SecurityRequirement(name="bearerAuth")
 public class ChatRoomController {
 
     private final ChatRoomService chatRoomService;
@@ -26,11 +33,12 @@ public class ChatRoomController {
      * Body: { "name": "홍길동님과의 채팅", "participants": ["userA@email.com", "userB@email.com"] }
      */
     @PostMapping
+    @Operation(summary="이메일 목록으로 채팅방 생성(호환)",description="participants는 이메일 목록이며 호출자를 자동 추가합니다. 등록된 회원만 2~20명, 이름 1~100자. 정규화 후 2명이면 기존 일반 1:1 방을 재사용합니다. 새 앱의 문의방은 문의 API 사용. 메시지 ID와 읽음 위치·unreadCount·닉네임 members를 함께 반환합니다.")
     public ResponseEntity<ChatRoomDto.Response> createRoom(
             @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody ChatRoomDto.CreateRequest request
     ) {
-        return ResponseEntity.ok(chatRoomService.createRoom(request, principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.createRoom(request, principal.email()));
     }
 
     /**
@@ -38,11 +46,12 @@ public class ChatRoomController {
      * 채팅방 단건 조회 — 본인이 참여 중인 방만 조회 가능
      */
     @GetMapping("/{chatRoomId}")
+    @Operation(summary="참여 중인 대화 상세",description="회원 ID 멤버십으로 검사합니다. members는 공개 표시 정보·읽음 위치, unreadCount는 본인 기준의 전체 안 읽은 상대 메시지 수입니다. 초대 전 이력은 미리보기에서도 제외합니다.")
     public ResponseEntity<ChatRoomDto.Response> getRoom(
             @AuthenticationPrincipal JwtPrincipal principal,
-            @PathVariable Long chatRoomId
+            @PathVariable @Positive Long chatRoomId
     ) {
-        return ResponseEntity.ok(chatRoomService.getRoom(chatRoomId, principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.getRoom(chatRoomId, principal.id()));
     }
 
     /**
@@ -50,10 +59,11 @@ public class ChatRoomController {
      * 내가 참여 중인 채팅방 목록 — JWT에서 email을 추출하므로 위조 불가
      */
     @GetMapping("/my")
+    @Operation(summary="내 대화방 전체 배열(호환)",description="최신 메시지 ID·방 ID 내림차순. 새 앱은 /my/page의 페이지 응답을 사용합니다. 다른 회원 ID로 조회할 수 없습니다.")
     public ResponseEntity<List<ChatRoomDto.Response>> getMyRooms(
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        return ResponseEntity.ok(chatRoomService.getMyRooms(principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.getMyRooms(principal.email()));
     }
 
     /**
@@ -63,15 +73,16 @@ public class ChatRoomController {
      * Body: { "username": "userC@email.com" }
      */
     @PostMapping("/{chatRoomId}/participants")
+    @Operation(summary="그룹방에 회원 초대",description="그룹·일반 1:1방 작성자만 등록된 이메일을 초대합니다. username은 이메일이고 최대 254자입니다. 일반 1:1방은 그룹으로 전환하며 문의방에는 추가할 수 없고 최대 20명입니다. 새 참여자는 초대 이후 메시지·사진만 볼 수 있고 반복 초대는 최초 이력 기준을 유지합니다.")
     public ResponseEntity<ChatRoomDto.Response> addParticipant(
             @AuthenticationPrincipal JwtPrincipal principal,
-            @PathVariable Long chatRoomId,
-            @RequestBody AddParticipantRequest request
+            @PathVariable @Positive Long chatRoomId,
+            @Valid @RequestBody AddParticipantRequest request
     ) {
-        return ResponseEntity.ok(chatRoomService.addParticipant(chatRoomId, request.username(), principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.addParticipant(chatRoomId, request.username(), principal.email()));
     }
 
     // 내부 요청 record
-    public record AddParticipantRequest(String username) {}
+    public record AddParticipantRequest(@NotBlank @Email @Size(max=254) String username) {}
 }
 

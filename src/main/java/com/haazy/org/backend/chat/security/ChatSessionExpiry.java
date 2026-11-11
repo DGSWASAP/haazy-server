@@ -13,10 +13,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +46,8 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 @Component
 public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
 
-    private static final int SCHEDULER_THREADS = 4;
+    private static final int SCHEDULER_THREADS = 2;
+    private static final long VALIDATION_LEASE_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final int DEFAULT_MAX_PENDING_TOTAL = 2000;
     private static final int DEFAULT_MAX_PENDING_PER_IP = 10;
 
@@ -62,6 +66,9 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     private final ConcurrentHashMap<Long, Set<String>> socketsByRefreshSession = new ConcurrentHashMap<>();
 
     private final ScheduledThreadPoolExecutor scheduler;
+    private final ScheduledThreadPoolExecutor validationScheduler = new ScheduledThreadPoolExecutor(1,
+            Thread.ofPlatform().daemon().name("chat-state-check-", 0).factory());
+    private final ExecutorService closures = Executors.newVirtualThreadPerTaskExecutor();
 
     /** 테스트/단독 사용용: 주기적 DB 재검증 없이 동작한다. */
     public ChatSessionExpiry() {
@@ -71,7 +78,7 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     @Autowired
     public ChatSessionExpiry(
             ChatSessionStateChecker stateChecker,
-            @Value("${chat.websocket.revalidate-interval-seconds:15}") long revalidateIntervalSeconds,
+            @Value("${chat.websocket.revalidate-interval-ms:500}") long revalidateIntervalMs,
             @Value("${chat.websocket.max-pending-total:2000}") int maxPendingTotal,
             @Value("${chat.websocket.max-pending-per-ip:10}") int maxPendingPerIp,
             @Value("${app.auth.trusted-proxy:}") String trustedProxy) {
@@ -90,9 +97,9 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
         });
         this.scheduler.setRemoveOnCancelPolicy(true);
 
-        if (stateChecker != null && revalidateIntervalSeconds > 0) {
-            this.scheduler.scheduleWithFixedDelay(this::revalidate,
-                    revalidateIntervalSeconds, revalidateIntervalSeconds, TimeUnit.SECONDS);
+        if (stateChecker != null && revalidateIntervalMs > 0) {
+            long interval = Math.min(500, revalidateIntervalMs);
+            validationScheduler.scheduleWithFixedDelay(this::revalidate, interval, interval, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -109,7 +116,7 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
                 sessions.compute(session.getId(), (id, current) -> {
                     var deadline = scheduler.schedule(() -> closeIfCurrent(id, null, "Authentication timed out"),
                             10, TimeUnit.SECONDS);
-                    return new Session(session, null, deadline, address);
+                    return new Session(session, null, deadline, address, new AtomicLong());
                 });
                 try {
                     super.afterConnectionEstablished(session);
@@ -142,58 +149,75 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
             long delay = Math.max(0, Duration.between(Instant.now(), user.expiresAt()).toNanos());
             var expiry = scheduler.schedule(() -> closeIfCurrent(id, user, "Token expired"), delay, TimeUnit.NANOSECONDS);
             index(id, user);
-            return new Session(previous.socket(), user, expiry, previous.address());
+            return new Session(previous.socket(), user, expiry, previous.address(), new AtomicLong(System.nanoTime()));
         });
     }
 
     /** 소켓 id로 해당 연결을 즉시 끊는다. 이미 닫혔다면 아무 일도 하지 않는다. */
     public void closeSocket(String socketId, String reason) {
         Session session = sessions.get(socketId);
-        if (session != null) {
+        if (session != null && sessions.remove(socketId, session)) {
+            cleanup(socketId, session);
             close(session.socket(), reason);
         }
     }
 
+    /** Used on inbound frames and immediately before outbound payload delivery, including queued messages. */
+    public boolean canExchange(String socketId) {
+        Session session = socketId == null ? null : sessions.get(socketId);
+        if (session == null || session.user() == null) {
+            return false;
+        }
+        if (!session.user().expiresAt().isAfter(Instant.now())) {
+            closeSocket(socketId, "Token expired");
+            return false;
+        }
+        if (stateChecker != null && System.nanoTime() - session.checkedAt().get() >= VALIDATION_LEASE_NANOS) {
+            closeSocket(socketId, "Session validation unavailable");
+            return false;
+        }
+        return true;
+    }
+
     @TransactionalEventListener
     public void closeAfterSecurityChange(UserSecurityChanged event) {
-        scheduler.execute(() -> closeUserSockets(event.userId(),
-                user -> user.securityVersion() < event.securityVersion(), "Account security changed"));
+        closeUserSockets(event.userId(),
+                user -> user.securityVersion() < event.securityVersion(), "Account security changed");
     }
 
     @TransactionalEventListener
     public void closeAfterLogout(RefreshSessionRevoked event) {
-        scheduler.execute(() -> {
-            Set<String> ids = socketsByRefreshSession.get(event.sessionId());
-            if (ids != null) {
-                closeAll(ids, user -> event.sessionId().equals(user.sessionId()), "Session revoked");
-            }
-        });
+        Set<String> ids = socketsByRefreshSession.get(event.sessionId());
+        if (ids != null) {
+            closeAll(ids, user -> event.sessionId().equals(user.sessionId()), "Session revoked");
+        }
     }
 
     /** 다른 인스턴스에서 일어난 로그아웃/비밀번호 변경/삭제를 DB 기준으로 반영한다. */
     void revalidate() {
+        List<Session> authenticated = sessions.values().stream()
+                .filter(session -> session.user() != null).toList();
+        if (authenticated.isEmpty()) {
+            return;
+        }
+        long checkedAt = System.nanoTime();
         try {
-            List<Session> authenticated = sessions.values().stream()
-                    .filter(session -> session.user() != null)
-                    .toList();
-            if (authenticated.isEmpty()) {
-                return;
-            }
             Set<StompUser> targets = new HashSet<>();
             authenticated.forEach(session -> targets.add(session.user()));
 
             Set<StompUser> revoked = stateChecker.findRevoked(targets);
-            if (revoked.isEmpty()) {
-                return;
-            }
             for (Session session : authenticated) {
                 if (revoked.contains(session.user())) {
-                    close(session.socket(), "Session revoked");
+                    closeIfCurrent(session.socket().getId(), session.user(), "Session revoked");
+                } else {
+                    // Use query start time: slow/blocked DB reads must not renew a stale validation lease.
+                    session.checkedAt().set(checkedAt);
                 }
             }
         } catch (RuntimeException exception) {
-            // 예외로 반복 작업이 중단되면 이후 재검증이 영영 멈추므로 반드시 삼킨다.
             log.warn("Chat session revalidation failed", exception);
+            authenticated.forEach(session -> closeIfCurrent(session.socket().getId(), session.user(),
+                    "Session validation unavailable"));
         }
     }
 
@@ -208,7 +232,7 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
         for (String socketId : List.copyOf(socketIds)) {
             Session session = sessions.get(socketId);
             if (session != null && session.user() != null && filter.test(session.user())) {
-                close(session.socket(), reason);
+                closeSocket(socketId, reason);
             }
         }
     }
@@ -216,7 +240,8 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     private void closeIfCurrent(String id, StompUser user, String reason) {
         // Wait for schedule() to publish the new state even if the deadline has already passed.
         Session session = sessions.computeIfPresent(id, (key, current) -> current);
-        if (session != null && session.user() == user) {
+        if (session != null && session.user() == user && sessions.remove(id, session)) {
+            cleanup(id, session);
             close(session.socket(), reason);
         }
     }
@@ -224,12 +249,16 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     private void forget(String sessionId) {
         Session removed = sessions.remove(sessionId);
         if (removed != null) {
-            removed.expiry().cancel(false);
-            if (removed.user() == null) {
-                releasePending(removed.address());
-            } else {
-                unindex(sessionId, removed.user());
-            }
+            cleanup(sessionId, removed);
+        }
+    }
+
+    private void cleanup(String id, Session removed) {
+        removed.expiry().cancel(false);
+        if (removed.user() == null) {
+            releasePending(removed.address());
+        } else {
+            unindex(id, removed.user());
         }
     }
 
@@ -311,18 +340,23 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     }
 
     private void close(WebSocketSession session, String reason) {
-        try {
-            session.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
-        } catch (IOException exception) {
-            log.warn("Failed to close chat session {}", session.getId(), exception);
-        }
+        closures.execute(() -> {
+            try {
+                session.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
+            } catch (IOException exception) {
+                log.warn("Failed to close chat session {}", session.getId(), exception);
+            }
+        });
     }
 
     @PreDestroy
     void shutdown() {
         scheduler.shutdownNow();
+        validationScheduler.shutdownNow();
+        closures.shutdownNow();
     }
 
-    private record Session(WebSocketSession socket, StompUser user, ScheduledFuture<?> expiry, String address) {
+    private record Session(WebSocketSession socket, StompUser user, ScheduledFuture<?> expiry, String address,
+                           AtomicLong checkedAt) {
     }
 }
