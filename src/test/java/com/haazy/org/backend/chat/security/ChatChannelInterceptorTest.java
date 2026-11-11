@@ -148,6 +148,14 @@ class ChatChannelInterceptorTest {
     }
 
     @Test
+    void evenAnAuthenticatedUserCannotSubscribeToGlobalErrors() {
+        StompUser user = new StompUser(1L, "a@x.com", Instant.now().plusSeconds(60), 0, null);
+        assertThatThrownBy(() -> interceptor.preSend(
+                frame(StompCommand.SUBSCRIBE, "/topic/chat.error", null, user), null))
+                .isInstanceOf(MessagingException.class);
+    }
+
+    @Test
     void sendIsRateLimitedBeforeAnyDatabaseLookup() {
         room(1L, "a@x.com", "b@x.com");
         ChatChannelInterceptor limited = new ChatChannelInterceptor(jwtProvider, userRepository,

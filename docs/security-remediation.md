@@ -1,5 +1,8 @@
 # 보안 점검 항목 반영 상태
 
+이 문서는 첫 보안 수정(`45162df`)의 기록이다. 이후 분산 환경·의존성 보완과 현재 배포 조건은
+[후속 보안 수정 안내](security-followup.md)를 기준으로 확인한다.
+
 기준: 메인 역할의 `origin/develop`, 커밋 `6f3ad65`.
 작업 브랜치: `develop-security-fixes`.
 
