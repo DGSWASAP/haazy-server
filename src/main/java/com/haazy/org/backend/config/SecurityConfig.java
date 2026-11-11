@@ -37,6 +37,7 @@ public class SecurityConfig {
                                 .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
+                                "/api/info/public",
                                 "/account/index.html",
                                 "/account/auth.js",
                                 "/account/auth.css",
@@ -54,6 +55,7 @@ public class SecurityConfig {
                         ).permitAll()
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
                         .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
+                        .requestMatchers("/api/admin/inquiries/**").hasRole("ADMIN")
                         .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
