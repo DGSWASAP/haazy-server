@@ -229,7 +229,7 @@ class SettingsIntegrationTest {
 
   @Test
   void swaggerExposesSettingsContracts() throws Exception {
-    mvc.perform(get("/v3/api-docs"))
+    mvc.perform(auth(get("/v3/api-docs"), admin))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/info/public'].get").exists())
         .andExpect(jsonPath("$.paths['/api/users/me/inquiries'].post.responses['409']").exists())

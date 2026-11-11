@@ -293,7 +293,8 @@ class ErrandPhotoIntegrationTest {
     }
 
     @Test void openApiDescribesMultipartSecurityErrorsMetadataAndJpegDownloads() throws Exception {
-        String spec = mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String spec = mvc.perform(auth(admin, get("/v3/api-docs/haazy")))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/errands/{errandId}/photos'].post.requestBody.content['multipart/form-data'].schema['$ref']")
                         .value("#/components/schemas/ErrandPhotoUploadRequest"))
                 .andExpect(jsonPath("$.paths['/api/errands/{errandId}/photos'].post.security[0].bearerAuth").exists())

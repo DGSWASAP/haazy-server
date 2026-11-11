@@ -393,7 +393,8 @@ class ErrandWorkflowIntegrationTest {
     }
 
     @Test void publishedOpenApiContainsWorkflowSecurityErrorsAndAdministratorRoutes() throws Exception {
-        String spec=mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        String spec = mvc.perform(auth(admin, get("/v3/api-docs/haazy")))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/errands/{id}/completion-requests'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/errands/{id}/actions/{actionId}/respond'].post.responses['409'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/ErrorResponse"))

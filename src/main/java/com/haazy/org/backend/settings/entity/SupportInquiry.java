@@ -2,6 +2,7 @@ package com.haazy.org.backend.settings.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.*;
 
@@ -63,7 +64,7 @@ public class SupportInquiry {
     this.title = title;
     this.content = content;
     status = Status.OPEN;
-    createdAt = LocalDateTime.now();
+    createdAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     updatedAt = createdAt;
   }
 
@@ -71,6 +72,6 @@ public class SupportInquiry {
     this.status = status;
     this.answer = answer;
     processedBy = adminId;
-    updatedAt = LocalDateTime.now();
+    updatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
   }
 }
