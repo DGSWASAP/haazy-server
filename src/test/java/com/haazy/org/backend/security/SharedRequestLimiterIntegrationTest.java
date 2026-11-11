@@ -3,7 +3,7 @@ package com.haazy.org.backend.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.haazy.org.backend.chat.security.ChatRateLimiter;
+import com.haazy.org.backend.chat.security.ChatSendLimiter;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import java.time.Duration;
@@ -50,9 +50,8 @@ class SharedRequestLimiterIntegrationTest {
 
     @Test
     void independentChatLimitersCannotEachGrantTheirOwnBurst() {
-        String scope = UUID.randomUUID().toString();
-        var nodeA = new ChatRateLimiter(0.001, 3, first, scope);
-        var nodeB = new ChatRateLimiter(0.001, 3, anotherNode(), scope);
+        var nodeA = new ChatSendLimiter(first, 0.001, 3);
+        var nodeB = new ChatSendLimiter(anotherNode(), 0.001, 3);
         assertThat(nodeA.tryAcquire(1L)).isTrue();
         assertThat(nodeB.tryAcquire(1L)).isTrue();
         assertThat(nodeA.tryAcquire(1L)).isTrue();

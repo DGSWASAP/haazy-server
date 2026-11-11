@@ -36,6 +36,11 @@ public enum ErrorCode {
     CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_ROOM_NOT_FOUND", "채팅방을 찾을 수 없습니다."),
     CHAT_ROOM_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_ROOM_NAME_REQUIRED", "채팅방 이름은 필수입니다."),
     CHAT_MESSAGE_CONTENT_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_MESSAGE_CONTENT_REQUIRED", "메시지 내용은 필수입니다."),
+    CHAT_REQUEST_CONFLICT(HttpStatus.CONFLICT,"CHAT_REQUEST_CONFLICT","같은 요청 ID의 메시지 내용을 변경하거나 삭제된 사진을 다시 전송할 수 없습니다."),
+    CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS,"CHAT_RATE_LIMITED","메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해주세요."),
+    CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_MESSAGE_NOT_FOUND","해당 대화의 메시지를 찾을 수 없습니다."),
+    CHAT_PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_PHOTO_NOT_FOUND","사진이 없거나 삭제됐습니다."),
+    CHAT_INQUIRY_NOT_AVAILABLE(HttpStatus.CONFLICT,"CHAT_INQUIRY_NOT_AVAILABLE","현재 게시글에는 새 문의방을 만들 수 없습니다."),
 
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다."),
     SELF_DELETION_NOT_ALLOWED(HttpStatus.CONFLICT, "SELF_DELETION_NOT_ALLOWED", "관리자는 본인 계정을 삭제할 수 없습니다."),
