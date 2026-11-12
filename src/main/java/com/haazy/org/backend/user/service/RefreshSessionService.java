@@ -67,6 +67,7 @@ public class RefreshSessionService {
         }
         Instant now = Instant.now();
         if (!session.getExpiresAt().isAfter(now)
+                || session.getUser().isWithdrawn()
                 || session.getSecurityVersion() != session.getUser().getSecurityVersion()) {
             deleteSession(session);
             throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);

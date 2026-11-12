@@ -35,7 +35,12 @@ public class ChatRoomService {
     private final BlockService blocks;
 
     public ChatRoomDto.Response createRoom(ChatRoomDto.CreateRequest request,String callerEmail) {
-        User caller=byEmail(callerEmail);
+        return createRoom(request, byEmail(callerEmail).getId());
+    }
+
+    public ChatRoomDto.Response createRoom(ChatRoomDto.CreateRequest request, Long callerId) {
+        User caller = users.findById(callerId).filter(user -> !user.isWithdrawn())
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if(request.name()==null || request.name().isBlank())throw new BusinessException(ErrorCode.CHAT_ROOM_NAME_REQUIRED);
         if(request.name().strip().length()>100 || !ChatRoomDto.NAME_PATTERN.matcher(request.name().strip()).matches())throw invalid();
         Set<String> emails=new HashSet<>();emails.add(caller.getEmail());
@@ -44,10 +49,23 @@ public class ChatRoomService {
             emails.add(EmailNormalizer.normalize(email));
         }
         if(emails.size()>MAX_PARTICIPANTS || emails.size()<2)throw invalid();
-        var people=emails.stream().map(this::byEmail).toList();
-        if(people.size()==2)return direct(caller.getId(),people.stream().filter(u->!u.getId().equals(caller.getId())).findFirst().orElseThrow().getId(),Kind.DIRECT,null,request.name().strip());
-        var room=save(request.name().strip(),people,caller.getId(),Kind.GROUP,null,null);
-        return views.room(room,caller.getId());
+        Set<Long> ids = new HashSet<>();
+        ids.add(callerId);
+        for (String email : emails) {
+            if (!email.equals(caller.getEmail())) {
+                ids.add(byEmail(email).getId());
+            }
+        }
+        if (ids.size() == 2) {
+            Long peer = ids.stream().filter(id -> !id.equals(callerId)).findFirst().orElseThrow();
+            return direct(callerId, peer, Kind.DIRECT, null, request.name().strip());
+        }
+        var people = lockActiveParticipants(ids);
+        if (people.size() != ids.size()) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        var room = save(request.name().strip(), List.copyOf(people.values()), callerId, Kind.GROUP, null, null);
+        return views.room(room, callerId);
     }
     public ChatRoomDto.Response direct(Long caller,Long recipient) {return direct(caller,recipient,Kind.DIRECT,null,"1:1 대화");}
 
@@ -70,9 +88,10 @@ public class ChatRoomService {
     }
     private ChatRoomDto.Response direct(Long caller,Long recipient,Kind kind,Long contextId,String name) {
         String key=directKey(caller,recipient,kind,contextId);
-        var people=new ArrayList<User>();
-        for(Long id:java.util.stream.Stream.of(caller,recipient).sorted().toList())
-            people.add(users.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND)));
+        var people = lockActiveParticipants(Set.of(caller, recipient));
+        if (people.size() != 2) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
         blocks.requireAllowed(caller, recipient);
         var existing=rooms.findByDirectKey(key);
         if(existing.isPresent())return views.room(existing.get(),caller);
@@ -80,7 +99,7 @@ public class ChatRoomService {
             var old=rooms.findLegacyDirect(caller,recipient,Kind.DIRECT,PageRequest.of(0,1));
             if(!old.isEmpty()) {old.getFirst().adoptDirectKey(key);return views.room(old.getFirst(),caller);}
         }
-        return views.room(save(name,people,caller,kind,contextId,key),caller);
+        return views.room(save(name,List.copyOf(people.values()),caller,kind,contextId,key),caller);
     }
     private String directKey(Long caller,Long recipient,Kind kind,Long contextId) {
         if(caller==null || recipient==null || caller<1 || recipient<1)throw invalid();
@@ -99,7 +118,9 @@ public class ChatRoomService {
     @Transactional(readOnly=true)
     public ChatRoomDto.Response getRoom(Long id,String email) {return getRoom(id,byEmail(email).getId());}
     @Transactional(readOnly=true)
-    public List<ChatRoomDto.Response> getMyRooms(String email) {Long caller=byEmail(email).getId();return load(rooms.idsForMember(caller),caller);}
+    public List<ChatRoomDto.Response> getMyRooms(String email) {return getMyRooms(byEmail(email).getId());}
+    @Transactional(readOnly=true)
+    public List<ChatRoomDto.Response> getMyRooms(Long caller) {return load(rooms.idsForMember(caller),caller);}
     @Transactional(readOnly=true)
     public ChatSyncDto.RoomPage page(Long caller,int page,int size) {
         if(page<0 || size<1 || size>100)throw invalid();
@@ -111,20 +132,54 @@ public class ChatRoomService {
         return views.rooms(ids.stream().map(loaded::get).toList(),caller);
     }
     public ChatRoomDto.Response addParticipant(Long id,String username,String callerEmail) {
-        Long caller=byEmail(callerEmail).getId();var room=access.locked(id);access.member(room,caller);
+        return addParticipant(id, username, byEmail(callerEmail).getId());
+    }
+
+    public ChatRoomDto.Response addParticipant(Long id, String username, Long caller) {
+        boolean validUsername = username != null && !username.isBlank() && username.length() <= 254;
+        Long invitedId = validUsername
+                ? users.findByEmail(EmailNormalizer.normalize(username)).map(User::getId).orElse(null)
+                : null;
+        Set<Long> ids = new HashSet<>();
+        ids.add(caller);
+        if (invitedId != null) {
+            ids.add(invitedId);
+        }
+        // Resolve identities without exposing invitee existence before the room authorization.
+        var people = lockActiveParticipants(ids);
+        User inviter = people.get(caller);
+        if (inviter == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        var room = access.locked(id);
+        access.member(room, caller);
         if(room.getKind()==Kind.ERRAND || room.getKind()==Kind.LOST_ITEM)throw new BusinessException(ErrorCode.FORBIDDEN);
         boolean legacy=room.getCreatorUserId()==null && room.getCreatorEmail()==null;
         if(!legacy && !Objects.equals(caller,room.getCreatorUserId()))throw new BusinessException(ErrorCode.FORBIDDEN);
-        if(username==null || username.isBlank() || username.length()>254)throw invalid();
-        var invited=byEmail(username);
+        if (!validUsername) {
+            throw invalid();
+        }
+        var invited = people.get(invitedId);
+        if (invited == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
         if(!room.getMembers().containsKey(invited.getId())) {
             if(room.getMembers().size()>=MAX_PARTICIPANTS)throw invalid();
             room.addMember(invited.getId(),invited.getEmail(),LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),messages.lastId(id));
             if(room.getKind()==Kind.DIRECT)room.expandToGroup();
         }
-        if(legacy)room.claimCreatorIfAbsent(caller,callerEmail);
+        if(legacy)room.claimCreatorIfAbsent(caller,inviter.getEmail());
         return views.room(room,caller);
     }
+
+    private Map<Long, User> lockActiveParticipants(Set<Long> ids) {
+        Map<Long, User> people = new LinkedHashMap<>();
+        for (Long id : new TreeSet<>(ids)) {
+            users.findByIdForUpdate(id).ifPresent(user -> people.put(id, user));
+        }
+        return people;
+    }
+
     private User byEmail(String email) {return users.findByEmail(EmailNormalizer.normalize(email)).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND));}
     private String inquiryName(String title) {
         String name=title==null?"":title.strip();

@@ -10,6 +10,12 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 public interface ErrandApplicationRepository extends JpaRepository<ErrandApplication,Long> {
+    @Query("""
+            select count(a) > 0 from ErrandApplication a
+            where a.applicantId = :userId and a.status = :status and a.errand.status = 'MATCHING'
+            """)
+    boolean existsPendingForMatchingErrand(@Param("userId") Long userId, @Param("status") ApplicationStatus status);
+
     Optional<ErrandApplication> findByIdAndErrand_Id(Long id,Long errandId);
     Optional<ErrandApplication> findByErrand_IdAndApplicantIdAndStatus(Long errandId,Long applicantId,ApplicationStatus status);
     @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByErrand_Id(Long errandId,Pageable page);

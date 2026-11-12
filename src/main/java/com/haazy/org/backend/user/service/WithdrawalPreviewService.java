@@ -1,5 +1,7 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.ApplicationStatus;
+import com.haazy.org.backend.errand.repository.ErrandApplicationRepository;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.point.entity.PointHoldState;
 import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WithdrawalPreviewService {
 
     private final ErrandRepository errands;
+    private final ErrandApplicationRepository applications;
     private final ErrandPointHoldRepository holds;
     private final PointTransactionRepository transactions;
 
@@ -27,7 +30,14 @@ public class WithdrawalPreviewService {
         if (holds.activeForUser(userId, PointHoldState.RESERVED) > 0) {
             blockers.add(Blocker.POINT_HOLD_OR_SETTLEMENT_PENDING);
         }
-        return new Preview(transactions.balance(userId), List.copyOf(blockers));
+        if (applications.existsPendingForMatchingErrand(userId, ApplicationStatus.APPLIED)) {
+            blockers.add(Blocker.ERRAND_APPLICATION_PENDING);
+        }
+        long balance = transactions.balance(userId);
+        if (balance < 0) {
+            blockers.add(Blocker.POINT_BALANCE_REVIEW_REQUIRED);
+        }
+        return new Preview(balance, List.copyOf(blockers));
     }
 
     public record Preview(long pointBalance, List<Blocker> blockers) {}
@@ -35,6 +45,8 @@ public class WithdrawalPreviewService {
     public enum Blocker {
         ERRAND_MATCHING,
         ERRAND_UNFINISHED,
-        POINT_HOLD_OR_SETTLEMENT_PENDING
+        POINT_HOLD_OR_SETTLEMENT_PENDING,
+        ERRAND_APPLICATION_PENDING,
+        POINT_BALANCE_REVIEW_REQUIRED
     }
 }

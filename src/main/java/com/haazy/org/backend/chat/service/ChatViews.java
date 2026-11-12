@@ -47,8 +47,9 @@ public class ChatViews {
             boolean visible = preview != null && membership.isMessageVisible(preview);
             var members=r.getMembers().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(entry->{
                 User user=people.get(entry.getKey());
-                return new ChatSyncDto.Member(entry.getKey(),user==null?"탈퇴한 사용자":user.getNickname(),
-                        user==null?"default":user.getAvatarId(),user!=null,entry.getValue().getLastReadMessageId());
+                boolean available = user != null && !user.isWithdrawn();
+                return new ChatSyncDto.Member(entry.getKey(),available ? user.getNickname() : User.WITHDRAWN_NICKNAME,
+                        available ? user.getAvatarId() : "default",available,entry.getValue().getLastReadMessageId());
             }).toList();
             return new ChatRoomDto.Response(r.getId(),r.getName(),Set.copyOf(r.getParticipants()),r.getCreatedAt(),
                     Set.copyOf(r.getMembers().keySet()),members,r.getKind(),r.getContextId(),r.getLastMessageId(),visible?last.get(r.getLastMessageId()):null,

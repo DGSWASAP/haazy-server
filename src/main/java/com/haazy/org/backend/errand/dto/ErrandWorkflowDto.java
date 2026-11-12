@@ -43,7 +43,8 @@ public final class ErrandWorkflowDto {
             String avatarId,boolean applicantAvailable,ApplicationStatus status,String message,Instant createdAt,Instant updatedAt) {
         public static ApplicationResponse from(ErrandApplication a,User user) {
             return new ApplicationResponse(a.getId(),a.getErrand().getId(),a.getErrand().getTitle(),a.getApplicantId(),
-                    user==null?"탈퇴한 사용자":user.getNickname(),user==null?"default":user.getAvatarId(),user!=null,
+                    user == null ? User.WITHDRAWN_NICKNAME : user.getNickname(),
+                    user == null ? "default" : user.getAvatarId(), user != null && !user.isWithdrawn(),
                     a.getStatus(),a.getMessage(),a.getCreatedAt(),a.getUpdatedAt());
         }
     }

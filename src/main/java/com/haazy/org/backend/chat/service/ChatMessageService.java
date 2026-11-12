@@ -25,6 +25,9 @@ public class ChatMessageService {
     }
     public List<ChatMessageResponseDto> getMessages(Long id,String email,Integer limit,Long beforeId) {
         Long caller=users.findByEmail(EmailNormalizer.normalize(email)).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND)).getId();
+        return getMessages(id, caller, limit, beforeId);
+    }
+    public List<ChatMessageResponseDto> getMessages(Long id,Long caller,Integer limit,Long beforeId) {
         var room=access.room(id);var member=access.member(room,caller);
         int size=limit==null?DEFAULT_LIMIT:Math.min(Math.max(limit,1),MAX_LIMIT);
         var rows=new ArrayList<>(messages.legacyVisible(id,beforeId,member.getVisibleAfterId(),member.getHistoryCutoff(),PageRequest.of(0,size)));
