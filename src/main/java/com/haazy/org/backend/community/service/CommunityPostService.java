@@ -9,6 +9,7 @@ import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityLikeRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import com.haazy.org.backend.common.BoardLimits;
+import com.haazy.org.backend.user.entity.User;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ public class CommunityPostService {
     private final CommunityPostRepository communityPostRepository;
     private final CommunityCommentRepository communityCommentRepository;
     private final CommunityLikeRepository communityLikeRepository;
+    private final CommunityAuthors authors;
 
     @Transactional
     public Response create(Long authorId, CreateRequest request) {
@@ -35,25 +37,28 @@ public class CommunityPostService {
                 .title(request.title().trim())
                 .content(request.content().trim())
                 .build();
-        return Response.from(communityPostRepository.save(post));
+        return Response.from(communityPostRepository.save(post), authors.nickname(authorId));
     }
 
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
-        return communityPostRepository.findAll(BoardLimits.page(page, size))
-                .stream().map(Response::from).toList();
+        var posts = communityPostRepository.findAll(BoardLimits.page(page, size)).getContent();
+        var nicknames = authors.nicknames(posts.stream().map(CommunityPost::getAuthorId));
+        return posts.stream().map(post -> Response.from(post,
+                nicknames.getOrDefault(post.getAuthorId(), User.WITHDRAWN_NICKNAME))).toList();
     }
 
     @Transactional(readOnly = true)
     public Response findById(Long id) {
-        return Response.from(getPost(id));
+        var post = getPost(id);
+        return Response.from(post, authors.nickname(post.getAuthorId()));
     }
 
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
         CommunityPost post = getOwnedPost(id, authorId);
         post.update(request.title().trim(), request.content().trim());
-        return Response.from(post);
+        return Response.from(post, authors.nickname(authorId));
     }
 
     @Transactional

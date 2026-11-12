@@ -3,17 +3,23 @@ package com.haazy.org.backend.security;
 import com.haazy.org.backend.user.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Objects;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class JwtProvider {
+
+    private static final String WITHDRAWAL_SUBJECT = "account-withdrawal";
+    private static final Duration WITHDRAWAL_CONFIRMATION_VALIDITY = Duration.ofMinutes(5);
 
     private final SecretKey secretKey;
     private final long accessTokenExpiration;
@@ -72,8 +78,34 @@ public class JwtProvider {
 
     public boolean matchesSecurityVersion(Claims claims, User user) {
         Number version = claims.get("sv", Number.class);
-        return claims.getExpiration() != null
+        return !user.isWithdrawn() && claims.getExpiration() != null
                 && (version == null ? 0 : version.longValue()) == user.getSecurityVersion();
+    }
+
+    public String createWithdrawalConfirmation(User user, Long sessionId, long pointBalance) {
+        return Jwts.builder()
+                .subject(WITHDRAWAL_SUBJECT)
+                .claim("uid", user.getId())
+                .claim("sv", user.getSecurityVersion())
+                .claim("sid", sessionId)
+                .claim("balance", pointBalance)
+                .expiration(Date.from(Instant.now().plus(WITHDRAWAL_CONFIRMATION_VALIDITY)))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    public boolean matchesWithdrawalConfirmation(String token, User user, Long sessionId, long pointBalance) {
+        try {
+            Claims claims = parseClaims(token);
+            return WITHDRAWAL_SUBJECT.equals(claims.getSubject())
+                    && claims.getExpiration() != null
+                    && Objects.equals(user.getId(), claims.get("uid", Long.class))
+                    && Objects.equals(user.getSecurityVersion(), claims.get("sv", Long.class))
+                    && Objects.equals(sessionId, claims.get("sid", Long.class))
+                    && Objects.equals(pointBalance, claims.get("balance", Long.class));
+        } catch (JwtException | IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     public long getAccessTokenExpirationSeconds() {

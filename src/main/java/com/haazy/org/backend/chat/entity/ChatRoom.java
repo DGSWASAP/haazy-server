@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Entity
@@ -91,4 +92,26 @@ public class ChatRoom {
         creatorUserId=userId;creatorEmail=email;return true;
     }
     public void expandToGroup() {kind=Kind.GROUP;directKey=null;}
+
+    public void anonymizeAccount(Long userId, String email, String replacement) {
+        if (Objects.equals(userId, creatorUserId) || matchesEmail(creatorEmail, email)) {
+            creatorEmail = replacement;
+        }
+        if (participants.removeIf(participant -> matchesEmail(participant, email))) {
+            participants.add(replacement);
+        }
+        // Old spellings of the same address can appear more than once. Keep the latest cutoff.
+        var cutoff = historyCutoffs.entrySet().stream()
+                .filter(entry -> matchesEmail(entry.getKey(), email))
+                .map(Map.Entry::getValue)
+                .max(LocalDateTime::compareTo);
+        cutoff.ifPresent(value -> {
+            historyCutoffs.keySet().removeIf(key -> matchesEmail(key, email));
+            historyCutoffs.put(replacement, value);
+        });
+    }
+
+    private boolean matchesEmail(String candidate, String email) {
+        return candidate != null && candidate.trim().equalsIgnoreCase(email);
+    }
 }

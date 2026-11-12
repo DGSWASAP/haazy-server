@@ -27,7 +27,7 @@ public class ChatRoomDto {
     public record Response(
             Long id,
             String name,
-            @Schema(description="호환용 이메일 목록. 표시·본인 판별은 members/participantIds 사용",deprecated=true) Set<String> participants,
+            @Schema(description="호환용 참여자 식별자. 탈퇴 회원은 익명화됩니다. 표시·본인 판별은 members와 participantIds 사용",deprecated=true) Set<String> participants,
             LocalDateTime createdAt,
             Set<Long> participantIds,List<ChatSyncDto.Member> members,
             ChatRoom.Kind kind,Long contextId,long lastMessageId,ChatMessageResponseDto lastMessage,

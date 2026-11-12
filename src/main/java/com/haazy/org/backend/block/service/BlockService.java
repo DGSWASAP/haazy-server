@@ -41,7 +41,11 @@ public class BlockService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unblock(Long actor, Long target) {
-        lockPair(actor, target);
+        validatePair(actor, target);
+        lockUser(actor);
+        if (!users.existsById(target)) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
         blocks.remove(actor, target);
     }
 
@@ -76,11 +80,15 @@ public class BlockService {
     }
 
     private void lockPair(Long first, Long second) {
+        validatePair(first, second);
+        lockUser(Math.min(first, second));
+        lockUser(Math.max(first, second));
+    }
+
+    private void validatePair(Long first, Long second) {
         if (first == null || second == null || first < 1 || second < 1 || first.equals(second)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        lockUser(Math.min(first, second));
-        lockUser(Math.max(first, second));
     }
 
     private void lockUser(long userId) {

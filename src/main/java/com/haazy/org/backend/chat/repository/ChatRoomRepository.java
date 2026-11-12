@@ -32,6 +32,17 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("select room from ChatRoom room where room.id = :id")
     Optional<ChatRoom> findByIdForUpdate(Long id);
 
+    @Query(value = """
+            select r.id from chat_rooms r
+            where r.creator_user_id = :userId or lower(trim(r.creator_email)) = :email
+                or exists (select 1 from chat_room_participants p
+                           where p.chat_room_id = r.id and lower(trim(p.username)) = :email)
+                or exists (select 1 from chat_room_join_cutoffs c
+                           where c.chat_room_id = r.id and lower(trim(c.participant_email)) = :email)
+            order by r.id
+            """, nativeQuery = true)
+    List<Long> findIdsWithAccountIdentity(@Param("userId") Long userId, @Param("email") String email);
+
     @Query("SELECT COUNT(cr) FROM ChatRoom cr JOIN cr.participants p WHERE cr.id = :roomId AND p = :email")
     long countParticipant(@Param("roomId") Long roomId, @Param("email") String email);
 

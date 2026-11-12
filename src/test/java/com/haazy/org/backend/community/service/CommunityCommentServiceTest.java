@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.haazy.org.backend.community.dto.CommunityCommentDto.Request;
 import com.haazy.org.backend.community.dto.CommunityCommentDto.Response;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.community.entity.CommunityComment;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
@@ -33,13 +34,17 @@ class CommunityCommentServiceTest {
     @Mock
     private CommunityPostRepository communityPostRepository;
 
+    @Mock
+    private UserRepository users;
+
     private CommunityCommentService communityCommentService;
 
     @BeforeEach
     void setUp() {
         communityCommentService = new CommunityCommentService(
                 communityCommentRepository,
-                communityPostRepository
+                communityPostRepository,
+                new CommunityAuthors(users)
         );
     }
 

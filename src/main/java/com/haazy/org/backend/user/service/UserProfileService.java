@@ -39,6 +39,7 @@ public class UserProfileService {
     @Transactional(readOnly = true)
     public Response getProfile(Long userId) {
         User user = userRepository.findById(userId)
+                .filter(userAccount -> !userAccount.isWithdrawn())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         return ownResponse(user);
     }
@@ -66,6 +67,7 @@ public class UserProfileService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
         User user = userRepository.findById(userId)
+                .filter(userAccount -> !userAccount.isWithdrawn())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         Counts counts = counts(userId);
         var recruiting = errands.findByRequesterIdAndStatus(userId, "MATCHING", PageRequest.of(page, size,

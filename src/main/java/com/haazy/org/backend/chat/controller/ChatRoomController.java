@@ -38,7 +38,7 @@ public class ChatRoomController {
             @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody ChatRoomDto.CreateRequest request
     ) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.createRoom(request, principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.createRoom(request, principal.id()));
     }
 
     /**
@@ -56,14 +56,14 @@ public class ChatRoomController {
 
     /**
      * GET /api/chat/rooms/my
-     * 내가 참여 중인 채팅방 목록 — JWT에서 email을 추출하므로 위조 불가
+     * 내가 참여 중인 채팅방 목록. JWT의 회원 ID로 조회한다.
      */
     @GetMapping("/my")
     @Operation(summary="내 대화방 전체 배열(호환)",description="최신 메시지 ID·방 ID 내림차순. 새 앱은 /my/page의 페이지 응답을 사용합니다. 다른 회원 ID로 조회할 수 없습니다.")
     public ResponseEntity<List<ChatRoomDto.Response>> getMyRooms(
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.getMyRooms(principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.getMyRooms(principal.id()));
     }
 
     /**
@@ -79,7 +79,7 @@ public class ChatRoomController {
             @PathVariable @Positive Long chatRoomId,
             @Valid @RequestBody AddParticipantRequest request
     ) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.addParticipant(chatRoomId, request.username(), principal.email()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.addParticipant(chatRoomId, request.username(), principal.id()));
     }
 
     // 내부 요청 record

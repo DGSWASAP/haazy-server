@@ -45,6 +45,8 @@ public class CommunityPostDto {
             Long id,
             @Schema(description = "작성자 사용자 ID")
             Long authorId,
+            @Schema(description = "작성자 닉네임. 탈퇴한 작성자는 탈퇴한 사용자로 표시")
+            String authorNickname,
             @Schema(description = "카테고리 ID")
             Long categoryId,
             @Schema(description = "제목")
@@ -54,8 +56,8 @@ public class CommunityPostDto {
             @Schema(description = "작성 시각")
             LocalDateTime createdAt
     ) {
-        public static Response from(CommunityPost post) {
-            return new Response(post.getId(), post.getAuthorId(), post.getCategoryId(), post.getTitle(),
+        public static Response from(CommunityPost post, String nickname) {
+            return new Response(post.getId(), post.getAuthorId(), nickname, post.getCategoryId(), post.getTitle(),
                     post.getContent(), post.getCreatedAt());
         }
     }

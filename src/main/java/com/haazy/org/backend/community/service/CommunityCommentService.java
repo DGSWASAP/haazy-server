@@ -9,6 +9,7 @@ import com.haazy.org.backend.community.dto.CommunityCommentDto.Response;
 import com.haazy.org.backend.community.entity.CommunityComment;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
+import com.haazy.org.backend.user.entity.User;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class CommunityCommentService {
 
     private final CommunityCommentRepository communityCommentRepository;
     private final CommunityPostRepository communityPostRepository;
+    private final CommunityAuthors authors;
 
     @Transactional
     public Response create(Long postId, Long authorId, Request request) {
@@ -45,34 +47,28 @@ public class CommunityCommentService {
                 .authorId(authorId)
                 .content(content.trim())
                 .build();
-        return Response.from(communityCommentRepository.save(comment));
+        return Response.from(communityCommentRepository.save(comment), authors.nickname(authorId));
     }
 
     @Transactional(readOnly = true)
     public List<Response> findAll(Long postId) {
         validatePostExists(postId);
-        return communityCommentRepository.findAllByPostIdOrderByCreatedAtAscIdAsc(postId)
-                .stream()
-                .map(Response::from)
-                .toList();
+        return responses(communityCommentRepository.findAllByPostIdOrderByCreatedAtAscIdAsc(postId));
     }
 
     @Transactional(readOnly = true)
     public List<Response> findReplies(Long postId, Long parentId) {
         validatePostExists(postId);
         getTopLevelComment(postId, parentId);
-        return communityCommentRepository
-                .findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(postId, parentId)
-                .stream()
-                .map(Response::from)
-                .toList();
+        return responses(communityCommentRepository
+                .findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(postId, parentId));
     }
 
     @Transactional
     public Response update(Long postId, Long commentId, Long authorId, Request request) {
         CommunityComment comment = getOwnedComment(postId, commentId, authorId);
         comment.update(request.content().trim());
-        return Response.from(comment);
+        return Response.from(comment, authors.nickname(authorId));
     }
 
     @Transactional
@@ -90,6 +86,12 @@ public class CommunityCommentService {
         }
         validateAuthor(reply, authorId);
         communityCommentRepository.delete(reply);
+    }
+
+    private List<Response> responses(List<CommunityComment> comments) {
+        var nicknames = authors.nicknames(comments.stream().map(CommunityComment::getAuthorId));
+        return comments.stream().map(comment -> Response.from(comment,
+                nicknames.getOrDefault(comment.getAuthorId(), User.WITHDRAWN_NICKNAME))).toList();
     }
 
     private CommunityComment getTopLevelComment(Long postId, Long commentId) {
