@@ -1,5 +1,6 @@
 package com.haazy.org.backend.notification.service;
 
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.chat.repository.*;
 import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.*;
 import com.haazy.org.backend.errand.repository.*;
@@ -27,6 +28,7 @@ public class PushEligibility {
     private final ErrandApplicationRepository applications;
     private final Clock clock;
     private final PushProperties properties;
+    private final BlockService blocks;
 
     public PushDevice device(PushDelivery delivery) {
         var event = delivery.getNotification();
@@ -73,6 +75,7 @@ public class PushEligibility {
             case ERRAND_APPLICATION ->
                     e.getRequesterId().equals(n.getRecipientId())
                             && "MATCHING".equals(e.getStatus())
+                            && !blocks.isBlocked(n.getActorId(), n.getRecipientId())
                             && applications
                                     .findByIdAndErrand_Id(n.getReferenceId(), e.getId())
                                     .filter(a -> a.getStatus() == ApplicationStatus.APPLIED)

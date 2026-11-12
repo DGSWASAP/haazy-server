@@ -1,5 +1,6 @@
 package com.haazy.org.backend.errand.service;
 
+import com.haazy.org.backend.block.service.BlockService;
 import static com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.*;
 import com.haazy.org.backend.errand.dto.ErrandWorkflowDto.*;
 import com.haazy.org.backend.errand.entity.*;
@@ -40,6 +41,7 @@ public class ErrandWorkflowService {
     private final UserRepository users;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final BlockService blocks;
 
     public ApplicationResponse apply(Long id,Long actor,ApplicationRequest request) {
         Errand e=locked(id);
@@ -48,6 +50,7 @@ public class ErrandWorkflowService {
         var previous=receipt(e,actor,Operation.APPLY,key);
         if(previous.isPresent()) return applicationResponse(application(e,previous.get().getResultId()));
         if(stage(e)!=Stage.MATCHING) throw conflict();
+        blocks.requireMatchAllowed(e.getRequesterId(), actor);
         ErrandApplication app=applications.findByErrand_IdAndApplicantIdAndStatus(id,actor,ApplicationStatus.APPLIED)
                 .orElseGet(()->{
                     var created=applications.saveAndFlush(new ErrandApplication(e,actor,text(request.message(),500,false),now()));

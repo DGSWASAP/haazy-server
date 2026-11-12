@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name="bearerAuth")
 @ApiResponse(responseCode="400",description="입력·페이지 조건 오류(VALIDATION_FAILED)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="401",description="인증 필요",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
-@ApiResponse(responseCode="403",description="해당 동작의 당사자가 아님(ERRAND_ACCESS_DENIED)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
+@ApiResponse(responseCode="403",description="당사자 권한 없음(ERRAND_ACCESS_DENIED) 또는 새 매칭 제한(INTERACTION_BLOCKED)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="404",description="글·신청·완료/취소 요청·보관 기록 없음",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="409",description="단계 충돌·검토 이관·요청 ID 충돌(ERRAND_STATE_CONFLICT/ERRAND_REVIEW_REQUIRED/ERRAND_REQUEST_CONFLICT)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 public class ErrandWorkflowController {
