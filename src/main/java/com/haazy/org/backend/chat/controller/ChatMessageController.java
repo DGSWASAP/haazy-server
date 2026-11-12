@@ -102,7 +102,7 @@ public class ChatMessageController {
             @PathVariable @Positive Long chatRoomId,
             @RequestParam(required=false) Integer limit,@RequestParam(required=false) Long beforeId
     ) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatMessageService.getMessages(chatRoomId, principal.email(),limit,beforeId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatMessageService.getMessages(chatRoomId, principal.id(),limit,beforeId));
     }
 }
 

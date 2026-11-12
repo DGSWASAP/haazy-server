@@ -10,7 +10,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,6 +29,8 @@ import org.hibernate.annotations.ColumnDefault;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class User {
+
+    public static final String WITHDRAWN_NICKNAME = "탈퇴한 사용자";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -69,6 +73,9 @@ public class User {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
 
     @PrePersist
     void setCreatedAt() {
@@ -115,5 +122,22 @@ public class User {
             throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
         }
         this.googleSubject = subject;
+    }
+
+    public boolean isWithdrawn() {
+        return withdrawnAt != null;
+    }
+
+    public void withdraw(Instant now) {
+        withdrawnAt = now;
+        email = "withdrawn-" + UUID.randomUUID() + "@deleted.invalid";
+        googleSubject = null;
+        password = "";
+        name = WITHDRAWN_NICKNAME;
+        nickname = WITHDRAWN_NICKNAME;
+        avatarId = "default";
+        introduction = "";
+        grade = UserGrade.BRONZE;
+        increaseSecurityVersion();
     }
 }

@@ -49,7 +49,7 @@ class CommunityCommentControllerTest {
     @Test
     void createsReplyUnderComment() throws Exception {
         when(service.createReply(10L, 1L, 4L, new Request("대댓글")))
-                .thenReturn(new Response(2L, 10L, 1L, 4L, "대댓글",
+                .thenReturn(new Response(2L, 10L, 1L, 4L, "작성자", "대댓글",
                         LocalDateTime.of(2026, 9, 22, 17, 0)));
 
         mockMvc.perform(post("/community/posts/10/comments/1/replies")

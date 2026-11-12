@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "chat_messages",uniqueConstraints=@UniqueConstraint(name="uk_chat_message_request",columnNames={"chat_room_id","sender_id","client_request_id"}),
         indexes=@Index(name="idx_chat_message_room_id",columnList="chat_room_id,id"))
 @Getter
