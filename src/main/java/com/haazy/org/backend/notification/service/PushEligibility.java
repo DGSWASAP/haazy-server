@@ -63,6 +63,8 @@ public class PushEligibility {
                     && message != null
                     && message.getChatRoomId().equals(room.getId())
                     && message.getRevision() == 0
+                    && (room.getMembers().size() != 2
+                            || !blocks.isBlocked(message.getSenderId(), n.getRecipientId()))
                     && message.getId() > member.getLastReadMessageId()
                     && member.isMessageVisible(message);
         }
