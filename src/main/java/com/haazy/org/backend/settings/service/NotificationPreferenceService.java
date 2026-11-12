@@ -1,6 +1,7 @@
 package com.haazy.org.backend.settings.service;
 
 import com.haazy.org.backend.exception.*;
+import com.haazy.org.backend.notification.entity.PushTypes.Category;
 import com.haazy.org.backend.settings.dto.SettingsDto.*;
 import com.haazy.org.backend.settings.entity.NotificationPreference;
 import com.haazy.org.backend.settings.repository.NotificationPreferenceRepository;
@@ -14,11 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationPreferenceService {
   private final NotificationPreferenceRepository preferences;
   private final UserRepository users;
-
-  public enum Category {
-    CHAT,
-    ERRAND
-  }
 
   @Transactional
   public Preferences get(Long userId) {
@@ -50,10 +46,11 @@ public class NotificationPreferenceService {
   public PushPermission permission(Long userId, Category category) {
     java.util.Objects.requireNonNull(category, "category");
     if (!users.existsById(userId)) return new PushPermission(false, 0);
-    return preferences.findById(userId).map(p -> switch (category) {
-      case CHAT -> new PushPermission(p.isPushEnabled() && p.isChatEnabled(), p.getChatEpoch());
-      case ERRAND -> new PushPermission(p.isPushEnabled() && p.isErrandEnabled(), p.getErrandEpoch());
-    }).orElseGet(() -> new PushPermission(true, 0));
+    return preferences
+        .findById(userId)
+        .map(NotificationPreference::getSwitches)
+        .map(switches -> new PushPermission(switches.allows(category), switches.epoch(category)))
+        .orElseGet(() -> new PushPermission(true, 0));
   }
 
   private NotificationPreference load(Long userId) {

@@ -44,7 +44,9 @@ public final class SettingsDto {
 
   public record Preferences(boolean pushEnabled, boolean chatEnabled, boolean errandEnabled) {
     public static Preferences from(NotificationPreference p) {
-      return new Preferences(p.isPushEnabled(), p.isChatEnabled(), p.isErrandEnabled());
+      var switches = p.getSwitches();
+      return new Preferences(
+          switches.isEnabled(), switches.isChatEnabled(), switches.isErrandEnabled());
     }
   }
 

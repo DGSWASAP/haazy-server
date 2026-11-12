@@ -1,6 +1,6 @@
 package com.haazy.org.backend.notification.entity;
 
-import com.haazy.org.backend.settings.service.NotificationPreferenceService.Category;
+import com.haazy.org.backend.notification.entity.PushTypes.Category;
 
 import jakarta.persistence.*;
 
