@@ -12,16 +12,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    /** Write lock for active accounts. Historical reads may still resolve withdrawn accounts by ID. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select u from User u where u.id = :id")
+    @Query("select u from User u where u.id = :id and u.withdrawnAt is null")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select u from User u where u.id = :id and u.securityVersion = :version")
+    @Query("select u from User u where u.id = :id and u.securityVersion = :version and u.withdrawnAt is null")
     Optional<User> findByIdAndSecurityVersionForUpdate(@Param("id") Long id, @Param("version") long version);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select u from User u where u.email = :email")
+    @Query("select u from User u where u.email = :email and u.withdrawnAt is null")
     Optional<User> findByEmailForUpdate(@Param("email") String email);
 
     boolean existsByGoogleSubject(String googleSubject);
@@ -30,10 +31,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
-    boolean existsByIdAndSecurityVersion(Long id, long securityVersion);
+    @Query("select count(u) > 0 from User u where u.id = :id and u.securityVersion = :version and u.withdrawnAt is null")
+    boolean existsByIdAndSecurityVersion(@Param("id") Long id, @Param("version") long securityVersion);
 
     /** 채팅 소켓 재검증용: [id, securityVersion] 행을 배치로 조회한다. 삭제된 사용자는 결과에 없다. */
-    @Query("select u.id, u.securityVersion from User u where u.id in :ids")
+    @Query("select u.id, u.securityVersion from User u where u.id in :ids and u.withdrawnAt is null")
     List<Object[]> findSecurityVersions(@Param("ids") Collection<Long> ids);
 
     /**
@@ -48,5 +50,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u.email from User u where u.email in :emails")
     List<String> findExistingEmails(@Param("emails") Collection<String> emails);
 
-    Optional<User> findByEmail(String email);
+    @Query("select u from User u where u.email = :email and u.withdrawnAt is null")
+    Optional<User> findByEmail(@Param("email") String email);
+
+    @Query("select u.id as id, u.nickname as nickname from User u where u.id in :ids")
+    List<Nickname> findNicknames(@Param("ids") Collection<Long> ids);
+
+    interface Nickname {
+        Long getId();
+        String getNickname();
+    }
 }

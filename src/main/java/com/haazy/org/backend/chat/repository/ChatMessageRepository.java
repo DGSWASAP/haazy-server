@@ -8,10 +8,19 @@ import java.util.List;
 import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
+    @Modifying
+    @Query("""
+            update ChatMessage m set m.sender = :replacement
+            where m.senderId = :userId or lower(trim(m.sender)) = :email
+            """)
+    void anonymizeSender(@Param("userId") Long userId, @Param("email") String email,
+                         @Param("replacement") String replacement);
+
     @Query("select m from ChatMessage m where m.chatRoomId=:roomId and (:beforeId is null or m.id<:beforeId) and m.id>:visibleAfter and (:cutoff is null or m.requestId is not null or m.createdAt>:cutoff) order by m.id desc")
     List<ChatMessage> legacyVisible(@Param("roomId")Long roomId,@Param("beforeId")Long beforeId,@Param("visibleAfter")long visibleAfter,@Param("cutoff")LocalDateTime cutoff,Pageable page);
     Optional<ChatMessage> findByChatRoomIdAndSenderIdAndRequestId(Long roomId,Long senderId,String requestId);

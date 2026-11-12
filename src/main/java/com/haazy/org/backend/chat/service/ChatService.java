@@ -6,6 +6,7 @@ import com.haazy.org.backend.chat.entity.*;
 import com.haazy.org.backend.chat.repository.*;
 import com.haazy.org.backend.exception.*;
 import com.haazy.org.backend.image.service.ImageProcessor.PreparedImage;
+import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,6 +30,7 @@ public class ChatService {
 
     public ChatMessageResponseDto sendMessage(Long id,Long caller,ChatMessageRequestDto request) {
         String content=normalizeContent(request==null?null:request.content());
+        User sender = lockSender(caller);
         var room=access.locked(id);access.member(room,caller);
         String key=(request.requestId()==null?UUID.randomUUID():request.requestId()).toString();
         var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,key);
@@ -36,10 +38,11 @@ public class ChatService {
             if(previous.get().getKind()!=ChatMessage.Kind.TEXT || !previous.get().getContent().equals(content))throw conflict();
             return views.message(previous.get());
         }
-        return save(room,caller,key,content,ChatMessage.Kind.TEXT,null);
+        return save(room,sender,key,content,ChatMessage.Kind.TEXT,null);
     }
     public ChatMessageResponseDto sendPhoto(Long id,Long caller,UUID requestId,PreparedImage image) {
         if(requestId==null)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        User sender = lockSender(caller);
         var room=access.locked(id);access.member(room,caller);
         String hash=hash(image.bytes());
         var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,requestId.toString());
@@ -48,16 +51,21 @@ public class ChatService {
             if(previous.get().getKind()!=ChatMessage.Kind.PHOTO || photo.getDeletedAt()!=null || !photo.getImageHash().equals(hash))throw conflict();
             return views.message(previous.get());
         }
-        return save(room,caller,requestId.toString(),"",ChatMessage.Kind.PHOTO,image);
+        return save(room,sender,requestId.toString(),"",ChatMessage.Kind.PHOTO,image);
     }
-    private ChatMessageResponseDto save(ChatRoom room,Long caller,String requestId,String content,ChatMessage.Kind kind,PreparedImage image) {
+    private User lockSender(Long userId) {
+        return users.findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
+    private ChatMessageResponseDto save(ChatRoom room,User sender,String requestId,String content,ChatMessage.Kind kind,PreparedImage image) {
+        Long caller = sender.getId();
         if (room.getMembers().size() == 2) {
             Long peer = room.getMembers().keySet().stream().filter(id -> !id.equals(caller))
                     .findFirst().orElseThrow();
             blocks.requireAllowed(caller, peer);
         }
-        var user=users.findById(caller).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
-        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,user.getEmail(),requestId,content,kind,now()));
+        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,sender.getEmail(),requestId,content,kind,now()));
         if(image!=null)photos.saveAndFlush(new ChatMessagePhoto(saved,hash(image.bytes()),image.bytes(),image.width(),image.height()));
         room.recordMessage(saved.getId());
         var response=views.message(saved);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
