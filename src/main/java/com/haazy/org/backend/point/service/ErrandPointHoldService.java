@@ -1,5 +1,6 @@
 package com.haazy.org.backend.point.service;
 
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.exception.BusinessException;
@@ -29,6 +30,7 @@ import java.sql.Connection;
 public class ErrandPointHoldService {
     private final ErrandRepository errands;
     private final UserRepository users;
+    private final BlockService blocks;
     private final ErrandPointHoldRepository holds;
     private final PointTransactionRepository transactions;
 
@@ -71,6 +73,7 @@ public class ErrandPointHoldService {
             return;
         }
         if (!"MATCHING".equals(errand.getStatus()) || errand.getPerformerId() != null) throw conflict();
+        blocks.requireAllowed(errand.getRequesterId(), performerId);
         hold.assign(performerId);
         errand.assignFundedPerformer(performerId);
     }

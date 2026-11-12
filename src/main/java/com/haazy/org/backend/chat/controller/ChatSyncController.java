@@ -27,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 @SecurityRequirement(name="bearerAuth")
 @ApiResponse(responseCode="400",description="필수값·UUID·페이지·이미지·문자 검증 실패",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="401",description="인증 필요",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
-@ApiResponse(responseCode="403",description="대화 참여자 또는 사진 작성자가 아님",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
+@ApiResponse(responseCode="403",description="대화 권한 없음 또는 개인 메시지 제한(INTERACTION_BLOCKED)",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="404",description="회원·게시글·대화·볼 수 있는 메시지·사진 없음",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="409",description="같은 요청 ID 내용 충돌·삭제 사진 재전송 또는 신규 문의 불가",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
 public class ChatSyncController {
