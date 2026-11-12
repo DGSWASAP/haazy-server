@@ -9,6 +9,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.chat.dto.ChatMessageRequestDto;
 import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
 import com.haazy.org.backend.chat.service.ChatRoomService;
@@ -134,6 +135,7 @@ class PushIntegrationTest {
     @Autowired PushDeliveryRepository deliveries;
     @Autowired PushDispatcher dispatcher;
     @Autowired PushQueue queue;
+    @Autowired BlockService blocks;
     @Autowired PushProperties properties;
     @Autowired ChatService chat;
     @Autowired ChatRoomService rooms;
@@ -353,6 +355,16 @@ class PushIntegrationTest {
         assertThat(notifications.count()).isEqualTo(2);
         assertThat(dispatcher.dispatchOne()).isFalse();
         assertThat(deliveries.findAll()).extracting(PushDelivery::getState).containsOnly(SKIPPED);
+        verifyNoInteractions(sender);
+    }
+
+    @Test
+    void aQueuedPrivateAlertIsSkippedWhenTheRecipientBlocksTheSender() {
+        register(peerSession, "receiver-device");
+        send(room(), "차단 전에 대기한 알림");
+        blocks.block(peer.getId(), owner.getId());
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        assertThat(onlyDelivery().getState()).isEqualTo(SKIPPED);
         verifyNoInteractions(sender);
     }
 

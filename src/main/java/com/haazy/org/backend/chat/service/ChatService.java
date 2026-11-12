@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat.service;
 
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.chat.dto.*;
 import com.haazy.org.backend.chat.entity.*;
 import com.haazy.org.backend.chat.repository.*;
@@ -24,6 +25,7 @@ public class ChatService {
     private final UserRepository users;
     private final ChatViews views;
     private final ApplicationEventPublisher events;
+    private final BlockService blocks;
 
     public ChatMessageResponseDto sendMessage(Long id,Long caller,ChatMessageRequestDto request) {
         String content=normalizeContent(request==null?null:request.content());
@@ -49,6 +51,11 @@ public class ChatService {
         return save(room,caller,requestId.toString(),"",ChatMessage.Kind.PHOTO,image);
     }
     private ChatMessageResponseDto save(ChatRoom room,Long caller,String requestId,String content,ChatMessage.Kind kind,PreparedImage image) {
+        if (room.getMembers().size() == 2) {
+            Long peer = room.getMembers().keySet().stream().filter(id -> !id.equals(caller))
+                    .findFirst().orElseThrow();
+            blocks.requireAllowed(caller, peer);
+        }
         var user=users.findById(caller).orElseThrow(()->new BusinessException(ErrorCode.UNAUTHORIZED));
         var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,user.getEmail(),requestId,content,kind,now()));
         if(image!=null)photos.saveAndFlush(new ChatMessagePhoto(saved,hash(image.bytes()),image.bytes(),image.width(),image.height()));

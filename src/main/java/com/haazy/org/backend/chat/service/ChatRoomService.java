@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat.service;
 
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.chat.dto.*;
 import com.haazy.org.backend.chat.entity.ChatRoom;
 import com.haazy.org.backend.chat.entity.ChatRoom.Kind;
@@ -31,6 +32,7 @@ public class ChatRoomService {
     private final LostItemRepository lostItems;
     private final ChatAccess access;
     private final ChatViews views;
+    private final BlockService blocks;
 
     public ChatRoomDto.Response createRoom(ChatRoomDto.CreateRequest request,String callerEmail) {
         User caller=byEmail(callerEmail);
@@ -71,6 +73,7 @@ public class ChatRoomService {
         var people=new ArrayList<User>();
         for(Long id:java.util.stream.Stream.of(caller,recipient).sorted().toList())
             people.add(users.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND)));
+        blocks.requireAllowed(caller, recipient);
         var existing=rooms.findByDirectKey(key);
         if(existing.isPresent())return views.room(existing.get(),caller);
         if(kind==Kind.DIRECT) {
