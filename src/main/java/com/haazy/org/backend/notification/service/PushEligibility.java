@@ -61,11 +61,8 @@ public class PushEligibility {
                     && message != null
                     && message.getChatRoomId().equals(room.getId())
                     && message.getRevision() == 0
-                    && message.getId() > member.getVisibleAfterId()
                     && message.getId() > member.getLastReadMessageId()
-                    && (member.getHistoryCutoff() == null
-                            || message.getRequestId() != null
-                            || message.getCreatedAt().isAfter(member.getHistoryCutoff()));
+                    && member.isMessageVisible(message);
         }
         var e = errands.findById(n.getContextId()).orElse(null);
         if (e == null) return false;

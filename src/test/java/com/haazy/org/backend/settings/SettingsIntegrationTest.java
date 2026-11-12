@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.haazy.org.backend.notification.entity.PushTypes.Category;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.settings.dto.SettingsDto.InquiryRequest;
 import com.haazy.org.backend.settings.entity.SupportInquiry;
@@ -287,26 +288,17 @@ class SettingsIntegrationTest {
         .andExpect(jsonPath("$.chatEnabled").value(false));
     mvc.perform(auth(get(PREFS), owner)).andExpect(jsonPath("$.pushEnabled").value(false));
     assertThat(
-            notificationService.allowsPush(
-                owner.getId(), NotificationPreferenceService.Category.ERRAND))
+            jdbc.queryForObject(
+                "select push_enabled from notification_preferences where user_id = ?",
+                Boolean.class,
+                owner.getId()))
         .isFalse();
+    assertThat(notificationService.allowsPush(owner.getId(), Category.ERRAND)).isFalse();
     mvc.perform(json(patch(PREFS), owner, "{\"pushEnabled\":true}")).andExpect(status().isOk());
-    assertThat(
-            notificationService.allowsPush(
-                owner.getId(), NotificationPreferenceService.Category.CHAT))
-        .isFalse();
-    assertThat(
-            notificationService.allowsPush(
-                owner.getId(), NotificationPreferenceService.Category.ERRAND))
-        .isTrue();
-    assertThat(
-            notificationService.allowsPush(
-                other.getId(), NotificationPreferenceService.Category.CHAT))
-        .isTrue();
-    assertThat(
-            notificationService.allowsPush(
-                Long.MAX_VALUE, NotificationPreferenceService.Category.CHAT))
-        .isFalse();
+    assertThat(notificationService.allowsPush(owner.getId(), Category.CHAT)).isFalse();
+    assertThat(notificationService.allowsPush(owner.getId(), Category.ERRAND)).isTrue();
+    assertThat(notificationService.allowsPush(other.getId(), Category.CHAT)).isTrue();
+    assertThat(notificationService.allowsPush(Long.MAX_VALUE, Category.CHAT)).isFalse();
     mvc.perform(json(patch(PREFS), owner, "{}")).andExpect(status().isBadRequest());
     mvc.perform(json(patch("/api/users/" + other.getId() + "/notification-settings"), owner, "{}"))
         .andExpect(status().isNotFound());

@@ -20,6 +20,15 @@ public class ChatMember {
     public ChatMember(LocalDateTime joinedAt,long visibleAfterId) {
         this.joinedAt=joinedAt;this.visibleAfterId=visibleAfterId;this.lastReadMessageId=visibleAfterId;
     }
+
+    /** Checks history visibility for a message in this member's room. */
+    public boolean isMessageVisible(ChatMessage message) {
+        return message.getId() > visibleAfterId
+                && (historyCutoff == null
+                        || message.getRequestId() != null
+                        || message.getCreatedAt().isAfter(historyCutoff));
+    }
+
     public boolean markRead(long messageId,LocalDateTime now) {
         if(messageId<=lastReadMessageId)return false;
         lastReadMessageId=messageId;readAt=now;return true;

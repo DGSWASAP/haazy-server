@@ -1,13 +1,16 @@
 package com.haazy.org.backend.notification.entity;
 
-import com.haazy.org.backend.settings.service.NotificationPreferenceService.Category;
-
 public final class PushTypes {
     private PushTypes() {}
 
     public enum Platform {
         ANDROID,
         IOS
+    }
+
+    public enum Category {
+        CHAT,
+        ERRAND
     }
 
     public enum Kind {

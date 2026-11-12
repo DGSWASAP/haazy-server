@@ -22,9 +22,9 @@ public class ChatAccess {
         var member=member(room,userId);
         var message=messages.findByIdAndChatRoomId(messageId,room.getId())
                 .orElseThrow(()->new BusinessException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
-        if(message.getId()<=member.getVisibleAfterId() || (member.getHistoryCutoff()!=null
-                && message.getRequestId()==null && !message.getCreatedAt().isAfter(member.getHistoryCutoff())))
+        if (!member.isMessageVisible(message)) {
             throw new BusinessException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+        }
         return message;
     }
 }
