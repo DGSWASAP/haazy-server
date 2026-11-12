@@ -64,48 +64,52 @@ public class PushQueue {
                                         clock.instant(),
                                         PageRequest.of(0, 100)));
         for (Long id : Objects.requireNonNull(candidates)) {
-            Work work =
-                    tx.execute(
-                            s -> {
-                                var d = deliveries.lock(id).orElse(null);
-                                Instant now = clock.instant();
-                                if (d == null || !due(d, now)) return null;
-                                if (!d.getNotification().getExpiresAt().isAfter(now)) {
-                                    d.finish(DeliveryState.EXPIRED, "EXPIRED", now, null);
-                                    return null;
-                                }
-                                if (d.getAttempts() >= properties.getMaxAttempts()) {
-                                    d.finish(DeliveryState.FAILED, "RETRY_EXHAUSTED", now, null);
-                                    return null;
-                                }
-                                var device = eligibility.device(d);
-                                if (device == null) {
-                                    d.finish(
-                                            DeliveryState.SKIPPED, "NO_LONGER_ELIGIBLE", now, null);
-                                    return null;
-                                }
-                                String claim = UUID.randomUUID().toString();
-                                d.claim(claim, now.plusSeconds(properties.getLeaseSeconds()));
-                                var n = d.getNotification();
-                                return new Work(
-                                        d.getId(),
-                                        claim,
-                                        d.getDeviceId(),
-                                        d.getBindingVersion(),
-                                        device.getTokenHash(),
-                                        device.getToken(),
-                                        new PushSender.Message(
-                                                n.getEventId(),
-                                                n.getRecipientId(),
-                                                n.getKind(),
-                                                n.getContextId(),
-                                                n.getReferenceId(),
-                                                n.getActionId(),
-                                                n.getExpiresAt()));
-                            });
-            if (work != null) return Optional.of(work);
+            Work work = tx.execute(status -> claimDelivery(id));
+            if (work != null) {
+                return Optional.of(work);
+            }
         }
         return Optional.empty();
+    }
+
+    private Work claimDelivery(Long id) {
+        var delivery = deliveries.lock(id).orElse(null);
+        Instant now = clock.instant();
+        if (delivery == null || !due(delivery, now)) {
+            return null;
+        }
+        var notification = delivery.getNotification();
+        if (!notification.getExpiresAt().isAfter(now)) {
+            delivery.finish(DeliveryState.EXPIRED, "EXPIRED", now, null);
+            return null;
+        }
+        if (delivery.getAttempts() >= properties.getMaxAttempts()) {
+            delivery.finish(DeliveryState.FAILED, "RETRY_EXHAUSTED", now, null);
+            return null;
+        }
+        var device = eligibility.device(delivery);
+        if (device == null) {
+            delivery.finish(DeliveryState.SKIPPED, "NO_LONGER_ELIGIBLE", now, null);
+            return null;
+        }
+
+        String claimId = UUID.randomUUID().toString();
+        delivery.claim(claimId, now.plusSeconds(properties.getLeaseSeconds()));
+        return new Work(
+                delivery.getId(),
+                claimId,
+                delivery.getDeviceId(),
+                delivery.getBindingVersion(),
+                device.getTokenHash(),
+                device.getToken(),
+                new PushSender.Message(
+                        notification.getEventId(),
+                        notification.getRecipientId(),
+                        notification.getKind(),
+                        notification.getContextId(),
+                        notification.getReferenceId(),
+                        notification.getActionId(),
+                        notification.getExpiresAt()));
     }
 
     public boolean stillEligible(Work work) {
@@ -148,13 +152,10 @@ public class PushQueue {
                             Instant next =
                                     now.plusSeconds(
                                             seconds + ThreadLocalRandom.current().nextInt(31));
+                            boolean exhausted = d.getAttempts() >= properties.getMaxAttempts();
                             d.finish(
-                                    d.getAttempts() >= properties.getMaxAttempts()
-                                            ? DeliveryState.FAILED
-                                            : DeliveryState.RETRY,
-                                    d.getAttempts() >= properties.getMaxAttempts()
-                                            ? "RETRY_EXHAUSTED"
-                                            : result.code(),
+                                    exhausted ? DeliveryState.FAILED : DeliveryState.RETRY,
+                                    exhausted ? "RETRY_EXHAUSTED" : result.code(),
                                     now,
                                     next);
                         }

@@ -63,9 +63,8 @@ public class NotificationService {
                 || request.token().isEmpty()
                 || request.token().length() > 4096
                 || request.token().chars().anyMatch(c -> c < 33 || c > 126)) throw invalid();
-        return write(
+        return writeWithRegistryLock(
                 () -> {
-                    lock();
                     var session =
                             sessions.findById(actor.sessionId())
                                     .filter(
@@ -78,18 +77,11 @@ public class NotificationService {
                                                             ErrorCode.PUSH_LOGIN_REQUIRED));
                     var device = devices.findByInstallationId(installation.toString()).orElse(null);
                     String hash = hash(request.token());
-                    if (device != null
-                            && !device.getUser().getId().equals(actor.id())
-                            && active(device.getSession())) {
-                        throw conflict();
-                    }
+                    ensureAvailableFor(device, actor.id());
                     var previous = devices.findByTokenHash(hash).orElse(null);
                     if (previous != null
                             && (device == null || !previous.getId().equals(device.getId()))) {
-                        if (!previous.getUser().getId().equals(actor.id())
-                                && active(previous.getSession())) {
-                            throw conflict();
-                        }
+                        ensureAvailableFor(previous, actor.id());
                         devices.delete(previous);
                         devices.flush();
                     }
@@ -112,35 +104,25 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public List<Device> devices(Long actor) {
         return devices.findByUser_IdOrderByUpdatedAtDescIdDesc(actor).stream()
-                .map(
-                        d ->
-                                Device.from(
-                                        d,
-                                        d.getToken() != null && active(d.getSession()),
-                                        properties.isEnabled()))
+                .map(this::describeDevice)
                 .toList();
     }
 
     public Device updateDevice(Long actor, UUID installation, Update update) {
         requireUpdate(update);
-        return write(
+        return writeWithRegistryLock(
                 () -> {
-                    lock();
                     var d = owned(actor, installation);
                     d.getSwitches()
                             .update(update.enabled(), update.chatEnabled(), update.errandEnabled());
                     devices.flush();
-                    return Device.from(
-                            d,
-                            d.getToken() != null && active(d.getSession()),
-                            properties.isEnabled());
+                    return describeDevice(d);
                 });
     }
 
     public void unregister(Long actor, UUID installation) {
-        write(
+        writeWithRegistryLock(
                 () -> {
-                    lock();
                     var d = devices.findByInstallationId(installation.toString()).orElse(null);
                     if (d != null) {
                         if (!d.getUser().getId().equals(actor)) throw notFound();
@@ -148,6 +130,19 @@ public class NotificationService {
                     }
                     return null;
                 });
+    }
+
+    private Device describeDevice(PushDevice device) {
+        boolean registered = device.getToken() != null && active(device.getSession());
+        return Device.from(device, registered, properties.isEnabled());
+    }
+
+    private void ensureAvailableFor(PushDevice device, Long userId) {
+        if (device != null
+                && !device.getUser().getId().equals(userId)
+                && active(device.getSession())) {
+            throw conflict();
+        }
     }
 
     private boolean active(RefreshSession s) {
@@ -161,14 +156,15 @@ public class NotificationService {
                 .orElseThrow(this::notFound);
     }
 
-    private void lock() {
-        if (registry.acquire() == null)
-            throw new IllegalStateException("Missing push registry migration");
-    }
-
-    private <T> T write(Supplier<T> body) {
+    private <T> T writeWithRegistryLock(Supplier<T> operation) {
         try {
-            return writes.execute(s -> body.get());
+            return writes.execute(
+                    status -> {
+                        if (registry.acquire() == null) {
+                            throw new IllegalStateException("Missing push registry migration");
+                        }
+                        return operation.get();
+                    });
         } catch (DataIntegrityViolationException
                 | ObjectOptimisticLockingFailureException failure) {
             throw conflict();
