@@ -65,11 +65,8 @@ public class PushEligibility {
                     && message.getRevision() == 0
                     && (room.getMembers().size() != 2
                             || !blocks.isBlocked(message.getSenderId(), n.getRecipientId()))
-                    && message.getId() > member.getVisibleAfterId()
                     && message.getId() > member.getLastReadMessageId()
-                    && (member.getHistoryCutoff() == null
-                            || message.getRequestId() != null
-                            || message.getCreatedAt().isAfter(member.getHistoryCutoff()));
+                    && member.isMessageVisible(message);
         }
         var e = errands.findById(n.getContextId()).orElse(null);
         if (e == null) return false;

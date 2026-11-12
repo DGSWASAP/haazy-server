@@ -44,8 +44,7 @@ public class ChatViews {
         return rows.stream().map(r->{
             var membership=r.getMembers().get(viewer);
             var preview=lastEntities.get(r.getLastMessageId());
-            boolean visible=preview!=null && preview.getId()>membership.getVisibleAfterId()
-                    && (membership.getHistoryCutoff()==null || preview.getRequestId()!=null || preview.getCreatedAt().isAfter(membership.getHistoryCutoff()));
+            boolean visible = preview != null && membership.isMessageVisible(preview);
             var members=r.getMembers().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(entry->{
                 User user=people.get(entry.getKey());
                 return new ChatSyncDto.Member(entry.getKey(),user==null?"탈퇴한 사용자":user.getNickname(),
@@ -53,7 +52,7 @@ public class ChatViews {
             }).toList();
             return new ChatRoomDto.Response(r.getId(),r.getName(),Set.copyOf(r.getParticipants()),r.getCreatedAt(),
                     Set.copyOf(r.getMembers().keySet()),members,r.getKind(),r.getContextId(),r.getLastMessageId(),visible?last.get(r.getLastMessageId()):null,
-                    unread.getOrDefault(r.getId(),0L),r.getMembers().get(viewer).getLastReadMessageId());
+                    unread.getOrDefault(r.getId(),0L),membership.getLastReadMessageId());
         }).toList();
     }
     public ChatRoomDto.Response room(ChatRoom row,Long viewer) {return rooms(List.of(row),viewer).getFirst();}
