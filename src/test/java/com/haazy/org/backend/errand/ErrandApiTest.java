@@ -124,6 +124,33 @@ class ErrandApiTest {
     }
 
     @Test
+    void updatePreservesContentWhenOmittedOrNullAndReplacesItWhenProvided() throws Exception {
+        login(10L);
+        for (String requestBody : List.of(
+                """
+                {"categoryId":1,"title":"수정 제목","price":3000}
+                """,
+                """
+                {"categoryId":1,"title":"수정 제목","content":null,"price":3000}
+                """)) {
+            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                    .andExpect(status().isNoContent());
+            mvc.perform(get("/api/errands/1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.title").value("수정 제목"))
+                    .andExpect(jsonPath("$.content").value("물을 사다 주세요"));
+        }
+
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content("""
+                {"categoryId":1,"title":"수정 제목","content":"새 상세 설명","price":3000}
+                """))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/errands/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value("새 상세 설명"));
+    }
+
+    @Test
     void otherUserCannotUpdateOrDelete() throws Exception {
         login(20L);
         mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(body("수정 제목")))
