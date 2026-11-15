@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.haazy.org.backend.category.repository.CategoryRepository;
 import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.Response;
+import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.community.entity.CommunityPost;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityLikeRepository;
@@ -42,6 +43,9 @@ class CommunityPostServiceTest {
     @Mock
     private CommunityLikeRepository communityLikeRepository;
 
+    @Mock
+    private UserRepository users;
+
     private CommunityPostService communityPostService;
 
     @BeforeEach
@@ -50,7 +54,8 @@ class CommunityPostServiceTest {
                 categoryRepository,
                 communityPostRepository,
                 communityCommentRepository,
-                communityLikeRepository
+                communityLikeRepository,
+                new CommunityAuthors(users)
         );
     }
 

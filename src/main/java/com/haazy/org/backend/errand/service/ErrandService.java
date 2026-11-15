@@ -7,6 +7,7 @@ import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @RequiredArgsConstructor
@@ -21,8 +23,10 @@ public class ErrandService {
 
     private final ErrandRepository errandRepository;
     private final CategoryRepository categoryRepository;
+    private final ErrandPointHoldService pointHolds;
+    private final ErrandPhotoViews photoViews;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long createErrand(Long requesterId, ErrandDto dto) {
         validateCategory(dto.getCategoryId());
 
@@ -35,6 +39,7 @@ public class ErrandService {
         );
 
         Errand savedErrand = errandRepository.save(errand);
+        pointHolds.reserve(savedErrand.getId());
         return savedErrand.getId();
     }
 
@@ -58,39 +63,47 @@ public class ErrandService {
         } else {
             errands = errandRepository.findAll(pageable);
         }
-        return errands.map(ErrandListResponseDto::from);
+        return photoViews.attach(errands);
     }
 
     @Transactional(readOnly = true)
     public ErrandListResponseDto getErrand(Long errandId) {
-        return ErrandListResponseDto.from(findErrand(errandId));
+        return photoViews.attach(findErrand(errandId));
     }
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getMyErrands(Long requesterId, int page, int size) {
         Pageable pageable = createPageable(page, size);
-        return errandRepository.findByRequesterId(requesterId, pageable)
-                .map(ErrandListResponseDto::from);
+        return photoViews.attach(errandRepository.findByRequesterId(requesterId, pageable));
     }
 
     @Transactional(readOnly = true)
     public Page<ErrandListResponseDto> getMyHistory(Long userId, int page, int size) {
-        return errandRepository.findByRequesterIdOrPerformerId(userId, userId, createPageable(page, size))
-                .map(ErrandListResponseDto::from);
+        return photoViews.attach(errandRepository.findByRequesterIdOrPerformerId(userId, userId, createPageable(page, size)));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateErrand(Long errandId, Long requesterId, ErrandDto dto) {
-        Errand errand = findErrand(errandId);
+        Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
-        validateCategory(dto.getCategoryId());
-        errand.update(dto.getCategoryId(), dto.getTitle(), dto.getContent(), dto.getPrice());
+        if (dto.getCategoryId() != null) {
+            validateCategory(dto.getCategoryId());
+        }
+        if (dto.getPrice() != null) {
+            pointHolds.adjust(errandId, dto.getPrice());
+        }
+        errand.update(
+                dto.getCategoryId() == null ? errand.getCategoryId() : dto.getCategoryId(),
+                dto.getTitle() == null ? errand.getTitle() : dto.getTitle(),
+                dto.isContentPresent() ? dto.getContent() : errand.getContent(),
+                dto.getPrice() == null ? errand.getPrice() : dto.getPrice());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteErrand(Long errandId, Long requesterId) {
-        Errand errand = findErrand(errandId);
+        Errand errand = findErrandForUpdate(errandId);
         validateOwnerAndEditable(errand, requesterId);
+        pointHolds.release(errandId);
         errandRepository.delete(errand);
     }
 
@@ -104,6 +117,11 @@ public class ErrandService {
 
     private Errand findErrand(Long errandId) {
         return errandRepository.findById(errandId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
+    }
+
+    private Errand findErrandForUpdate(Long errandId) {
+        return errandRepository.findByIdForUpdate(errandId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
     }
 

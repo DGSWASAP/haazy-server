@@ -14,12 +14,14 @@ import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.point.service.SignupPointService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +35,7 @@ public class UserService {
     private final GoogleEmailVerifier googleEmailVerifier;
     private final EmailVerificationService emailVerificationService;
     private final RefreshSessionService refreshSessionService;
+    private final SignupPointService signupPoints;
 
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
@@ -45,8 +48,11 @@ public class UserService {
         return emailVerificationService.confirm(request.email(), request.code());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SignupResponse signup(SignupRequest request) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
         String email = emailVerificationService.normalize(request.email());
         emailVerificationService.consume(email, request.emailVerificationToken());
         if (userRepository.existsByEmail(email)) {
@@ -56,22 +62,24 @@ public class UserService {
         User user = User.builder()
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
-                .name(request.name())
-                .nickname(request.nickname())
+                .name(request.name().strip())
+                .nickname(request.nickname().strip())
                 .grade(DEFAULT_GRADE)
                 .build();
 
+        User saved;
         try {
-            return SignupResponse.from(userRepository.saveAndFlush(user));
+            saved = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
             // 동일 이메일 또는 구글 계정의 동시 가입은 DB unique 제약으로 차단한다.
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
+        return SignupResponse.from(saved, signupPoints.awardForVerifiedSignup(saved.getId()));
     }
 
     @Transactional
     public TokenResponse login(LoginRequest request) {
-        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         User user = userRepository.findByEmail(normalizeEmail(request.email())).orElse(null);
@@ -109,7 +117,7 @@ public class UserService {
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if (!user.getEmail().equals(normalizeEmail(verifiedEmail))
-                || currentPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
+                || PasswordPolicy.exceedsBcryptLimit(currentPassword)
                 || !passwordEncoder.matches(currentPassword, user.getPassword())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }

@@ -38,10 +38,17 @@ public class PointTransaction {
     @Column(nullable = false, length = 255, updatable = false)
     private String description;
 
+    @Column(name = "reference_key", unique = true, length = 100, updatable = false)
+    private String referenceKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     public PointTransaction(User user, long amount, String description, LocalDateTime createdAt) {
+        this(user, amount, description, createdAt, null);
+    }
+
+    public PointTransaction(User user, long amount, String description, LocalDateTime createdAt, String referenceKey) {
         if (amount == 0) {
             throw new IllegalArgumentException("Point amount must be nonzero");
         }
@@ -49,5 +56,6 @@ public class PointTransaction {
         this.amount = amount;
         this.description = description;
         this.createdAt = createdAt;
+        this.referenceKey = referenceKey;
     }
 }

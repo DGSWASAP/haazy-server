@@ -27,17 +27,13 @@ class ChatHistoryAccessIntegrationTest {
     @Autowired UserRepository users;
 
     @Test
-    void onlyGroupCreatorCanInviteAndTheInviteeCannotReadOldMessages() {
-        String owner = "owner@example.com";
-        String member = "member@example.com";
-        String invitee = users.save(User.builder().email(UUID.randomUUID() + "@x.test")
-                .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build()).getEmail();
+    void onlyTheCreatorCanInviteAndTheInviteeCannotReadOldMessages() {
+        String owner = newUser();
+        String member = newUser();
+        String other = newUser();
+        String invitee = newUser();
 
-        Long directId = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
-        assertThatThrownBy(() -> rooms.addParticipant(directId, invitee, owner))
-                .isInstanceOf(BusinessException.class);
-        Long groupId = rooms.createRoom(new ChatRoomDto.CreateRequest("Group",
-                Set.of(member, "other@example.com")), owner).id();
+        Long groupId = rooms.createRoom(new ChatRoomDto.CreateRequest("Group", Set.of(member, other)), owner).id();
         assertThatThrownBy(() -> rooms.addParticipant(groupId, invitee, member))
                 .isInstanceOf(BusinessException.class);
 
@@ -49,6 +45,39 @@ class ChatHistoryAccessIntegrationTest {
                 .containsExactly("new");
         assertThat(history.getMessages(groupId, member)).extracting(ChatMessageResponseDto::content)
                 .containsExactly("old", "new");
+    }
+
+    @Test
+    void aDirectRoomCanBeExpandedIntoAGroupByItsCreatorOnly() {
+        String owner = newUser();
+        String member = newUser();
+        String invitee = newUser();
+
+        Long directId = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
+        assertThatThrownBy(() -> rooms.addParticipant(directId, invitee, member))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(rooms.addParticipant(directId, invitee, owner).participants())
+                .containsExactlyInAnyOrder(owner, member, invitee);
+        // 그룹이 된 방은 더 이상 1:1 방으로 재사용되지 않는다.
+        Long reused = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
+        assertThat(reused).isNotEqualTo(directId);
+    }
+
+    @Test
+    void roomsCannotBeCreatedAloneOrWithNonexistentUsers() {
+        String owner = newUser();
+
+        assertThatThrownBy(() -> rooms.createRoom(new ChatRoomDto.CreateRequest("Solo", Set.of()), owner))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> rooms.createRoom(
+                new ChatRoomDto.CreateRequest("Ghost", Set.of("ghost-" + UUID.randomUUID() + "@x.test")), owner))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    private String newUser() {
+        return users.save(User.builder().email(UUID.randomUUID() + "@x.test")
+                .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build()).getEmail();
     }
 
     private void save(Long room, String sender, String content, LocalDateTime sentAt) {

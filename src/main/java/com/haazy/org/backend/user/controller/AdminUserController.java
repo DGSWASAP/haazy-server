@@ -100,7 +100,7 @@ public class AdminUserController {
             @ApiResponse(responseCode = "401", description = "로그인 필요"),
             @ApiResponse(responseCode = "403", description = "관리자 권한 없음"),
             @ApiResponse(responseCode = "404", description = "사용자를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "관리자 본인 삭제는 허용되지 않음")
+            @ApiResponse(responseCode = "409", description = "관리자 본인 또는 포인트 보관·지급 대기 중인 회원 삭제 불가(SELF_DELETION_NOT_ALLOWED/USER_HAS_RESERVED_POINTS)")
     })
     public ResponseEntity<Void> delete(
             @Parameter(name = "email", in = ParameterIn.PATH, required = true,

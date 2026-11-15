@@ -5,6 +5,7 @@ import com.haazy.org.backend.errand.dto.ErrandListResponseDto;
 import com.haazy.org.backend.errand.service.ErrandService;
 import com.haazy.org.backend.security.JwtPrincipal;
 import jakarta.validation.Valid;
+import org.springframework.validation.annotation.Validated;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +18,7 @@ import com.haazy.org.backend.exception.ErrorResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "대신해드림", description = "대신해요 일 등록·목록·검색·카테고리 필터·상세·수정·삭제 API. 모든 요청에 Bearer JWT가 필요합니다. 로그인 후 Authorize에 accessToken을 입력하세요.")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
-@RequestMapping("/api/errands")
+@RequestMapping(value = "/api/errands", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class ErrandController {
 
@@ -51,11 +53,12 @@ public class ErrandController {
             ### 입력 조건
             - categoryId: 필수, 1 이상, 존재하는 카테고리
             - title: 필수, 공백만 입력 불가, 최대 100자
-            - content: 선택
+            - content: 선택, 최대 10,000자
             - price: 필수, 정수, 0 이상
 
             ### 성공
-            201 Created와 생성된 글 ID를 반환합니다. 예: 1. 신규 상태는 MATCHING입니다.
+            201 Created와 생성된 글 ID를 반환합니다. 예: 1. 신규 상태는 MATCHING입니다. 생성된 글 ID로 POST /api/errands/{errandId}/photos에 사진을 첨부합니다.
+            보상 포인트 전액을 보관합니다. 잔액이 부족하면 글과 보관 기록을 함께 되돌립니다.
 
             ### 오류
             - 400 VALIDATION_FAILED: 필수값 누락, 제목 101자 이상, 음수 보상금, JSON·타입 오류
@@ -66,10 +69,12 @@ public class ErrandController {
     @ApiResponse(responseCode = "401", description = "인증이 필요한 요청입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "UNAUTHORIZED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":401,\"code\":\"UNAUTHORIZED\",\"message\":\"인증이 필요한 요청입니다.\",\"path\":\"/api/errands\"}")))
     @ApiResponse(responseCode = "400", description = "categoryId는 양수, title은 필수이며 최대 100자, price는 0 이상이어야 합니다. 잘못된 JSON·타입도 400입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "VALIDATION_FAILED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"VALIDATION_FAILED\",\"message\":\"요청 값이 올바르지 않습니다.\",\"path\":\"/api/errands\"}")))
     @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "CATEGORY_NOT_FOUND", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":404,\"code\":\"CATEGORY_NOT_FOUND\",\"message\":\"카테고리를 찾을 수 없습니다.\",\"path\":\"/api/errands\"}")))
+    @ApiResponse(responseCode = "409", description = "사용 가능 포인트 부족(INSUFFICIENT_POINTS). 글과 보관 기록 모두 저장되지 않음",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping
     public ResponseEntity<Long> createErrand(
             @AuthenticationPrincipal JwtPrincipal principal,
-            @Valid @RequestBody ErrandDto dto
+            @Validated(ErrandDto.Create.class) @RequestBody ErrandDto dto
     ) {
         Long errandId = errandService.createErrand(principal.id(), dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(errandId);
@@ -94,7 +99,7 @@ public class ErrandController {
             - size: 기본 20, 1~100
 
             ### 성공
-            200 OK와 페이지 정보를 반환합니다. content는 글 목록, totalElements는 전체 글 수입니다.
+            200 OK와 페이지 정보를 반환합니다. content는 글 목록, totalElements는 전체 글 수입니다. 각 글의 photos는 활성 사진 메타데이터 배열이며 없으면 []입니다. 사진 URL 조회에도 Bearer 헤더가 필요합니다.
             검색 결과가 없거나 결과를 넘어선 페이지는 200과 빈 content를 반환합니다.
             없는 양수 카테고리 ID로 필터해도 빈 목록을 반환합니다.
 
@@ -102,7 +107,7 @@ public class ErrandController {
             - 400 VALIDATION_FAILED: page=-1, page=abc, size=0, size=101 등 범위·타입 오류
             - 401 UNAUTHORIZED: JWT 없음·만료·잘못된 토큰
             """)
-    @ApiResponse(responseCode = "200", description = "성공: 일 목록 조회·검색·카테고리 필터", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"content\":[{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\"}],\"number\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1,\"first\":true,\"last\":true,\"numberOfElements\":1,\"empty\":false}")))
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "성공: 일 목록 조회·검색·카테고리 필터", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"content\":[{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\",\"photos\":[]}],\"number\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1,\"first\":true,\"last\":true,\"numberOfElements\":1,\"empty\":false}")))
     @ApiResponse(responseCode = "401", description = "인증이 필요한 요청입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "UNAUTHORIZED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":401,\"code\":\"UNAUTHORIZED\",\"message\":\"인증이 필요한 요청입니다.\",\"path\":\"/api/errands\"}")))
     @ApiResponse(responseCode = "400", description = "page는 0 이상, size는 1~100이어야 합니다. page=abc 같은 타입 오류도 400입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "VALIDATION_FAILED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"VALIDATION_FAILED\",\"message\":\"요청 값이 올바르지 않습니다.\",\"path\":\"/api/errands\"}")))
     @GetMapping
@@ -131,7 +136,7 @@ public class ErrandController {
             - 400 VALIDATION_FAILED: page=-1, page=abc, size=0 등 범위·타입 오류
             - 401 UNAUTHORIZED: JWT 없음·만료·잘못된 토큰
             """)
-    @ApiResponse(responseCode = "200", description = "성공: 내가 등록한 일 조회", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"content\":[{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\"}],\"number\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1,\"first\":true,\"last\":true,\"numberOfElements\":1,\"empty\":false}")))
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "성공: 내가 등록한 일 조회", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"content\":[{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\",\"photos\":[]}],\"number\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1,\"first\":true,\"last\":true,\"numberOfElements\":1,\"empty\":false}")))
     @ApiResponse(responseCode = "401", description = "인증이 필요한 요청입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "UNAUTHORIZED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":401,\"code\":\"UNAUTHORIZED\",\"message\":\"인증이 필요한 요청입니다.\",\"path\":\"/api/errands/me\"}")))
     @ApiResponse(responseCode = "400", description = "page는 0 이상, size는 1~100이어야 합니다. page=abc 같은 타입 오류도 400입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "VALIDATION_FAILED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"VALIDATION_FAILED\",\"message\":\"요청 값이 올바르지 않습니다.\",\"path\":\"/api/errands/me\"}")))
     @GetMapping("/me")
@@ -151,9 +156,9 @@ public class ErrandController {
             ### 응답
             내가 요청했거나 수행자로 지정된 심부름을 등록 최신순으로 반환합니다.
             `requesterId`는 요청자, `performerId`는 수행자입니다. 수행자가 정해지기 전에는 `performerId`가 `null`입니다.
-            `price`는 보상금(원)이고 `createdAt`은 글 등록 시각입니다. 내역이 없으면 `content`는 빈 배열입니다.
+            `price`는 보상 포인트(P)이고 `createdAt`은 글 등록 시각입니다. 내역이 없으면 `content`는 빈 배열입니다.
             """)
-    @ApiResponse(responseCode = "200", description = "내 심부름 내역과 페이지 정보 반환",
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "내 심부름 내역과 페이지 정보 반환",
             content = @Content(mediaType = "application/json",
                     examples = @ExampleObject(name = "심부름 내역", value = """
                             {
@@ -167,7 +172,8 @@ public class ErrandController {
                                   "content": "기숙사 입구에서 받을게요.",
                                   "price": 2000,
                                   "status": "MATCHING",
-                                  "createdAt": "2026-11-03T17:00:00"
+                                  "createdAt": "2026-11-03T17:00:00",
+                                  "photos": []
                                 }
                               ],
                               "number": 0,
@@ -202,7 +208,7 @@ public class ErrandController {
 
             ### 성공
             200 OK와 글 정보를 반환합니다.
-            requesterId는 작성자, performerId는 수행자, price는 보상금(원), createdAt은 작성 일시입니다.
+            requesterId는 작성자, performerId는 수행자, price는 보상 포인트(P), createdAt은 작성 일시입니다.
             신규 글의 performerId는 null이고 status는 MATCHING입니다.
 
             ### 오류
@@ -210,7 +216,7 @@ public class ErrandController {
             - 401 UNAUTHORIZED: JWT 없음·만료·잘못된 토큰
             - 404 ERRAND_NOT_FOUND: 존재하지 않는 글
             """)
-    @ApiResponse(responseCode = "200", description = "성공: 일 상세 조회", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\"}")))
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "성공: 일 상세 조회", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "예시", value = "{\"id\":1,\"requesterId\":10,\"performerId\":null,\"categoryId\":1,\"title\":\"편의점에서 물 사다 주세요\",\"content\":\"기숙사 입구에서 받을게요.\",\"price\":2000,\"status\":\"MATCHING\",\"createdAt\":\"2026-10-13T17:30:00\",\"photos\":[]}")))
     @ApiResponse(responseCode = "401", description = "인증이 필요한 요청입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "UNAUTHORIZED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":401,\"code\":\"UNAUTHORIZED\",\"message\":\"인증이 필요한 요청입니다.\",\"path\":\"/api/errands/1\"}")))
     @ApiResponse(responseCode = "400", description = "errandId가 숫자가 아닌 경우 400입니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "VALIDATION_FAILED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"VALIDATION_FAILED\",\"message\":\"요청 값이 올바르지 않습니다.\",\"path\":\"/api/errands/1\"}")))
     @ApiResponse(responseCode = "404", description = "심부름을 찾을 수 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "ERRAND_NOT_FOUND", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":404,\"code\":\"ERRAND_NOT_FOUND\",\"message\":\"심부름을 찾을 수 없습니다.\",\"path\":\"/api/errands/1\"}")))
@@ -222,8 +228,10 @@ public class ErrandController {
     @Operation(summary = "일 수정", description = """
             ### 사용 방법
             본인이 작성한 MATCHING 상태의 글만 수정할 수 있습니다.
-            PATCH이지만 categoryId·title·price를 모두 보내야 합니다.
-            content를 생략하거나 null로 보내면 기존 내용이 유지됩니다.
+            변경할 필드만 보내면 됩니다. 생략한 categoryId·title·content·price는 기존 값을 유지합니다.
+            content는 null 또는 빈 문자열로 보내면 비웁니다. categoryId·title·price의 명시적 null은 허용하지 않습니다.
+            보상 포인트가 바뀌면 보관액도 함께 조정합니다. 과거 보관 기록 없는 글은 이때 보관합니다.
+            사용 가능액이 부족하면 글과 기존 보관액을 모두 유지합니다.
 
             ### 요청 예시
             ```json
@@ -231,13 +239,14 @@ public class ErrandController {
             ```
 
             ### 입력 조건
-            등록과 동일합니다. 제목은 최대 100자이며 보상금은 0 이상입니다.
+            제목은 공백이 아닌 최대 100자, 본문은 최대 10,000자이며 보상금은 0 이상 정수입니다.
+            보상금 변경 시 보관 포인트도 함께 조정합니다.
 
             ### 성공
             204 No Content. 수정이 완료되었으며 응답 본문이 없는 것이 정상입니다.
 
             ### 오류
-            - 400 VALIDATION_FAILED: 필수값 누락, 제목 101자 이상, 잘못된 JSON·타입
+            - 400 VALIDATION_FAILED: 빈 제목, 길이 초과, 잘못된 JSON·타입 또는 허용하지 않는 null
             - 400 ERRAND_NOT_EDITABLE: MATCHING이 아닌 글
             - 401 UNAUTHORIZED: JWT 없음·만료·잘못된 토큰
             - 403 ERRAND_ACCESS_DENIED: 다른 사람이 작성한 글
@@ -249,6 +258,8 @@ public class ErrandController {
     @ApiResponse(responseCode = "400", description = "입력 검증 실패(VALIDATION_FAILED) 또는 MATCHING이 아닌 글(ERRAND_NOT_EDITABLE)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {@ExampleObject(name = "VALIDATION_FAILED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"VALIDATION_FAILED\",\"message\":\"요청 값이 올바르지 않습니다.\",\"path\":\"/api/errands/1\"}"), @ExampleObject(name = "ERRAND_NOT_EDITABLE", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"ERRAND_NOT_EDITABLE\",\"message\":\"현재 상태에서는 심부름을 수정하거나 삭제할 수 없습니다.\",\"path\":\"/api/errands/1\"}")}))
     @ApiResponse(responseCode = "404", description = "글(ERRAND_NOT_FOUND) 또는 카테고리(CATEGORY_NOT_FOUND)가 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {@ExampleObject(name = "ERRAND_NOT_FOUND", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":404,\"code\":\"ERRAND_NOT_FOUND\",\"message\":\"심부름을 찾을 수 없습니다.\",\"path\":\"/api/errands/1\"}"), @ExampleObject(name = "CATEGORY_NOT_FOUND", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":404,\"code\":\"CATEGORY_NOT_FOUND\",\"message\":\"카테고리를 찾을 수 없습니다.\",\"path\":\"/api/errands/1\"}")}))
     @ApiResponse(responseCode = "403", description = "해당 심부름에 접근할 권한이 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "ERRAND_ACCESS_DENIED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":403,\"code\":\"ERRAND_ACCESS_DENIED\",\"message\":\"해당 심부름에 접근할 권한이 없습니다.\",\"path\":\"/api/errands/1\"}")))
+    @ApiResponse(responseCode = "409", description = "사용 가능 포인트 부족 또는 보관 상태 충돌(INSUFFICIENT_POINTS/POINT_HOLD_STATE_CONFLICT)",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @PatchMapping("/{errandId}")
     public ResponseEntity<Void> updateErrand(
             @Parameter(description = "등록된 글 ID", example = "1") @PathVariable Long errandId,
@@ -279,6 +290,8 @@ public class ErrandController {
     @ApiResponse(responseCode = "404", description = "심부름을 찾을 수 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "ERRAND_NOT_FOUND", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":404,\"code\":\"ERRAND_NOT_FOUND\",\"message\":\"심부름을 찾을 수 없습니다.\",\"path\":\"/api/errands/1\"}")))
     @ApiResponse(responseCode = "403", description = "해당 심부름에 접근할 권한이 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "ERRAND_ACCESS_DENIED", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":403,\"code\":\"ERRAND_ACCESS_DENIED\",\"message\":\"해당 심부름에 접근할 권한이 없습니다.\",\"path\":\"/api/errands/1\"}")))
     @ApiResponse(responseCode = "400", description = "현재 상태에서는 심부름을 수정하거나 삭제할 수 없습니다.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "ERRAND_NOT_EDITABLE", value = "{\"timestamp\":\"2026-10-13T17:30:00\",\"status\":400,\"code\":\"ERRAND_NOT_EDITABLE\",\"message\":\"현재 상태에서는 심부름을 수정하거나 삭제할 수 없습니다.\",\"path\":\"/api/errands/1\"}")))
+    @ApiResponse(responseCode = "409", description = "포인트 보관 상태 충돌. 삭제와 보관 해제 모두 되돌림(POINT_HOLD_STATE_CONFLICT)",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @DeleteMapping("/{errandId}")
     public ResponseEntity<Void> deleteErrand(
             @Parameter(description = "등록된 글 ID", example = "1") @PathVariable Long errandId,

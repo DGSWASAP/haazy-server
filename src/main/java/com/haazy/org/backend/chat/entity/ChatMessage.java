@@ -9,10 +9,14 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "chat_messages")
+@org.hibernate.annotations.DynamicUpdate
+@Table(name = "chat_messages",uniqueConstraints=@UniqueConstraint(name="uk_chat_message_request",columnNames={"chat_room_id","sender_id","client_request_id"}),
+        indexes=@Index(name="idx_chat_message_room_id",columnList="chat_room_id,id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMessage {
+    public static final int MAX_CONTENT_LENGTH=1000;
+    public enum Kind { TEXT, PHOTO }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -21,11 +25,19 @@ public class ChatMessage {
     @Column(name = "chat_room_id", nullable = false)
     private Long chatRoomId;
 
-    @Column(nullable = false)
+    @Column(nullable = false,length=MAX_CONTENT_LENGTH)
     private String content;
 
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 254)
     private String sender;
+
+    @Column(name="sender_id",updatable=false) private Long senderId;
+    @Column(name="client_request_id",length=36,updatable=false) private String requestId;
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'TEXT'")
+    @Column(nullable=false,length=16,updatable=false) private Kind kind=Kind.TEXT;
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(nullable=false) private long revision;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -41,4 +53,10 @@ public class ChatMessage {
         this.sender = sender;
         this.createdAt = createdAt;
     }
+
+    public static ChatMessage sent(Long roomId,Long senderId,String email,String requestId,String content,Kind kind,LocalDateTime now) {
+        var message=new ChatMessage(roomId,content,email,now);
+        message.senderId=senderId;message.requestId=requestId;message.kind=kind;return message;
+    }
+    public void photoRemoved() {revision++;}
 }
