@@ -7,7 +7,10 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "errands")
+@Table(name = "errands", indexes = {
+        @Index(name = "idx_errands_performer_status", columnList = "performer_id,status"),
+        @Index(name = "idx_errands_requester_status_created", columnList = "requester_id,status,created_at,id")
+})
 @Getter
 @NoArgsConstructor
 public class Errand {
@@ -37,6 +40,14 @@ public class Errand {
     @Column(nullable = false, length = 20)
     private String status;
 
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'MATCHING'")
+    @Column(name = "workflow_status", nullable = false, length = 32)
+    private ErrandWorkflowTypes.Stage workflowStatus = ErrandWorkflowTypes.Stage.MATCHING;
+
+    @Column(name = "current_action_id")
+    private Long currentActionId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -63,5 +74,24 @@ public class Errand {
             this.content = content;
         }
         this.price = price;
+    }
+
+    public void assignFundedPerformer(Long performerId) {
+        this.performerId = performerId;
+        this.status = "IN_PROGRESS";
+        this.workflowStatus = ErrandWorkflowTypes.Stage.IN_PROGRESS;
+    }
+
+    public void completeFundedErrand() {
+        this.status = "COMPLETED";
+        this.workflowStatus = ErrandWorkflowTypes.Stage.COMPLETED;
+    }
+    public void cancelFundedErrand() {
+        this.status = "CANCELLED";
+        this.workflowStatus = ErrandWorkflowTypes.Stage.CANCELLED;
+    }
+    public void setWorkflow(ErrandWorkflowTypes.Stage stage, Long actionId) {
+        this.workflowStatus = stage;
+        this.currentActionId = actionId;
     }
 }

@@ -28,17 +28,20 @@ public class CommunityCommentDto {
             Long parentId,
             @Schema(description = "작성자 사용자 ID")
             Long authorId,
+            @Schema(description = "작성자 닉네임. 탈퇴한 작성자는 탈퇴한 사용자로 표시")
+            String authorNickname,
             @Schema(description = "댓글 내용")
             String content,
             @Schema(description = "작성 시각")
             LocalDateTime createdAt
     ) {
-        public static Response from(CommunityComment comment) {
+        public static Response from(CommunityComment comment, String nickname) {
             return new Response(
                     comment.getId(),
                     comment.getPostId(),
                     comment.getParentId(),
                     comment.getAuthorId(),
+                    nickname,
                     comment.getContent(),
                     comment.getCreatedAt()
             );

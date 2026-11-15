@@ -40,10 +40,25 @@ jwt:
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
 
+chat:
+  websocket:
+    send-buffer-limit: ${CHAT_WS_SEND_BUFFER_LIMIT:524288}
+    send-time-limit-ms: ${CHAT_WS_SEND_TIME_LIMIT_MS:20000}
+    revalidate-interval-ms: ${CHAT_WS_REVALIDATE_INTERVAL_MS:500}
+    max-pending-total: ${CHAT_WS_MAX_PENDING_TOTAL:2000}
+    max-pending-per-ip: ${CHAT_WS_MAX_PENDING_PER_IP:10}
+  rate-limit:
+    send-per-second: ${CHAT_SEND_PER_SECOND:5}
+    send-burst: ${CHAT_SEND_BURST:10}
+
 google:
   client-id: ${GOOGLE_CLIENT_ID:}
 
 app:
+  push:
+    enabled: ${PUSH_ENABLED:false}
+    project-id: ${PUSH_PROJECT_ID:}
+    credentials-file: ${PUSH_CREDENTIALS_FILE:}
   ai:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}

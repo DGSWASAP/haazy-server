@@ -6,31 +6,32 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 import java.util.Set;
+import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public class ChatRoomDto {
+    public static final String NAME_REGEX="^[^\\p{Cc}<>\\u202A-\\u202E\\u2066-\\u2069]+$";
+    public static final java.util.regex.Pattern NAME_PATTERN=java.util.regex.Pattern.compile(NAME_REGEX);
 
     /** 채팅방 생성 요청 */
     public record CreateRequest(
             @NotBlank(message = "채팅방 이름은 필수입니다.")
             @Size(max = 100, message = "채팅방 이름은 100자 이하여야 합니다.")
+            @jakarta.validation.constraints.Pattern(regexp=NAME_REGEX,message="채팅방 이름에 사용할 수 없는 문자가 포함되어 있습니다.")
             String name,
-            Set<String> participants  // 참여자 email 목록 (1:1이면 상대방 1명)
+            @Size(max=20) @Schema(description="호환용 이메일 목록. 새 1:1 대화는 recipientId API, 게시글 문의는 문의방 API 사용")
+            Set<@NotBlank @Size(max=254) String> participants
     ) {}
 
     /** 채팅방 응답 */
     public record Response(
             Long id,
             String name,
-            Set<String> participants,
-            LocalDateTime createdAt
+            @Schema(description="호환용 참여자 식별자. 탈퇴 회원은 익명화됩니다. 표시·본인 판별은 members와 participantIds 사용",deprecated=true) Set<String> participants,
+            LocalDateTime createdAt,
+            Set<Long> participantIds,List<ChatSyncDto.Member> members,
+            ChatRoom.Kind kind,Long contextId,long lastMessageId,ChatMessageResponseDto lastMessage,
+            long unreadCount,long lastReadMessageId
     ) {
-        public static Response fromEntity(ChatRoom chatRoom) {
-            return new Response(
-                    chatRoom.getId(),
-                    chatRoom.getName(),
-                    chatRoom.getParticipants(),
-                    chatRoom.getCreatedAt()
-            );
-        }
     }
 }

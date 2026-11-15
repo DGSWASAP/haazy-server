@@ -8,6 +8,14 @@ group = 'com.haazy'
 version = '0.0.1-SNAPSHOT'
 description = 'haazy_backend'
 
+// Security patches within the existing managed version lines (see docs/security-followup.md).
+ext['jackson-2-bom.version'] = '2.21.7'
+ext['jackson-bom.version'] = '3.1.7'
+ext['log4j2.version'] = '2.25.5'
+ext['mariadb.version'] = '3.5.11'
+ext['spring-framework.version'] = '7.0.9'
+ext['tomcat.version'] = '11.0.25'
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
@@ -21,6 +29,7 @@ repositories {
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'com.google.api-client:google-api-client:2.9.1'
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.30.0'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -54,4 +63,18 @@ tasks.named('test') {
 // Supply credentials through the runtime environment; never package .env files.
 tasks.named('processResources') {
     exclude '.env', '.env.*', '**/.env', '**/.env.*'
+    exclude 'static/stomp-test.html'
+}
+
+tasks.register('writeRuntimeDependencies') {
+    def output = layout.buildDirectory.file('reports/security/runtime-dependencies.json')
+    outputs.file(output)
+    outputs.upToDateWhen { false }
+    doLast {
+        def packages = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.collect {
+            [name: "${it.moduleVersion.id.group}:${it.name}", version: it.moduleVersion.id.version]
+        }.unique().sort { it.name }
+        output.get().asFile.parentFile.mkdirs()
+        output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(packages))
+    }
 }

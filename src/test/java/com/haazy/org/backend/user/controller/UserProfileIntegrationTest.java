@@ -1,5 +1,7 @@
 package com.haazy.org.backend.user.controller;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -11,6 +13,7 @@ import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.user.service.RefreshSessionService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -33,6 +37,8 @@ class UserProfileIntegrationTest {
     @Autowired PointTransactionRepository points;
     @Autowired JwtProvider jwt;
     @Autowired PasswordEncoder encoder;
+    @Autowired RefreshSessionService sessions;
+    @Autowired JdbcTemplate jdbc;
     User owner;
     User other;
     String token;
@@ -195,12 +201,14 @@ class UserProfileIntegrationTest {
     }
 
     @Test
-    void wrongCurrentPasswordCannotChangeHash() throws Exception {
+    void wrongCurrentPasswordCannotChangeHashOrRevokeSessions() throws Exception {
+        sessions.issue(owner);
         mvc.perform(body(patch("/api/users/me/password"),
                         "{\"currentPassword\":\"WrongPass1!\",\"newPassword\":\"NextPass2!\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
         assertThat(users.findById(owner.getId()).orElseThrow().getPassword()).isEqualTo(owner.getPassword());
+        assertThat(countSessions(owner)).isEqualTo(1);
     }
 
     @Test
@@ -232,21 +240,48 @@ class UserProfileIntegrationTest {
     }
 
     @Test
-    void passwordChangeInvalidatesExistingAccessAndRefreshTokens() throws Exception {
-        String login = mvc.perform(post("/auth/user/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + owner.getEmail() + "\",\"password\":\"Current1!\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String refresh = com.jayway.jsonpath.JsonPath.read(login, "$.refreshToken");
-        mvc.perform(body(patch("/api/users/me/password"),
-                "{\"currentPassword\":\"Current1!\",\"newPassword\":\"NextPass2!\"}"))
+    void passwordChangeDeletesAllOwnSessionsAndReplayRecordsBeforeAnyRefreshRequest() throws Exception {
+        var first = sessions.issue(owner);
+        var second = sessions.issue(owner);
+        var otherSession = sessions.issue(other);
+        var rotated = sessions.refresh(first.refreshToken());
+        long rotatedId = jwt.getPrincipal(jwt.parseClaims(rotated.accessToken())).sessionId();
+        assertThat(countSessions(owner)).isEqualTo(2);
+        assertThat(countReplayRecords(rotatedId)).isEqualTo(1);
+
+        mvc.perform(patch("/api/users/me/password")
+                        .header("Authorization", "Bearer " + rotated.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"Current1!","newPassword":"NextPass2!"}
+                                """))
                 .andExpect(status().isNoContent());
-        mvc.perform(get("/api/users/me").header("Authorization", token))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(post("/auth/user/refresh").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
-        assertThat(encoder.matches("NextPass2!", users.findById(owner.getId()).orElseThrow().getPassword())).isTrue();
+
+        assertThat(countSessions(owner)).isZero();
+        assertThat(countReplayRecords(rotatedId)).isZero();
+        assertThat(countSessions(other)).isEqualTo(1);
+        for (String access : List.of(rotated.accessToken(), second.accessToken())) {
+            mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                    .andExpect(status().isUnauthorized());
+        }
+        for (String refresh : List.of(first.refreshToken(), rotated.refreshToken(), second.refreshToken())) {
+            mvc.perform(post("/auth/user/refresh").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+        }
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + otherSession.accessToken()))
+                .andExpect(status().isOk());
+    }
+
+    private int countSessions(User user) {
+        return jdbc.queryForObject("select count(*) from refresh_sessions where user_id = ?",
+                Integer.class, user.getId());
+    }
+
+    private int countReplayRecords(long sessionId) {
+        return jdbc.queryForObject("select count(*) from consumed_refresh_tokens where session_id = ?",
+                Integer.class, sessionId);
     }
 
     @Test
@@ -280,7 +315,7 @@ class UserProfileIntegrationTest {
 
     @Test
     void swaggerGroupsProfileAndHistoryEndpointsUnderMyPage() throws Exception {
-        mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isOk())
+        mvc.perform(get("/v3/api-docs/haazy").header("Authorization", adminBearer(users, jwt))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/users/me'].get.tags").value(contains("마이페이지")))
                 .andExpect(jsonPath("$.paths['/api/users/me'].patch.tags").value(contains("마이페이지")))
                 .andExpect(jsonPath("$.paths['/api/users/me/password'].patch.tags").value(contains("마이페이지")))

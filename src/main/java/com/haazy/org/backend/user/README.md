@@ -56,16 +56,17 @@
 POST /auth/user/email-verification/send
 Content-Type: application/json
 
-{"email":"haazy@gmail.com"}
+{"email":"haazy@dgsw.hs.kr"}
 ```
 
+이미 가입된 이메일로 인증 메일을 요청하면 `409 DUPLICATE_EMAIL`을 반환합니다.
 메일로 받은 숫자 6자리를 확인합니다.
 
 ```http
 POST /auth/user/email-verification/confirm
 Content-Type: application/json
 
-{"email":"haazy@gmail.com","code":"123456"}
+{"email":"haazy@dgsw.hs.kr","code":"123456"}
 ```
 
 응답의 `verificationToken`은 15분 동안 한 번만 가입에 사용할 수 있습니다.
@@ -75,7 +76,7 @@ POST /auth/user/signup
 Content-Type: application/json
 
 {
-  "email": "haazy@gmail.com",
+  "email": "haazy@dgsw.hs.kr",
   "emailVerificationToken": "이메일 인증 완료 응답의 토큰",
   "password": "Password1!",
   "name": "홍길동",
@@ -86,6 +87,14 @@ Content-Type: application/json
 비밀번호는 이 서비스에서 사용할 별도 비밀번호이며, 구글 비밀번호를 입력하면 안 됩니다.
 인증번호는 1분 동안 유효하고 5회까지만 확인할 수 있으며, 재발송은 1분 뒤 가능합니다.
 이미 가입된 이메일은 `409 DUPLICATE_EMAIL`을 반환합니다.
+
+학교 이메일 인증을 거친 최초 가입에는 100P를 지급합니다. 응답의
+`signupBonusPoints`는 이번 지급액(100 또는 0), `signupBonusStatus`는
+`PAID`/`ALREADY_PAID`/`HISTORY_UNKNOWN`입니다. 같은 이메일 재가입은 중복 지급하지 않으며,
+과거 지급 여부가 미확인인 기존 이메일은 자동 지급하지 않습니다. 회원 생성·원장·중복 방지
+이력·가입 토큰 소비를 함께 확정하거나 롤백합니다. 배포 전
+`docs/sql/signup-points.sql`을 적용합니다. 상세 계약과 과거 계정 처리 범위는
+[`docs/signup-points.md`](../../../../../../../../docs/signup-points.md)를 참고합니다.
 
 ### 인증 메일 설정
 
@@ -117,7 +126,7 @@ Content-Type: application/json
 
 처음 연결하려면 Haazy 비밀번호로 로그인한 뒤 Bearer 토큰과 함께
 `POST /api/users/me/social/google`에 `currentPassword`, `googleIdToken`을 보냅니다.
-인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
+`@dgsw.hs.kr` 이메일과 학교 Google Workspace 도메인이 필요합니다. 인증된 Google 이메일과 Haazy 가입 이메일이 일치해야 합니다.
 연결된 계정만 Google 로그인 API를 사용할 수 있습니다.
 
 ### 로그인

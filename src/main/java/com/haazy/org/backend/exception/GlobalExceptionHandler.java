@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -17,6 +18,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.multipart.MultipartException;
 
 @RestControllerAdvice
 @Slf4j
@@ -90,8 +94,31 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleOversizedUpload(HttpServletRequest request) {
-        return ResponseEntity.status(ErrorCode.AI_IMAGE_TOO_LARGE.getStatus())
-                .body(ErrorResponse.of(ErrorCode.AI_IMAGE_TOO_LARGE, request.getRequestURI()));
+        ErrorCode code = request.getRequestURI().startsWith("/api/ai/")
+                ? ErrorCode.AI_IMAGE_TOO_LARGE : ErrorCode.IMAGE_TOO_LARGE;
+        return ResponseEntity.status(code.getStatus())
+                .body(ErrorResponse.of(code, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidMultipart(HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpServletRequest request) {
+        ErrorCode code = ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(
+            HttpRequestMethodNotSupportedException exception, HttpServletRequest request) {
+        var response = ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED);
+        var supported = exception.getSupportedHttpMethods();
+        if (supported != null) response.allow(supported.toArray(HttpMethod[]::new));
+        return response.body(ErrorResponse.of(ErrorCode.METHOD_NOT_ALLOWED, request.getRequestURI()));
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)

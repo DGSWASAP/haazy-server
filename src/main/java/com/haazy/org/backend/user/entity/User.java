@@ -10,13 +10,16 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @DynamicUpdate
@@ -26,6 +29,8 @@ import org.hibernate.annotations.DynamicUpdate;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class User {
+
+    public static final String WITHDRAWN_NICKNAME = "탈퇴한 사용자";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,6 +54,16 @@ public class User {
     @Column(nullable = false, length = 50)
     private String nickname;
 
+    @Builder.Default
+    @ColumnDefault("'default'")
+    @Column(name = "avatar_id", nullable = false, length = 16)
+    private String avatarId = "default";
+
+    @Builder.Default
+    @ColumnDefault("''")
+    @Column(nullable = false, length = 500)
+    private String introduction = "";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserGrade grade;
@@ -58,6 +73,9 @@ public class User {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
 
     @PrePersist
     void setCreatedAt() {
@@ -74,23 +92,29 @@ public class User {
 
     public void update(String name, String nickname, UserGrade grade) {
         if (name != null && !name.isBlank()) {
-            this.name = name;
+            this.name = name.strip();
         }
         if (nickname != null && !nickname.isBlank()) {
-            this.nickname = nickname;
+            this.nickname = nickname.strip();
         }
         if (grade != null) {
             this.grade = grade;
         }
     }
 
-    public void updateProfile(String name, String nickname) {
+    public void updateProfile(String name, String nickname, String avatarId, String introduction) {
         update(name, nickname, null);
+        if (avatarId != null) this.avatarId = avatarId;
+        if (introduction != null) this.introduction = introduction.strip();
     }
 
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
-        this.securityVersion++;
+        increaseSecurityVersion();
+    }
+
+    public void increaseSecurityVersion() {
+        securityVersion++;
     }
 
     public void linkGoogleAccount(String subject) {
@@ -98,5 +122,22 @@ public class User {
             throw new IllegalStateException("이미 다른 Google 계정에 연결되어 있습니다.");
         }
         this.googleSubject = subject;
+    }
+
+    public boolean isWithdrawn() {
+        return withdrawnAt != null;
+    }
+
+    public void withdraw(Instant now) {
+        withdrawnAt = now;
+        email = "withdrawn-" + UUID.randomUUID() + "@deleted.invalid";
+        googleSubject = null;
+        password = "";
+        name = WITHDRAWN_NICKNAME;
+        nickname = WITHDRAWN_NICKNAME;
+        avatarId = "default";
+        introduction = "";
+        grade = UserGrade.BRONZE;
+        increaseSecurityVersion();
     }
 }

@@ -37,6 +37,7 @@ public class SecurityConfig {
                                 .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
+                                "/api/info/public",
                                 "/account/index.html",
                                 "/account/auth.js",
                                 "/account/auth.css",
@@ -47,13 +48,13 @@ public class SecurityConfig {
                                 "/auth/user/signup",
                                 "/auth/user/login",
                                 "/auth/user/refresh",
-                                "/auth/user/logout",
-                                "/swagger-ui.html",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**"
+                                "/auth/user/logout"
                         ).permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**")
+                        .hasRole("ADMIN")
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
                         .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
+                        .requestMatchers("/api/admin/inquiries/**", "/api/admin/reports/**").hasRole("ADMIN")
                         .requestMatchers("/auth/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

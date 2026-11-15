@@ -6,8 +6,16 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
 
 public interface ErrandRepository extends JpaRepository<Errand, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Errand e where e.id=:id")
+    Optional<Errand> findByIdForUpdate(@Param("id") Long id);
 
     Page<Errand> findByCategoryId(Long categoryId, Pageable pageable);
 
@@ -29,7 +37,18 @@ public interface ErrandRepository extends JpaRepository<Errand, Long> {
             Pageable pageable
     );
 
+    @Query("""
+            select distinct e.status from Errand e
+            where (e.requesterId = :userId or e.performerId = :userId)
+              and e.status not in ('COMPLETED', 'CANCELLED')
+            """)
+    List<String> findUnfinishedStatusesForUser(@Param("userId") Long userId);
+
     Page<Errand> findByRequesterId(Long requesterId, Pageable pageable);
 
     Page<Errand> findByRequesterIdOrPerformerId(Long requesterId, Long performerId, Pageable pageable);
+
+    long countByPerformerIdAndStatus(Long performerId, String status);
+
+    Page<Errand> findByRequesterIdAndStatus(Long requesterId, String status, Pageable pageable);
 }
