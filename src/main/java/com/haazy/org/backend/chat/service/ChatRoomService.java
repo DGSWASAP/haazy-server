@@ -74,7 +74,7 @@ public class ChatRoomService {
         var key=directKey(caller,post.getRequesterId(),Kind.ERRAND,id);
         var existing=rooms.findByDirectKey(key);
         if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
-        if(!"MATCHING".equals(post.getStatus()))throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
+        if(!post.isMatching())throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
         return direct(caller,post.getRequesterId(),Kind.ERRAND,id,inquiryName(post.getTitle()));
     }
     public ChatRoomDto.Response lostInquiry(Long id,Long caller) {
