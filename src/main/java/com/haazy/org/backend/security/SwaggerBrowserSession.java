@@ -8,6 +8,7 @@ import io.jsonwebtoken.JwtException;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +36,7 @@ public class SwaggerBrowserSession {
 
     static final String COOKIE_NAME = "__Host-haazy-swagger";
     static final String LOGIN_PATH = "/account/index.html?view=swagger";
+    private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
     private static final RequestMatcher UI_ENTRY = new OrRequestMatcher(
             pathPattern(HttpMethod.GET, "/swagger-ui.html"),
             pathPattern(HttpMethod.GET, "/swagger-ui/index.html"));
@@ -68,10 +70,16 @@ public class SwaggerBrowserSession {
                 && UI_ENTRY.matches(request);
     }
 
+    public static boolean isLocalDocumentation(HttpServletRequest request) {
+        String host = request.getServerName();
+        return isDocumentationRead(request)
+                && LOOPBACK_ADDRESSES.contains(request.getLocalAddr())
+                && LOOPBACK_ADDRESSES.contains(request.getRemoteAddr())
+                && ("localhost".equalsIgnoreCase(host) || LOOPBACK_ADDRESSES.contains(host) || "[::1]".equals(host));
+    }
+
     static String cookieToken(HttpServletRequest request) {
-        String method = request.getMethod();
-        if ((!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method))
-                || !DOCUMENTATION.matches(request)) {
+        if (!isDocumentationRead(request)) {
             return null;
         }
         Cookie[] cookies = request.getCookies();
@@ -83,5 +91,11 @@ public class SwaggerBrowserSession {
             }
         }
         return null;
+    }
+
+    private static boolean isDocumentationRead(HttpServletRequest request) {
+        String method = request.getMethod();
+        return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
+                && DOCUMENTATION.matches(request);
     }
 }
