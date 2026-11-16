@@ -101,7 +101,7 @@ public class ErrandPhotoService {
     }
 
     private void requireEditable(Errand errand) {
-        if (!"MATCHING".equals(errand.getStatus())) throw new BusinessException(ErrorCode.ERRAND_NOT_EDITABLE);
+        if (!errand.isMatching()) throw new BusinessException(ErrorCode.ERRAND_NOT_EDITABLE);
     }
 
     private String hash(byte[] bytes) {
