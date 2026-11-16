@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,12 +35,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String token = resolveToken(request);
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String browserToken = authorization == null ? SwaggerBrowserSession.cookieToken(request) : null;
+        String token = browserToken == null ? bearerToken(authorization) : browserToken;
 
         if (token != null) {
             try {
                 Claims claims = jwtProvider.parseClaims(token);
-                JwtPrincipal tokenPrincipal = jwtProvider.getPrincipal(claims);
+                JwtPrincipal tokenPrincipal = browserToken == null
+                        ? jwtProvider.getPrincipal(claims)
+                        : jwtProvider.getSwaggerPrincipal(claims);
                 User user = userRepository.findById(tokenPrincipal.id()).orElse(null);
                 if (user != null && tokenPrincipal.email().equalsIgnoreCase(user.getEmail())
                         && jwtProvider.matchesSecurityVersion(claims, user)
@@ -64,8 +69,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private String resolveToken(HttpServletRequest request) {
-        String authorization = request.getHeader("Authorization");
+    static String bearerToken(String authorization) {
         if (!StringUtils.hasText(authorization) || !authorization.startsWith(BEARER_PREFIX)) {
             return null;
         }
