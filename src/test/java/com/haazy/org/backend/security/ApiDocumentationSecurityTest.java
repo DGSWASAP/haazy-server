@@ -23,7 +23,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.swagger.local-access=false")
 @AutoConfigureMockMvc
 class ApiDocumentationSecurityTest {
 
