@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -15,7 +16,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "likes")
+// 같은 회원이 같은 글에 동시에 좋아요를 보내도 한 건만 저장되도록 DB에서 막는다. (docs/sql/community-like-unique.sql)
+@Table(name = "likes", uniqueConstraints = @UniqueConstraint(
+        name = "uk_likes_post_user", columnNames = {"post_id", "user_id"}))
 @Getter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
