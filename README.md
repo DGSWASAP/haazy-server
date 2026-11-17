@@ -48,7 +48,7 @@
 ## Swagger
 
 - 서버에서는 `/swagger-ui/index.html`을 열면 관리자(ADMIN) 로그인 화면으로 이동합니다.
-  Swagger 로그인은 앱의 로그인 세션을 남기지 않으며, Swagger 화면은 15분 동안 유지됩니다.
+  Swagger 로그인은 앱의 로그인 세션을 남기지 않으며, Swagger 화면은 1시간 동안 유지됩니다.
 - 내 컴퓨터에서 로그인 없이 보려면 `SWAGGER_LOCAL_ACCESS=true`를 설정합니다.
   `localhost`로 접속한 요청만 허용합니다. 서버의 `.env`에는 절대 넣지 않습니다.
 

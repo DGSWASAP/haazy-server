@@ -103,6 +103,7 @@ class ApiDocumentationSecurityTest {
                 .andExpect(cookie().secure(cookieName, true))
                 .andExpect(cookie().path(cookieName, "/"))
                 .andExpect(cookie().sameSite(cookieName, "Strict"))
+                .andExpect(cookie().maxAge(cookieName, 3600))
                 .andReturn().getResponse().getCookie(cookieName);
 
         for (String path : List.of("/swagger-ui/index.html", "/swagger-ui/swagger-initializer.js",

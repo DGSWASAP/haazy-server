@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtProvider {
 
-    static final Duration SWAGGER_TOKEN_VALIDITY = Duration.ofMinutes(15);
+    static final Duration SWAGGER_TOKEN_VALIDITY = Duration.ofHours(1);
     private static final String SWAGGER_SUBJECT = "swagger-browser";
     private static final String WITHDRAWAL_SUBJECT = "account-withdrawal";
     private static final Duration WITHDRAWAL_CONFIRMATION_VALIDITY = Duration.ofMinutes(5);
