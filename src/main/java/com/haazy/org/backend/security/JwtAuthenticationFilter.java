@@ -36,8 +36,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        String browserToken = authorization == null ? SwaggerBrowserSession.cookieToken(request) : null;
-        String token = browserToken == null ? bearerToken(authorization) : browserToken;
+        String bearer = bearerToken(authorization);
+        // Swagger UI, proxies or browser extensions may send an empty or non-Bearer header.
+        String browserToken = bearer == null ? SwaggerBrowserSession.cookieToken(request) : null;
+        String token = bearer == null ? browserToken : bearer;
 
         if (token != null) {
             try {

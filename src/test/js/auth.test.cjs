@@ -115,9 +115,22 @@ test('Swagger uses the existing login to start a browser session before navigati
   assert.equal(options.method, 'POST');
   assert.equal(options.headers.Authorization, 'Bearer admin-test-token');
   assert.equal(options.credentials, 'same-origin');
-  assert.deepEqual(a.requests.map(request => request.url).slice(-2), ['/account/swagger-session', '/auth/user/logout']);
+  assert.deepEqual(a.requests.map(request => request.url).slice(-3),
+    ['/account/swagger-session', '/v3/api-docs/swagger-config', '/auth/user/logout']);
+  assert.equal(a.requests.at(-2).options.credentials, 'same-origin');
   assert.deepEqual(JSON.parse(a.requests.at(-1).options.body), { refreshToken: 'admin-refresh' });
   assert.deepEqual(a.navigations, ['/swagger-ui/index.html']);
+});
+
+test('Swagger stays on the login page when the browser did not keep the Swagger cookie', async () => {
+  const a = await app({ clientId: '' }, '?view=swagger');
+  a.respond('/auth/user/login', { accessToken: 'admin-test-token', refreshToken: 'admin-refresh' });
+  a.respond('/account/swagger-session', {}, true, 204);
+  a.respond('/v3/api-docs/swagger-config', { code: 'UNAUTHORIZED' }, false, 401);
+  await a.submit('login-form');
+  assert.deepEqual(a.navigations, []);
+  assert.match(a.get('message').textContent, /https/);
+  assert.ok(a.requests.some(request => request.url === '/auth/user/logout'));
 });
 
 test('Swagger still opens when revoking the temporary login session fails', async () => {

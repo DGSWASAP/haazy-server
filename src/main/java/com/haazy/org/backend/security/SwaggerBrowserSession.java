@@ -21,6 +21,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.WebUtils;
 
 @Hidden
 @RestController
@@ -35,6 +36,8 @@ public class SwaggerBrowserSession {
             pathPattern("/v3/api-docs/**"));
 
     static final String COOKIE_NAME = "__Host-haazy-swagger";
+    // Browsers such as Safari do not store Secure cookies from http://localhost.
+    static final String LOCAL_HTTP_COOKIE_NAME = "haazy-swagger-local";
     static final String LOGIN_PATH = "/account/index.html?view=swagger";
     private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
     private static final RequestMatcher UI_ENTRY = new OrRequestMatcher(
@@ -44,15 +47,21 @@ public class SwaggerBrowserSession {
     private final JwtProvider jwtProvider;
 
     @PostMapping(SESSION_PATH)
-    public ResponseEntity<Void> open(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+    public ResponseEntity<Void> open(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            HttpServletRequest request
+    ) {
         String token;
         try {
             token = jwtProvider.createSwaggerToken(JwtAuthenticationFilter.bearerToken(authorization));
         } catch (JwtException | IllegalArgumentException exception) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token)
-                .secure(true)
+        // Only a plain-http request to this computer gets a non-Secure cookie. A deployed server
+        // behind a TLS proxy also sees plain http, but its Host is the public domain.
+        boolean localHttp = !request.isSecure() && isLoopback(request);
+        ResponseCookie cookie = ResponseCookie.from(localHttp ? LOCAL_HTTP_COOKIE_NAME : COOKIE_NAME, token)
+                .secure(!localHttp)
                 .httpOnly(true)
                 .sameSite("Strict")
                 .path("/")
@@ -65,15 +74,19 @@ public class SwaggerBrowserSession {
 
     static boolean isPageNavigation(HttpServletRequest request) {
         String accept = request.getHeader(HttpHeaders.ACCEPT);
-        return request.getHeader(HttpHeaders.AUTHORIZATION) == null
+        return JwtAuthenticationFilter.bearerToken(request.getHeader(HttpHeaders.AUTHORIZATION)) == null
                 && accept != null && accept.contains(MediaType.TEXT_HTML_VALUE)
                 && UI_ENTRY.matches(request);
     }
 
     public static boolean isLocalDocumentation(HttpServletRequest request) {
+        return isDocumentationRead(request) && isLoopback(request);
+    }
+
+    // The Host check also rejects DNS rebinding and proxies that forward a public Host name.
+    private static boolean isLoopback(HttpServletRequest request) {
         String host = request.getServerName();
-        return isDocumentationRead(request)
-                && LOOPBACK_ADDRESSES.contains(request.getLocalAddr())
+        return LOOPBACK_ADDRESSES.contains(request.getLocalAddr())
                 && LOOPBACK_ADDRESSES.contains(request.getRemoteAddr())
                 && ("localhost".equalsIgnoreCase(host) || LOOPBACK_ADDRESSES.contains(host) || "[::1]".equals(host));
     }
@@ -82,15 +95,11 @@ public class SwaggerBrowserSession {
         if (!isDocumentationRead(request)) {
             return null;
         }
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if (COOKIE_NAME.equals(cookie.getName())) {
-                    return cookie.getValue();
-                }
-            }
+        Cookie cookie = WebUtils.getCookie(request, COOKIE_NAME);
+        if (cookie == null && isLoopback(request)) {
+            cookie = WebUtils.getCookie(request, LOCAL_HTTP_COOKIE_NAME);
         }
-        return null;
+        return cookie == null ? null : cookie.getValue();
     }
 
     private static boolean isDocumentationRead(HttpServletRequest request) {

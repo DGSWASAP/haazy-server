@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
@@ -35,6 +36,7 @@ class ApiDocumentationSecurityTest {
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
     @Autowired RefreshSessionService sessions;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void localhostNeedsAnAdministratorUnlessLocalAccessIsTurnedOn() throws Exception {
@@ -94,7 +96,7 @@ class ApiDocumentationSecurityTest {
         User administrator = user(UserGrade.ADMIN);
         var login = sessions.issue(administrator);
         String cookieName = SwaggerBrowserSession.COOKIE_NAME;
-        Cookie browserCookie = mvc.perform(post(SwaggerBrowserSession.SESSION_PATH)
+        Cookie browserCookie = mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).secure(true)
                         .header("Authorization", "Bearer " + login.accessToken()))
                 .andExpect(status().isNoContent())
                 .andExpect(cookie().httpOnly(cookieName, true))
@@ -129,8 +131,70 @@ class ApiDocumentationSecurityTest {
     }
 
     @Test
+    void plainHttpOnLocalhostGetsACookieThatSafariCanStore() throws Exception {
+        String name = SwaggerBrowserSession.LOCAL_HTTP_COOKIE_NAME;
+        Cookie local = mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).header("Authorization", adminBearer(users, jwt)))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().doesNotExist(SwaggerBrowserSession.COOKIE_NAME))
+                .andExpect(cookie().secure(name, false))
+                .andExpect(cookie().httpOnly(name, true))
+                .andExpect(cookie().sameSite(name, "Strict"))
+                .andReturn().getResponse().getCookie(name);
+        mvc.perform(get("/v3/api-docs/haazy").cookie(local)).andExpect(status().isOk());
+        // The local cookie name is ignored for any other host.
+        mvc.perform(get("/v3/api-docs/haazy").cookie(local).with(request -> {
+            request.setServerName("api.example.test");
+            return request;
+        })).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void plainHttpBehindAProxyForAPublicHostKeepsTheSecureCookie() throws Exception {
+        mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).header("Authorization", adminBearer(users, jwt))
+                        .with(request -> {
+                            request.setServerName("api.example.test");
+                            return request;
+                        }))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().secure(SwaggerBrowserSession.COOKIE_NAME, true))
+                .andExpect(cookie().doesNotExist(SwaggerBrowserSession.LOCAL_HTTP_COOKIE_NAME));
+    }
+
+    @Test
+    void anEmptyOrNonBearerAuthorizationHeaderStillUsesTheSwaggerCookie() throws Exception {
+        Cookie browserCookie = secureSwaggerCookie(user(UserGrade.ADMIN));
+        for (String header : List.of("", "Basic dXNlcjpwYXNz")) {
+            mvc.perform(get("/v3/api-docs/haazy").cookie(browserCookie).header("Authorization", header))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML).header("Authorization", ""))
+                .andExpect(redirectedUrl(SwaggerBrowserSession.LOGIN_PATH));
+    }
+
+    @Test
+    void anAdministratorDemotedOutsideTheAppIsSentBackToTheLoginPage() throws Exception {
+        User admin = user(UserGrade.ADMIN);
+        Cookie browserCookie = secureSwaggerCookie(admin);
+        // A direct DB change keeps the security version, so the cookie is still accepted.
+        jdbc.update("update users set grade = 'BRONZE' where id = ?", admin.getId());
+
+        mvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML).cookie(browserCookie))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(SwaggerBrowserSession.LOGIN_PATH));
+        mvc.perform(get("/v3/api-docs/haazy").cookie(browserCookie))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void stompTestPageIsNotOnTheRuntimeClasspath() {
         assertThat(new ClassPathResource("static/stomp-test.html").exists()).isFalse();
+    }
+
+    private Cookie secureSwaggerCookie(User admin) throws Exception {
+        return mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).secure(true)
+                        .header("Authorization", "Bearer " + sessions.issue(admin).accessToken()))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(SwaggerBrowserSession.COOKIE_NAME);
     }
 
     private User user(UserGrade grade) {

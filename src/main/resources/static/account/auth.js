@@ -115,6 +115,11 @@
           redirect: 'error',
           headers: { Authorization: `Bearer ${result.accessToken}` }
         });
+        // Check the cookie was stored before leaving; otherwise Swagger sends the browser back here.
+        await request('/v3/api-docs/swagger-config', null, { credentials: 'same-origin', redirect: 'error' })
+          .catch(() => {
+            throw new Error('이 주소에서는 Swagger 로그인을 유지할 수 없어요. https 주소나 localhost로 접속해 주세요.');
+          });
       } catch (error) {
         if (error.code === 'FORBIDDEN') throw new Error('Swagger를 열려면 관리자 계정으로 로그인해 주세요.');
         throw error;
