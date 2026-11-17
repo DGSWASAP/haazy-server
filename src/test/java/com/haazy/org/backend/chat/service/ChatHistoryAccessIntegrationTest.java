@@ -8,6 +8,7 @@ import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
 import com.haazy.org.backend.chat.entity.ChatMessage;
 import com.haazy.org.backend.chat.repository.ChatMessageRepository;
 import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
@@ -48,20 +49,21 @@ class ChatHistoryAccessIntegrationTest {
     }
 
     @Test
-    void aDirectRoomCanBeExpandedIntoAGroupByItsCreatorOnly() {
+    void aDirectRoomStaysPrivateAndANewGroupIsCreatedInstead() {
         String owner = newUser();
         String member = newUser();
         String invitee = newUser();
 
         Long directId = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
-        assertThatThrownBy(() -> rooms.addParticipant(directId, invitee, member))
-                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> rooms.addParticipant(directId, invitee, owner))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHAT_DIRECT_INVITE_NOT_ALLOWED));
+        assertThat(rooms.getRoom(directId, owner).participants()).containsExactlyInAnyOrder(owner, member);
 
-        assertThat(rooms.addParticipant(directId, invitee, owner).participants())
-                .containsExactlyInAnyOrder(owner, member, invitee);
-        // 그룹이 된 방은 더 이상 1:1 방으로 재사용되지 않는다.
-        Long reused = rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id();
-        assertThat(reused).isNotEqualTo(directId);
+        Long groupId = rooms.createRoom(new ChatRoomDto.CreateRequest("Group", Set.of(member, invitee)), owner).id();
+        assertThat(groupId).isNotEqualTo(directId);
+        assertThat(rooms.createRoom(new ChatRoomDto.CreateRequest("Direct", Set.of(member)), owner).id())
+                .isEqualTo(directId);
     }
 
     @Test
