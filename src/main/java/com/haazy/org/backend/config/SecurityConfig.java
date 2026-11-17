@@ -28,8 +28,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            // Off unless a developer turns it on explicitly. Never set this on a server.
-            @Value("${app.swagger.local-access:false}") boolean localSwagger
+            // Local and development servers only. Production keeps the administrator login.
+            @Value("${app.swagger.public-access:false}") boolean publicSwagger
     ) throws Exception {
         return http
                 .cors(Customizer.withDefaults())
@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 "/auth/user/logout"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, SwaggerBrowserSession.SESSION_PATH).hasRole("ADMIN")
-                        .requestMatchers(request -> localSwagger && SwaggerBrowserSession.isLocalDocumentation(request))
+                        .requestMatchers(request -> publicSwagger && SwaggerBrowserSession.isDocumentationRead(request))
                         .permitAll()
                         .requestMatchers(SwaggerBrowserSession.DOCUMENTATION)
                         .hasRole("ADMIN")

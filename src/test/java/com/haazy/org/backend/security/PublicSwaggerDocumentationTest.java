@@ -13,14 +13,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.swagger.local-access=true")
+@SpringBootTest(properties = "app.swagger.public-access=true")
 @AutoConfigureMockMvc
-class LocalSwaggerDocumentationTest {
+class PublicSwaggerDocumentationTest {
 
     @Autowired MockMvc mvc;
 
     @Test
-    void localhostBrowserCanLoadSwaggerAndApiSpecification() throws Exception {
+    void anyoneCanLoadSwaggerAndApiSpecificationWithoutLogin() throws Exception {
         mvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Swagger UI")));
@@ -32,15 +32,13 @@ class LocalSwaggerDocumentationTest {
     }
 
     @Test
-    void localDocumentationAccessKeepsOtherHostsAndRegularApisProtected() throws Exception {
+    void aDevelopmentServerBehindAProxyIsOpenButRegularApisStayProtected() throws Exception {
         mvc.perform(get("/v3/api-docs/haazy").with(request -> {
             request.setRemoteAddr("192.0.2.10");
+            request.setServerName("dev.example.test");
             return request;
-        })).andExpect(status().isUnauthorized());
-        mvc.perform(get("/v3/api-docs/haazy").with(request -> {
-            request.setServerName("example.test");
-            return request;
-        })).andExpect(status().isUnauthorized());
+        })).andExpect(status().isOk());
         mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/reports")).andExpect(status().isUnauthorized());
     }
 }

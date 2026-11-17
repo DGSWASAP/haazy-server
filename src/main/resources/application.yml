@@ -72,8 +72,8 @@ app:
   auth:
     trusted-proxy: ${AUTH_TRUSTED_PROXY:}
   swagger:
-    # Local development only: lets localhost open Swagger without an administrator login.
-    local-access: ${SWAGGER_LOCAL_ACCESS:false}
+    # Local and development servers only: anyone can open Swagger without logging in.
+    public-access: ${SWAGGER_PUBLIC_ACCESS:false}
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
 

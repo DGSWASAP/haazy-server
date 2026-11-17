@@ -39,7 +39,7 @@ class ApiDocumentationSecurityTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void localhostNeedsAnAdministratorUnlessLocalAccessIsTurnedOn() throws Exception {
+    void documentationNeedsAnAdministratorUnlessPublicAccessIsTurnedOn() throws Exception {
         // MockMvc requests come from 127.0.0.1 with Host localhost, like a request through a local proxy.
         mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isUnauthorized());
     }

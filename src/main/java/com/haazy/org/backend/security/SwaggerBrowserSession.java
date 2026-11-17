@@ -76,10 +76,6 @@ public class SwaggerBrowserSession {
                 && UI_ENTRY.matches(request);
     }
 
-    public static boolean isLocalDocumentation(HttpServletRequest request) {
-        return isDocumentationRead(request) && isLoopback(request);
-    }
-
     // The Host check also rejects DNS rebinding and proxies that forward a public Host name.
     private static boolean isLoopback(HttpServletRequest request) {
         String host = request.getServerName();
@@ -99,7 +95,7 @@ public class SwaggerBrowserSession {
         return cookie == null ? null : cookie.getValue();
     }
 
-    private static boolean isDocumentationRead(HttpServletRequest request) {
+    public static boolean isDocumentationRead(HttpServletRequest request) {
         String method = request.getMethod();
         return (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
                 && DOCUMENTATION.matches(request);
