@@ -256,7 +256,8 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
      * 유효한 항목만으로 가득 찬 경우에만 전부 비워 메모리 상한을 지킨다.
      */
     static <K> void putBounded(ConcurrentHashMap<K, Long> cache, K key, long now, long ttlNanos, int limit) {
-        if (cache.size() >= limit) {
+        // Refreshing an existing entry does not grow the cache, so it must not trigger a prune or clear.
+        if (!cache.containsKey(key) && cache.size() >= limit) {
             cache.values().removeIf(checkedAt -> now - checkedAt >= ttlNanos);
             if (cache.size() >= limit) {
                 cache.clear();

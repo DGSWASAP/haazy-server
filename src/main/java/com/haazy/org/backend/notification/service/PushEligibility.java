@@ -2,7 +2,6 @@ package com.haazy.org.backend.notification.service;
 
 import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.chat.repository.*;
-import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.*;
 import com.haazy.org.backend.errand.repository.*;
 import com.haazy.org.backend.notification.config.PushProperties;
@@ -86,9 +85,9 @@ public class PushEligibility {
             case ERRAND_SELECTED ->
                     Objects.equals(e.getPerformerId(), n.getRecipientId())
                             && e.isInProgress();
-            case ERRAND_COMPLETED -> party && Errand.STATUS_COMPLETED.equals(e.getStatus());
+            case ERRAND_COMPLETED -> party && e.isCompleted();
             case ERRAND_CANCELLED ->
-                    Errand.STATUS_CANCELLED.equals(e.getStatus())
+                    e.isCancelled()
                             && (party
                                     || applications
                                             .findByErrand_IdAndApplicantIdAndStatus(

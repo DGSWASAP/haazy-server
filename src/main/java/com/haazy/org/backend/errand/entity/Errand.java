@@ -109,6 +109,14 @@ public class Errand {
         return STATUS_IN_PROGRESS.equals(status);
     }
 
+    public boolean isCompleted() {
+        return STATUS_COMPLETED.equals(status);
+    }
+
+    public boolean isCancelled() {
+        return STATUS_CANCELLED.equals(status);
+    }
+
     public void setWorkflow(ErrandWorkflowTypes.Stage stage, Long actionId) {
         this.workflowStatus = stage;
         this.currentActionId = actionId;
