@@ -280,4 +280,16 @@ class ChatChannelInterceptorTest {
 
         assertThat(cache).containsOnlyKeys("new");
     }
+
+    @Test
+    void refreshingAnExistingEntryInAFullCacheKeepsTheOtherLiveEntries() {
+        var cache = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+        cache.put("a", 90L);
+        cache.put("b", 95L);
+
+        ChatChannelInterceptor.putBounded(cache, "a", 100L, 50L, 2);
+
+        assertThat(cache).containsOnlyKeys("a", "b");
+        assertThat(cache).containsEntry("a", 100L);
+    }
 }
