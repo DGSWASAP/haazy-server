@@ -1,18 +1,15 @@
 package com.haazy.org.backend.security;
 
-import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
-import com.haazy.org.backend.user.service.RefreshSessionService;
-import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,7 +20,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.swagger.local-access=false")
+@SpringBootTest
 @AutoConfigureMockMvc
 class ApiDocumentationSecurityTest {
 
@@ -34,93 +31,38 @@ class ApiDocumentationSecurityTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
-    @Autowired RefreshSessionService sessions;
 
     @Test
-    void anonymousRequestsCannotReadDocumentationOrSwaggerAssets() throws Exception {
+    void anyoneCanReadDocumentationAndSwaggerAssetsWithoutLogin() throws Exception {
         for (String path : DOCUMENTATION_PATHS) {
-            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            if (path.equals("/swagger-ui.html")) {
+                // springdoc forwards the short address to the Swagger UI page.
+                mvc.perform(get(path)).andExpect(status().isFound())
+                        .andExpect(header().string("Location", containsString("/swagger-ui/index.html")));
+            } else {
+                mvc.perform(get(path).accept(MediaType.TEXT_HTML, MediaType.ALL)).andExpect(status().isOk());
+            }
         }
+        mvc.perform(get("/v3/api-docs/haazy")).andExpect(jsonPath("$.info.title").value("Haazy API"));
     }
 
     @Test
-    void regularUsersCannotReadDocumentationOrSwaggerAssets() throws Exception {
-        User user = user(UserGrade.BRONZE);
-        String authorization = "Bearer " + jwt.createAccessToken(user);
-        for (String path : DOCUMENTATION_PATHS) {
-            mvc.perform(get(path).header("Authorization", authorization)).andExpect(status().isForbidden());
-        }
+    void openDocumentationDoesNotOpenTheApisItDescribes() throws Exception {
+        mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/reports")).andExpect(status().isUnauthorized());
+        User user = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@docs.test")
+                .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build());
+        mvc.perform(get("/api/admin/reports").header("Authorization", "Bearer " + jwt.createAccessToken(user)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void administratorsCanReadDocumentationAndSwaggerUi() throws Exception {
-        String authorization = adminBearer(users, jwt);
-        mvc.perform(get("/v3/api-docs/haazy").header("Authorization", authorization)).andExpect(status().isOk());
-        mvc.perform(get("/swagger-ui/index.html").header("Authorization", authorization)).andExpect(status().isOk());
-    }
-
-    @Test
-    void browserNavigationOpensLoginWithoutExposingApiDocs() throws Exception {
-        for (String page : List.of("/swagger-ui.html", "/swagger-ui/index.html")) {
-            mvc.perform(get(page).accept(MediaType.TEXT_HTML))
-                    .andExpect(status().isFound())
-                    .andExpect(redirectedUrl(SwaggerBrowserSession.LOGIN_PATH));
-        }
-        mvc.perform(get("/account/index.html").param("view", "swagger"))
-                .andExpect(status().isOk());
-        mvc.perform(get("/v3/api-docs/haazy").accept(MediaType.TEXT_HTML))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void onlyAdministratorBearerTokensCanOpenASwaggerSession() throws Exception {
-        mvc.perform(post(SwaggerBrowserSession.SESSION_PATH))
-                .andExpect(status().isUnauthorized())
-                .andExpect(cookie().doesNotExist(SwaggerBrowserSession.COOKIE_NAME));
-        mvc.perform(post(SwaggerBrowserSession.SESSION_PATH)
-                        .header("Authorization", "Bearer " + jwt.createAccessToken(user(UserGrade.BRONZE))))
-                .andExpect(status().isForbidden())
-                .andExpect(cookie().doesNotExist(SwaggerBrowserSession.COOKIE_NAME));
-    }
-
-    @Test
-    void browserSessionOnlyReadsSwaggerAndEndsWithTheLoginSession() throws Exception {
-        var login = sessions.issue(user(UserGrade.ADMIN));
-        String cookieName = SwaggerBrowserSession.COOKIE_NAME;
-        Cookie browserCookie = mvc.perform(post(SwaggerBrowserSession.SESSION_PATH)
-                        .header("Authorization", "Bearer " + login.accessToken()))
-                .andExpect(status().isNoContent())
-                .andExpect(cookie().httpOnly(cookieName, true))
-                .andExpect(cookie().secure(cookieName, true))
-                .andExpect(cookie().path(cookieName, "/"))
-                .andExpect(cookie().sameSite(cookieName, "Strict"))
-                .andReturn().getResponse().getCookie(cookieName);
-
-        for (String path : List.of("/swagger-ui/index.html", "/swagger-ui/swagger-initializer.js",
-                "/v3/api-docs/swagger-config", "/v3/api-docs/haazy")) {
-            mvc.perform(get(path).cookie(browserCookie)).andExpect(status().isOk());
-        }
-        mvc.perform(get("/api/users/me").cookie(browserCookie))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + browserCookie.getValue()))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).cookie(browserCookie))
-                .andExpect(status().isUnauthorized());
-
-        sessions.revoke(login.refreshToken());
-        mvc.perform(get("/v3/api-docs/haazy").cookie(browserCookie))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML).cookie(browserCookie))
-                .andExpect(redirectedUrl(SwaggerBrowserSession.LOGIN_PATH));
+    void anExpiredOrBrokenTokenDoesNotBlockTheDocumentation() throws Exception {
+        mvc.perform(get("/v3/api-docs/haazy").header("Authorization", "Bearer broken")).andExpect(status().isOk());
     }
 
     @Test
     void stompTestPageIsNotOnTheRuntimeClasspath() {
         assertThat(new ClassPathResource("static/stomp-test.html").exists()).isFalse();
-    }
-
-    private User user(UserGrade grade) {
-        return users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@docs.test")
-                .password("unused").name("Tester").nickname("Tester").grade(grade).build());
     }
 }

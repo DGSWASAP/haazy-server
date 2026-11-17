@@ -18,8 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtProvider {
 
-    static final Duration SWAGGER_TOKEN_VALIDITY = Duration.ofMinutes(15);
-    private static final String SWAGGER_SUBJECT = "swagger-browser";
     private static final String WITHDRAWAL_SUBJECT = "account-withdrawal";
     private static final Duration WITHDRAWAL_CONFIRMATION_VALIDITY = Duration.ofMinutes(5);
 
@@ -64,36 +62,7 @@ public class JwtProvider {
     }
 
     public JwtPrincipal getPrincipal(Claims claims) {
-        return readPrincipal(claims, "id");
-    }
-
-    String createSwaggerToken(String accessToken) {
-        Claims access = parseClaims(accessToken);
-        JwtPrincipal principal = getPrincipal(access);
-        Instant limit = Instant.now().plus(SWAGGER_TOKEN_VALIDITY);
-        Instant expiresAt = access.getExpiration().toInstant();
-        // The distinct user-ID claim prevents use as a regular API or WebSocket access token.
-        return Jwts.builder()
-                .subject(SWAGGER_SUBJECT)
-                .claim("uid", principal.id())
-                .claim("email", principal.email())
-                .claim("grade", principal.grade())
-                .claim("sv", access.get("sv"))
-                .claim("sid", principal.sessionId())
-                .expiration(Date.from(expiresAt.isBefore(limit) ? expiresAt : limit))
-                .signWith(secretKey)
-                .compact();
-    }
-
-    JwtPrincipal getSwaggerPrincipal(Claims claims) {
-        if (!SWAGGER_SUBJECT.equals(claims.getSubject())) {
-            throw new MalformedJwtException("Swagger 인증 토큰이 아닙니다.");
-        }
-        return readPrincipal(claims, "uid");
-    }
-
-    private JwtPrincipal readPrincipal(Claims claims, String idClaimName) {
-        Object idClaim = claims.get(idClaimName);
+        Object idClaim = claims.get("id");
         String email = claims.get("email", String.class);
         if (email == null) {
             // 컬럼명 변경 전에 발급한 JWT도 만료 시점까지 허용한다.
