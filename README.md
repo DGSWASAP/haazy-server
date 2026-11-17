@@ -49,6 +49,12 @@
 - 세션 ID가 없는 이전 액세스 토큰은 배포 후 갱신 또는 재로그인이 필요합니다.
   브라우저 채팅은 `CORS_ALLOWED_ORIGINS`에 지정한 출처에서 연결합니다.
 
+## Swagger
+
+- `/swagger-ui/index.html`은 모든 서버에서 로그인 없이 열립니다. 관리자 API 목록도 공개됩니다.
+- 문서를 보는 것만 열립니다. Swagger에서 API를 호출하려면 **Authorize**에 로그인 토큰을 넣어야 하고,
+  각 API의 권한은 그대로 적용됩니다.
+
 ## 채팅 배포와 연동
 
 - 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,

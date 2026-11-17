@@ -43,14 +43,19 @@ class PublicSecurityTests(unittest.TestCase):
     def test_protected_origin_passes(self):
         self.assertEqual(verify("https://example.test", self.good)["findings"], [])
 
-    def test_public_documentation_is_reported(self):
+    def test_public_documentation_is_allowed(self):
+        def documentation(url):
+            return (200, {}) if "/v3/api-docs" in url or "/swagger-ui" in url else self.good(url)
+        self.assertEqual(verify("https://example.test", documentation)["findings"], [])
+
+    def test_exposed_stomp_test_page_is_reported(self):
         def exposed(url):
-            return (200, {}) if "/v3/api-docs" in url else self.good(url)
-        self.assertTrue(any("/v3/api-docs" in finding for finding in verify("https://example.test", exposed)["findings"]))
+            return (200, {}) if "/stomp-test.html" in url else self.good(url)
+        self.assertTrue(any("/stomp-test.html" in finding for finding in verify("https://example.test", exposed)["findings"]))
 
     def test_unsafe_http_redirect_or_missing_hsts_fails(self):
         report = verify("https://example.test", lambda _: (200, {}))
-        self.assertEqual(len(report["findings"]), 8)
+        self.assertEqual(len(report["findings"]), 3)
 
 
 if __name__ == "__main__":
