@@ -151,10 +151,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             currentCache.remove(user);
             throw new MessagingException("유효하지 않은 토큰입니다.");
         }
-        if (currentCache.size() >= CACHE_LIMIT) {
-            currentCache.clear();
-        }
-        currentCache.put(user, now);
+        putBounded(currentCache, user, now, CURRENT_TTL_NANOS, CACHE_LIMIT);
     }
 
     private boolean isCurrent(StompUser user, JwtPrincipal principal) {
@@ -250,9 +247,21 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
             log.warn("채팅방 접근 거부: room={}, userId={}", chatRoomId, user.id());
             throw new MessagingException("채팅방에 접근할 수 없습니다.");
         }
-        if (membershipCache.size() >= MEMBERSHIP_CACHE_LIMIT) {
-            membershipCache.clear();
+        putBounded(membershipCache, cacheKey, now, MEMBERSHIP_TTL_NANOS, MEMBERSHIP_CACHE_LIMIT);
+    }
+
+    /**
+     * 확인 시각을 캐시에 넣는다. 한도에 닿으면 만료된 항목만 먼저 지워, 유효한 항목까지 한꺼번에 사라져
+     * 모든 활성 사용자의 다음 프레임이 동시에 DB를 조회하는 일을 피한다.
+     * 유효한 항목만으로 가득 찬 경우에만 전부 비워 메모리 상한을 지킨다.
+     */
+    static <K> void putBounded(ConcurrentHashMap<K, Long> cache, K key, long now, long ttlNanos, int limit) {
+        if (cache.size() >= limit) {
+            cache.values().removeIf(checkedAt -> now - checkedAt >= ttlNanos);
+            if (cache.size() >= limit) {
+                cache.clear();
+            }
         }
-        membershipCache.put(cacheKey, now);
+        cache.put(key, now);
     }
 }

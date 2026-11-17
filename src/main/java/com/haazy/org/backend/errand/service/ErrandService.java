@@ -135,7 +135,7 @@ public class ErrandService {
         if (!errand.getRequesterId().equals(requesterId)) {
             throw new BusinessException(ErrorCode.ERRAND_ACCESS_DENIED);
         }
-        if (!"MATCHING".equals(errand.getStatus())) {
+        if (!errand.isMatching()) {
             throw new BusinessException(ErrorCode.ERRAND_NOT_EDITABLE);
         }
     }

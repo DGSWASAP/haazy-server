@@ -74,7 +74,7 @@ public class ChatRoomService {
         var key=directKey(caller,post.getRequesterId(),Kind.ERRAND,id);
         var existing=rooms.findByDirectKey(key);
         if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
-        if(!"MATCHING".equals(post.getStatus()))throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
+        if(!post.isMatching())throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
         return direct(caller,post.getRequesterId(),Kind.ERRAND,id,inquiryName(post.getTitle()));
     }
     public ChatRoomDto.Response lostInquiry(Long id,Long caller) {
@@ -167,8 +167,9 @@ public class ChatRoomService {
             if(room.getMembers().size()>=MAX_PARTICIPANTS)throw invalid();
             room.addMember(invited.getId(),invited.getEmail(),LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),messages.lastId(id));
             if(room.getKind()==Kind.DIRECT)room.expandToGroup();
+            // 기존 방은 실제로 참여자를 추가한 첫 초대자만 생성자가 된다. 이미 참여 중인 회원을 다시 초대해도 권한을 가져가지 않는다.
+            if(legacy)room.claimCreatorIfAbsent(caller,inviter.getEmail());
         }
-        if(legacy)room.claimCreatorIfAbsent(caller,inviter.getEmail());
         return views.room(room,caller);
     }
 
