@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../../main/resources/static/account/auth.js'), 'utf8');
 
-async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
+async function app(config = { clientId: 'test.apps.googleusercontent.com' }, search = '') {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -20,11 +20,13 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const requests = [];
   const responses = new Map();
   const copies = [];
+  const navigations = [];
   let googleCallback;
   const context = {
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
-    AbortSignal, AbortController, FormData, setTimeout, clearTimeout,
+    AbortSignal, AbortController, FormData, URLSearchParams, setTimeout, clearTimeout,
+    location: { search, replace(url) { navigations.push(url); } },
     navigator: { clipboard: { async writeText(text) { copies.push(text); } } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -39,7 +41,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   vm.runInNewContext(source, context);
   await new Promise(resolve => setImmediate(resolve));
   return {
-    get, requests, copies,
+    get, requests, copies, navigations,
     respond(url, data, ok = true, status) { responses.set(url, { data, ok, status }); },
     fail(url, error) { responses.set(url, { error }); },
     defer(url) {
@@ -99,6 +101,30 @@ test('password login remains available when Google is not configured', async () 
   a.respond('/auth/user/login', { accessToken: 'service-token' });
   await a.submit('login-form');
   assert.equal(a.get('session').hidden, false);
+});
+
+test('Swagger uses the existing login to start a browser session before navigating', async () => {
+  const a = await app({ clientId: '' }, '?view=swagger');
+  assert.equal(a.get('login-panel').hidden, false);
+  assert.equal(a.get('signup-panel').hidden, true);
+  a.respond('/auth/user/login', { accessToken: 'admin-test-token' });
+  a.respond('/account/swagger-session', {}, true, 204);
+  await a.submit('login-form');
+
+  const { options } = a.requests.find(request => request.url === '/account/swagger-session');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers.Authorization, 'Bearer admin-test-token');
+  assert.equal(options.credentials, 'same-origin');
+  assert.deepEqual(a.navigations, ['/swagger-ui/index.html']);
+});
+
+test('Swagger stays on the login page when the signed-in user is not an administrator', async () => {
+  const a = await app({ clientId: 'test.apps.googleusercontent.com' }, '?view=swagger');
+  a.respond('/auth/user/google-login', { accessToken: 'member-test-token' });
+  a.respond('/account/swagger-session', { code: 'FORBIDDEN' }, false, 403);
+  await a.authenticate();
+  assert.match(a.get('google-status').textContent, /관리자/);
+  assert.deepEqual(a.navigations, []);
 });
 
 async function signedInApp() {
