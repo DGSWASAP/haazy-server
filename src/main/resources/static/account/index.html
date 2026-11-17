@@ -15,7 +15,7 @@
     <section class="card" aria-label="계정">
       <nav class="tabs" aria-label="인증 방식"><button id="signup-tab" type="button" aria-pressed="true">회원가입</button><button id="login-tab" type="button" aria-pressed="false">로그인</button></nav>
       <div id="signup-panel"><h2>반가워요!</h2><p class="muted">이메일로 받은 인증번호를 확인하고 가입하세요.</p>
-        <form id="signup-form">
+        <form id="signup-form" method="post">
           <label for="signup-email">이메일</label>
           <div class="field-action"><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"><button id="send-code" class="secondary" type="button">인증번호 받기</button></div>
           <div id="code-area" hidden>
@@ -37,7 +37,7 @@
       <div id="login-panel" hidden><h2>다시 만나 반가워요.</h2><p class="muted">연결된 Google 계정으로 간편하게 로그인할 수 있어요.</p>
         <div class="google-area"><div id="google-button"></div><p id="google-status" role="status">Google 로그인을 준비하고 있어요…</p><button id="google-retry" class="text-button" type="button" hidden>다시 불러오기</button></div>
         <div class="divider"><span>또는</span></div>
-        <form id="login-form"><label for="email">이메일</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+        <form id="login-form" method="post"><label for="email">이메일</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
           <label for="login-password">서비스 비밀번호</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
           <button id="login-submit" class="primary" type="submit">로그인</button></form>
       </div>
