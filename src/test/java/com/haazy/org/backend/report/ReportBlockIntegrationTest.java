@@ -161,7 +161,9 @@ class ReportBlockIntegrationTest {
 
     @Test
     void aPrivateMessageCanOnlyBeReportedBySomeoneWhoCanReadIt() throws Exception {
-        Long room = rooms.direct(owner.getId(), peer.getId()).id();
+        User member = user(UserGrade.BRONZE);
+        Long room = rooms.createRoom(
+                new ChatRoomDto.CreateRequest("그룹", Set.of(peer.getEmail(), member.getEmail())), owner.getEmail()).id();
         var message = chat.sendMessage(room, peer.getId(), text("신고된 메시지"));
         String body = report("CHAT_MESSAGE", message.id(), UUID.randomUUID(), "검토 요청");
         submit(outsider, body)
