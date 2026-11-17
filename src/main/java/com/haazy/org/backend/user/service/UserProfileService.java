@@ -1,5 +1,6 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
@@ -70,7 +71,7 @@ public class UserProfileService {
                 .filter(userAccount -> !userAccount.isWithdrawn())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         Counts counts = counts(userId);
-        var recruiting = errands.findByRequesterIdAndStatus(userId, "MATCHING", PageRequest.of(page, size,
+        var recruiting = errands.findByRequesterIdAndStatus(userId, Errand.STATUS_MATCHING, PageRequest.of(page, size,
                 Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         return new PublicUserProfileDto.Response(user.getId(), user.getNickname(), user.getGrade().name(),
                 user.getAvatarId(), user.getIntroduction(), counts.pointBalance(), counts.completedErrands(),
@@ -106,7 +107,7 @@ public class UserProfileService {
 
     private Counts counts(Long userId) {
         return new Counts(pointTransactions.balance(userId),
-                errands.countByPerformerIdAndStatus(userId, "COMPLETED"), communityPosts.countByAuthorId(userId));
+                errands.countByPerformerIdAndStatus(userId, Errand.STATUS_COMPLETED), communityPosts.countByAuthorId(userId));
     }
 
     private record Counts(long pointBalance, long completedErrands, long communityPosts) {}

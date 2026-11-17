@@ -258,4 +258,26 @@ class ChatChannelInterceptorTest {
         assertThatThrownBy(()->interceptor.preSend(frame(StompCommand.SUBSCRIBE,"/topic/chat.1",null,rejoined),null)).isInstanceOf(MessagingException.class);
         org.mockito.Mockito.verify(chatRoomRepository).hasMember(1L,2L);
     }
+
+    @Test
+    void fullCacheDropsOnlyExpiredEntriesAndKeepsLiveOnes() {
+        var cache = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+        cache.put("expired", 0L);
+        cache.put("live", 90L);
+
+        ChatChannelInterceptor.putBounded(cache, "new", 100L, 50L, 2);
+
+        assertThat(cache).containsOnlyKeys("live", "new");
+    }
+
+    @Test
+    void cacheFullOfLiveEntriesIsClearedToKeepTheMemoryBound() {
+        var cache = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+        cache.put("a", 90L);
+        cache.put("b", 95L);
+
+        ChatChannelInterceptor.putBounded(cache, "new", 100L, 50L, 2);
+
+        assertThat(cache).containsOnlyKeys("new");
+    }
 }
