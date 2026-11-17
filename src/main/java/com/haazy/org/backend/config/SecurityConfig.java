@@ -1,16 +1,11 @@
 package com.haazy.org.backend.config;
 
-import com.haazy.org.HaazyBackendApplication;
 import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
-import com.haazy.org.backend.security.SwaggerBrowserSession;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,14 +23,7 @@ public class SecurityConfig {
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            @Value("${app.swagger.local-access:true}") boolean localAccess
-    ) throws Exception {
-        // The deployed JAR keeps the administrator requirement even behind a loopback proxy.
-        ClassPathResource applicationClass = new ClassPathResource(
-                HaazyBackendApplication.class.getSimpleName() + ".class", HaazyBackendApplication.class);
-        boolean localSwagger = localAccess && applicationClass.isFile();
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
@@ -62,10 +50,7 @@ public class SecurityConfig {
                                 "/auth/user/refresh",
                                 "/auth/user/logout"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.POST, SwaggerBrowserSession.SESSION_PATH).hasRole("ADMIN")
-                        .requestMatchers(request -> localSwagger && SwaggerBrowserSession.isLocalDocumentation(request))
-                        .permitAll()
-                        .requestMatchers(SwaggerBrowserSession.DOCUMENTATION)
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**")
                         .hasRole("ADMIN")
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
                         .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
