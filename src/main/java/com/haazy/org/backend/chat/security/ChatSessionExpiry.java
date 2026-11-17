@@ -1,12 +1,11 @@
 package com.haazy.org.backend.chat.security;
 
+import com.haazy.org.backend.security.IpAddresses;
 import com.haazy.org.backend.security.RefreshSessionRevoked;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -85,9 +84,8 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
         this.stateChecker = stateChecker;
         this.maxPendingTotal = Math.max(1, maxPendingTotal);
         this.maxPendingPerIp = Math.max(1, maxPendingPerIp);
-        // AuthRequestLimiter와 같은 설정(app.auth.trusted-proxy, 쉼표 구분 다중 값)을 사용한다.
-        this.trustedProxies = trustedProxy == null ? Set.of() : java.util.Arrays.stream(trustedProxy.split(","))
-                .map(String::trim).filter(value -> !value.isEmpty()).collect(java.util.stream.Collectors.toSet());
+        // AuthRequestLimiter와 같은 설정(app.auth.trusted-proxy, 쉼표 구분 다중 값)을 같은 규칙으로 정규화한다.
+        this.trustedProxies = IpAddresses.parseTrustedProxies(trustedProxy);
 
         AtomicInteger threadNumber = new AtomicInteger();
         this.scheduler = new ScheduledThreadPoolExecutor(SCHEDULER_THREADS, task -> {
@@ -292,20 +290,9 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
     private String clientAddress(WebSocketSession session) {
         InetSocketAddress remote = session.getRemoteAddress();
         String peer = remote == null || remote.getAddress() == null ? "unknown" : remote.getAddress().getHostAddress();
-        if (trustedProxies.contains(peer)) {
-            HttpHeaders headers = session.getHandshakeHeaders();
-            String forwarded = headers == null ? null : headers.getFirst("X-Real-IP");
-            if (forwarded != null && forwarded.length() <= 45
-                    && (forwarded.matches("[0-9.]+") && forwarded.contains(".")
-                        || forwarded.matches("[0-9a-fA-F:.]+") && forwarded.contains(":"))) {
-                try {
-                    return InetAddress.getByName(forwarded).getHostAddress();
-                } catch (UnknownHostException ignored) {
-                    // 프록시가 유효한 주소 하나를 넘겨주지 않으면 peer 주소를 쓴다.
-                }
-            }
-        }
-        return peer;
+        HttpHeaders headers = session.getHandshakeHeaders();
+        // 신뢰 프록시가 유효한 X-Real-IP 하나를 넘겨줄 때만 그 값을 쓰고, 아니면 peer 주소를 쓴다.
+        return IpAddresses.resolveClient(peer, trustedProxies, headers == null ? null : headers.get("X-Real-IP"));
     }
 
     // ── 인덱스 ───────────────────────────────────────────────────────────────────

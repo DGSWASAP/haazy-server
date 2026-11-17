@@ -47,7 +47,7 @@ public class ErrandPointHoldService {
 
     private void reserveOrAdjust(Errand errand, long amount) {
         if (amount < 0 || amount > Integer.MAX_VALUE) throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        if (!"MATCHING".equals(errand.getStatus()) || errand.getPerformerId() != null) throw conflict();
+        if (!errand.isMatching() || errand.getPerformerId() != null) throw conflict();
         lockAccounts(errand.getRequesterId(), null);
         // READ_COMMITTED includes commits made while waiting for the account lock.
         ErrandPointHold hold = holds.findByErrandId(errand.getId()).orElse(null);
@@ -72,7 +72,7 @@ public class ErrandPointHoldService {
             if (!hold.getPerformerId().equals(performerId) || !Objects.equals(errand.getPerformerId(), performerId)) throw conflict();
             return;
         }
-        if (!"MATCHING".equals(errand.getStatus()) || errand.getPerformerId() != null) throw conflict();
+        if (!errand.isMatching() || errand.getPerformerId() != null) throw conflict();
         blocks.requireAllowed(errand.getRequesterId(), performerId);
         hold.assign(performerId);
         errand.assignFundedPerformer(performerId);
@@ -86,7 +86,7 @@ public class ErrandPointHoldService {
         if (hold.getState() == PointHoldState.SETTLED) return;
         if (hold.getState() != PointHoldState.RESERVED || hold.getPerformerId() == null
                 || !Objects.equals(errand.getPerformerId(), hold.getPerformerId())
-                || !"IN_PROGRESS".equals(errand.getStatus())) throw conflict();
+                || !errand.isInProgress()) throw conflict();
         if (transactions.balance(errand.getRequesterId())
                 < holds.reservedByUser(errand.getRequesterId(), PointHoldState.RESERVED)) throw conflict();
         if (hold.getAmount() > 0) {

@@ -4,6 +4,7 @@ import com.haazy.org.backend.community.entity.CommunityLike;
 import com.haazy.org.backend.community.repository.CommunityLikeRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,10 +24,15 @@ public class CommunityLikeService {
         if (communityLikeRepository.existsByPostIdAndUserId(postId, userId)) {
             throw new ResponseStatusException(CONFLICT, "이미 좋아요한 게시글입니다.");
         }
-        communityLikeRepository.save(CommunityLike.builder()
-                .postId(postId)
-                .userId(userId)
-                .build());
+        try {
+            // 즉시 flush해 동시 요청이 유니크 제약에 걸리면 이 메서드 안에서 409로 바꾼다.
+            communityLikeRepository.saveAndFlush(CommunityLike.builder()
+                    .postId(postId)
+                    .userId(userId)
+                    .build());
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(CONFLICT, "이미 좋아요한 게시글입니다.");
+        }
     }
 
     @Transactional
