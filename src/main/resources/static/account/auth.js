@@ -118,6 +118,12 @@
       } catch (error) {
         if (error.code === 'FORBIDDEN') throw new Error('Swagger를 열려면 관리자 계정으로 로그인해 주세요.');
         throw error;
+      } finally {
+        // Swagger only needs its own cookie. Revoke the login session so repeated Swagger logins
+        // do not push the account's app sessions out of the active-session limit.
+        if (result.refreshToken) {
+          await request('/auth/user/logout', { refreshToken: result.refreshToken }).catch(() => {});
+        }
       }
       window.location.replace('/swagger-ui/index.html');
       return;

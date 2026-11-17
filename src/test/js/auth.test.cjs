@@ -107,7 +107,7 @@ test('Swagger uses the existing login to start a browser session before navigati
   const a = await app({ clientId: '' }, '?view=swagger');
   assert.equal(a.get('login-panel').hidden, false);
   assert.equal(a.get('signup-panel').hidden, true);
-  a.respond('/auth/user/login', { accessToken: 'admin-test-token' });
+  a.respond('/auth/user/login', { accessToken: 'admin-test-token', refreshToken: 'admin-refresh' });
   a.respond('/account/swagger-session', {}, true, 204);
   await a.submit('login-form');
 
@@ -115,16 +115,29 @@ test('Swagger uses the existing login to start a browser session before navigati
   assert.equal(options.method, 'POST');
   assert.equal(options.headers.Authorization, 'Bearer admin-test-token');
   assert.equal(options.credentials, 'same-origin');
+  assert.deepEqual(a.requests.map(request => request.url).slice(-2), ['/account/swagger-session', '/auth/user/logout']);
+  assert.deepEqual(JSON.parse(a.requests.at(-1).options.body), { refreshToken: 'admin-refresh' });
+  assert.deepEqual(a.navigations, ['/swagger-ui/index.html']);
+});
+
+test('Swagger still opens when revoking the temporary login session fails', async () => {
+  const a = await app({ clientId: '' }, '?view=swagger');
+  a.respond('/auth/user/login', { accessToken: 'admin-test-token', refreshToken: 'admin-refresh' });
+  a.respond('/account/swagger-session', {}, true, 204);
+  a.fail('/auth/user/logout', new Error('offline'));
+  await a.submit('login-form');
   assert.deepEqual(a.navigations, ['/swagger-ui/index.html']);
 });
 
 test('Swagger stays on the login page when the signed-in user is not an administrator', async () => {
   const a = await app({ clientId: 'test.apps.googleusercontent.com' }, '?view=swagger');
-  a.respond('/auth/user/google-login', { accessToken: 'member-test-token' });
+  a.respond('/auth/user/google-login', { accessToken: 'member-test-token', refreshToken: 'member-refresh' });
   a.respond('/account/swagger-session', { code: 'FORBIDDEN' }, false, 403);
   await a.authenticate();
   assert.match(a.get('google-status').textContent, /관리자/);
   assert.deepEqual(a.navigations, []);
+  const logout = a.requests.find(request => request.url === '/auth/user/logout');
+  assert.deepEqual(JSON.parse(logout.options.body), { refreshToken: 'member-refresh' });
 });
 
 async function signedInApp() {

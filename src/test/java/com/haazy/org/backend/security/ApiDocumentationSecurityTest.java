@@ -84,8 +84,9 @@ class ApiDocumentationSecurityTest {
     }
 
     @Test
-    void browserSessionOnlyReadsSwaggerAndEndsWithTheLoginSession() throws Exception {
-        var login = sessions.issue(user(UserGrade.ADMIN));
+    void browserSessionOnlyReadsSwaggerAndOutlivesTheRevokedLoginSession() throws Exception {
+        User administrator = user(UserGrade.ADMIN);
+        var login = sessions.issue(administrator);
         String cookieName = SwaggerBrowserSession.COOKIE_NAME;
         Cookie browserCookie = mvc.perform(post(SwaggerBrowserSession.SESSION_PATH)
                         .header("Authorization", "Bearer " + login.accessToken()))
@@ -107,7 +108,14 @@ class ApiDocumentationSecurityTest {
         mvc.perform(post(SwaggerBrowserSession.SESSION_PATH).cookie(browserCookie))
                 .andExpect(status().isUnauthorized());
 
+        // The login page revokes its login session right after receiving the cookie.
         sessions.revoke(login.refreshToken());
+        mvc.perform(get("/v3/api-docs/haazy").cookie(browserCookie))
+                .andExpect(status().isOk());
+
+        User admin = users.findById(administrator.getId()).orElseThrow();
+        admin.changePassword("changed");
+        users.saveAndFlush(admin);
         mvc.perform(get("/v3/api-docs/haazy").cookie(browserCookie))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML).cookie(browserCookie))

@@ -73,13 +73,15 @@ public class JwtProvider {
         Instant limit = Instant.now().plus(SWAGGER_TOKEN_VALIDITY);
         Instant expiresAt = access.getExpiration().toInstant();
         // The distinct user-ID claim prevents use as a regular API or WebSocket access token.
+        // No session ID: the browser revokes its login session right after this cookie is issued,
+        // so Swagger logins do not use up the account's active session slots. The security
+        // version still ends the cookie on password changes, grade changes and withdrawal.
         return Jwts.builder()
                 .subject(SWAGGER_SUBJECT)
                 .claim("uid", principal.id())
                 .claim("email", principal.email())
                 .claim("grade", principal.grade())
                 .claim("sv", access.get("sv"))
-                .claim("sid", principal.sessionId())
                 .expiration(Date.from(expiresAt.isBefore(limit) ? expiresAt : limit))
                 .signWith(secretKey)
                 .compact();
