@@ -23,7 +23,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.swagger.local-access=false")
+@SpringBootTest
 @AutoConfigureMockMvc
 class ApiDocumentationSecurityTest {
 
@@ -35,6 +35,12 @@ class ApiDocumentationSecurityTest {
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
     @Autowired RefreshSessionService sessions;
+
+    @Test
+    void localhostNeedsAnAdministratorUnlessLocalAccessIsTurnedOn() throws Exception {
+        // MockMvc requests come from 127.0.0.1 with Host localhost, like a request through a local proxy.
+        mvc.perform(get("/v3/api-docs/haazy")).andExpect(status().isUnauthorized());
+    }
 
     @Test
     void anonymousRequestsCannotReadDocumentationOrSwaggerAssets() throws Exception {
