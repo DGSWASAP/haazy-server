@@ -44,8 +44,8 @@ def verify(base, request=probe):
     if status not in (301, 302, 307, 308) or target.scheme != "https" or target.netloc != parsed.netloc:
         findings.append("HTTP does not redirect to HTTPS on the same origin")
     checks.append({"path": "http:/", "status": status})
-    for path in ("/swagger-ui.html", "/swagger-ui/index.html", "/v3/api-docs", "/v3/api-docs/haazy",
-                 "/v3/api-docs.yaml", "/stomp-test.html"):
+    # Swagger UI and the OpenAPI documents are public by team decision; only the removed test page is checked.
+    for path in ("/stomp-test.html",):
         status, _ = request(origin + path)
         checks.append({"path": path, "status": status})
         if status not in (401, 403, 404):
