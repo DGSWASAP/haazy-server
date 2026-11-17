@@ -1,5 +1,6 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.errand.entity.Errand;
 import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.ApplicationStatus;
 import com.haazy.org.backend.errand.repository.ErrandApplicationRepository;
 import com.haazy.org.backend.errand.repository.ErrandRepository;
@@ -25,7 +26,7 @@ public class WithdrawalPreviewService {
     public Preview getPreview(Long userId) {
         EnumSet<Blocker> blockers = EnumSet.noneOf(Blocker.class);
         for (String status : errands.findUnfinishedStatusesForUser(userId)) {
-            blockers.add("MATCHING".equals(status) ? Blocker.ERRAND_MATCHING : Blocker.ERRAND_UNFINISHED);
+            blockers.add(Errand.STATUS_MATCHING.equals(status) ? Blocker.ERRAND_MATCHING : Blocker.ERRAND_UNFINISHED);
         }
         if (holds.activeForUser(userId, PointHoldState.RESERVED) > 0) {
             blockers.add(Blocker.POINT_HOLD_OR_SETTLEMENT_PENDING);

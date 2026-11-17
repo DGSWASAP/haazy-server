@@ -69,6 +69,13 @@ class ChatRoomServiceTest {
         assertThat(saved.getCreatorEmail()).isEqualTo(member.getEmail());assertThat(saved.getCreatorUserId()).isEqualTo(member.getId());
         assertThat(service.getRoom(id,member.getId()).participantIds()).contains(invited.getId());
     }
+    @Test void invitingAnExistingParticipantIntoALegacyRoomDoesNotClaimIt() {
+        Long id=legacy();service.addParticipant(id,owner.getEmail(),member.getEmail());
+        var saved=rooms.findById(id).orElseThrow();
+        assertThat(saved.getCreatorUserId()).isNull();assertThat(saved.getCreatorEmail()).isNull();
+        service.addParticipant(id,invited.getEmail(),owner.getEmail());
+        assertThat(rooms.findById(id).orElseThrow().getCreatorUserId()).isEqualTo(owner.getId());
+    }
     @Test void outsiderCannotInviteIntoALegacyRoom() {
         Long id=legacy();
         assertThatThrownBy(()->service.addParticipant(id,invited.getEmail(),third.getEmail()))
