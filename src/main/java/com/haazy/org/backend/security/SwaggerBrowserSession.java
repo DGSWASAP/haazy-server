@@ -4,7 +4,8 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
-import io.jsonwebtoken.JwtException;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.repository.UserRepository;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,10 +17,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.WebUtils;
 
@@ -45,18 +46,14 @@ public class SwaggerBrowserSession {
             pathPattern(HttpMethod.GET, "/swagger-ui/index.html"));
 
     private final JwtProvider jwtProvider;
+    private final UserRepository users;
 
     @PostMapping(SESSION_PATH)
-    public ResponseEntity<Void> open(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-            HttpServletRequest request
-    ) {
-        String token;
-        try {
-            token = jwtProvider.createSwaggerToken(JwtAuthenticationFilter.bearerToken(authorization));
-        } catch (JwtException | IllegalArgumentException exception) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
+    public ResponseEntity<Void> open(@AuthenticationPrincipal JwtPrincipal principal, HttpServletRequest request) {
+        // The filter has already verified the bearer token; build the cookie from current account data.
+        User user = users.findById(principal.id())
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        String token = jwtProvider.createSwaggerToken(user);
         // Only a plain-http request to this computer gets a non-Secure cookie. A deployed server
         // behind a TLS proxy also sees plain http, but its Host is the public domain.
         boolean localHttp = !request.isSecure() && isLoopback(request);

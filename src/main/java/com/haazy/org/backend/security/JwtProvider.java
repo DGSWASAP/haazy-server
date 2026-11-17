@@ -67,22 +67,18 @@ public class JwtProvider {
         return readPrincipal(claims, "id");
     }
 
-    String createSwaggerToken(String accessToken) {
-        Claims access = parseClaims(accessToken);
-        JwtPrincipal principal = getPrincipal(access);
-        Instant limit = Instant.now().plus(SWAGGER_TOKEN_VALIDITY);
-        Instant expiresAt = access.getExpiration().toInstant();
+    String createSwaggerToken(User user) {
         // The distinct user-ID claim prevents use as a regular API or WebSocket access token.
         // No session ID: the browser revokes its login session right after this cookie is issued,
         // so Swagger logins do not use up the account's active session slots. The security
         // version still ends the cookie on password changes, grade changes and withdrawal.
         return Jwts.builder()
                 .subject(SWAGGER_SUBJECT)
-                .claim("uid", principal.id())
-                .claim("email", principal.email())
-                .claim("grade", principal.grade())
-                .claim("sv", access.get("sv"))
-                .expiration(Date.from(expiresAt.isBefore(limit) ? expiresAt : limit))
+                .claim("uid", user.getId())
+                .claim("email", user.getEmail())
+                .claim("grade", user.getGrade().name())
+                .claim("sv", user.getSecurityVersion())
+                .expiration(Date.from(Instant.now().plus(SWAGGER_TOKEN_VALIDITY)))
                 .signWith(secretKey)
                 .compact();
     }
