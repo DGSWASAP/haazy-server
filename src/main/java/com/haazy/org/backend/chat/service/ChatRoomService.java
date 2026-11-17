@@ -154,6 +154,8 @@ public class ChatRoomService {
         var room = access.locked(id);
         access.member(room, caller);
         if(room.getKind()==Kind.ERRAND || room.getKind()==Kind.LOST_ITEM)throw new BusinessException(ErrorCode.FORBIDDEN);
+        // 1:1 대화를 상대 동의 없이 제3자에게 공개하지 않는다. 여러 명이 대화하려면 새 그룹방을 만든다.
+        if(room.getKind()==Kind.DIRECT)throw new BusinessException(ErrorCode.CHAT_DIRECT_INVITE_NOT_ALLOWED);
         boolean legacy=room.getCreatorUserId()==null && room.getCreatorEmail()==null;
         if(!legacy && !Objects.equals(caller,room.getCreatorUserId()))throw new BusinessException(ErrorCode.FORBIDDEN);
         if (!validUsername) {
@@ -166,7 +168,6 @@ public class ChatRoomService {
         if(!room.getMembers().containsKey(invited.getId())) {
             if(room.getMembers().size()>=MAX_PARTICIPANTS)throw invalid();
             room.addMember(invited.getId(),invited.getEmail(),LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),messages.lastId(id));
-            if(room.getKind()==Kind.DIRECT)room.expandToGroup();
             // 기존 방은 실제로 참여자를 추가한 첫 초대자만 생성자가 된다. 이미 참여 중인 회원을 다시 초대해도 권한을 가져가지 않는다.
             if(legacy)room.claimCreatorIfAbsent(caller,inviter.getEmail());
         }

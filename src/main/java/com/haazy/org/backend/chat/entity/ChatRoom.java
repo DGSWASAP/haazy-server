@@ -91,7 +91,6 @@ public class ChatRoom {
         if(creatorUserId!=null || creatorEmail!=null)return false;
         creatorUserId=userId;creatorEmail=email;return true;
     }
-    public void expandToGroup() {kind=Kind.GROUP;directKey=null;}
 
     public void anonymizeAccount(Long userId, String email, String replacement) {
         if (Objects.equals(userId, creatorUserId) || matchesEmail(creatorEmail, email)) {
