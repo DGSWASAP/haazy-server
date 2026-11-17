@@ -73,7 +73,7 @@ public class ChatRoomController {
      * Body: { "username": "userC@email.com" }
      */
     @PostMapping("/{chatRoomId}/participants")
-    @Operation(summary="그룹방에 회원 초대",description="그룹·일반 1:1방 작성자만 등록된 이메일을 초대합니다. username은 이메일이고 최대 254자입니다. 일반 1:1방은 그룹으로 전환하며 문의방에는 추가할 수 없고 최대 20명입니다. 새 참여자는 초대 이후 메시지·사진만 볼 수 있고 반복 초대는 최초 이력 기준을 유지합니다.")
+    @Operation(summary="그룹방에 회원 초대",description="그룹방 작성자만 등록된 이메일을 초대합니다. username은 이메일이고 최대 254자입니다. 일반 1:1방은 403 CHAT_DIRECT_INVITE_NOT_ALLOWED이며, 여러 명이 대화하려면 기존 상대와 초대할 사람을 모두 넣어(본인 포함 3명 이상) 새 그룹방을 만듭니다(2명이면 1:1 방이 됩니다). 문의방에는 추가할 수 없고 최대 20명입니다. 새 참여자는 초대 이후 메시지·사진만 볼 수 있고 반복 초대는 최초 이력 기준을 유지합니다.")
     public ResponseEntity<ChatRoomDto.Response> addParticipant(
             @AuthenticationPrincipal JwtPrincipal principal,
             @PathVariable @Positive Long chatRoomId,

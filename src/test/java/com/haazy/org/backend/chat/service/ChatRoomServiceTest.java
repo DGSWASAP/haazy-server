@@ -50,13 +50,15 @@ class ChatRoomServiceTest {
         String name="👨‍👩‍👧 가족방 ❤️";
         assertThat(service.createRoom(new ChatRoomDto.CreateRequest(name,Set.of(member.getEmail())),owner.getEmail()).name()).isEqualTo(name);
     }
-    @Test void creatorCanInviteIntoADirectRoomAndItBecomesAGroup() {
+    @Test void nobodyCanInviteIntoADirectRoom() {
         Long id=service.direct(owner.getId(),member.getId()).id();
-        var expanded=service.addParticipant(id,invited.getEmail(),owner.getEmail());
-        assertThat(expanded.kind()).isEqualTo(ChatRoom.Kind.GROUP);
-        assertThat(expanded.participantIds()).containsExactlyInAnyOrder(owner.getId(),member.getId(),invited.getId());
-        assertThat(rooms.findById(id).orElseThrow().getDirectKey()).isNull();
-        assertThat(service.direct(owner.getId(),member.getId()).id()).isNotEqualTo(id);
+        for(User caller:List.of(owner,member))
+            assertThatThrownBy(()->service.addParticipant(id,invited.getEmail(),caller.getEmail()))
+                    .isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHAT_DIRECT_INVITE_NOT_ALLOWED));
+        var room=service.getRoom(id,owner.getId());
+        assertThat(room.kind()).isEqualTo(ChatRoom.Kind.DIRECT);
+        assertThat(room.participantIds()).containsExactlyInAnyOrder(owner.getId(),member.getId());
+        assertThat(service.direct(owner.getId(),member.getId()).id()).isEqualTo(id);
     }
     @Test void nonCreatorCannotInviteIntoARoomThatHasACreator() {
         Long id=service.createRoom(new ChatRoomDto.CreateRequest("그룹",Set.of(member.getEmail(),third.getEmail())),owner.getEmail()).id();
@@ -68,6 +70,13 @@ class ChatRoomServiceTest {
         var saved=rooms.findById(id).orElseThrow();
         assertThat(saved.getCreatorEmail()).isEqualTo(member.getEmail());assertThat(saved.getCreatorUserId()).isEqualTo(member.getId());
         assertThat(service.getRoom(id,member.getId()).participantIds()).contains(invited.getId());
+    }
+    @Test void invitingAnExistingParticipantIntoALegacyRoomDoesNotClaimIt() {
+        Long id=legacy();service.addParticipant(id,owner.getEmail(),member.getEmail());
+        var saved=rooms.findById(id).orElseThrow();
+        assertThat(saved.getCreatorUserId()).isNull();assertThat(saved.getCreatorEmail()).isNull();
+        service.addParticipant(id,invited.getEmail(),owner.getEmail());
+        assertThat(rooms.findById(id).orElseThrow().getCreatorUserId()).isEqualTo(owner.getId());
     }
     @Test void outsiderCannotInviteIntoALegacyRoom() {
         Long id=legacy();

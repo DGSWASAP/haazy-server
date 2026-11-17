@@ -1,7 +1,6 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const swaggerLogin = new URLSearchParams(window.location.search).get('view') === 'swagger';
   const special = /[!@#$%^&*(),.?":{}|<>_+\-=/;'\[\]\\`~]/;
   let verificationToken = '';
   let verifiedEmail = '';
@@ -81,7 +80,7 @@
     message('');
   }
 
-  async function request(url, body, options = {}) {
+  async function request(url, body) {
     let response;
     try {
       response = await fetch(url, {
@@ -89,8 +88,7 @@
         credentials: 'omit', cache: 'no-store',
         headers: body ? { 'Content-Type': 'application/json' } : {},
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(20000),
-        ...options
+        signal: AbortSignal.timeout(20000)
       });
     } catch {
       throw new Error('서버에 연결할 수 없어요. 서버 실행 상태를 확인하고 다시 시도해주세요.');
@@ -104,28 +102,12 @@
     return data;
   }
 
-  async function completeLogin(result) {
+  function completeLogin(result) {
     if (!result.accessToken) throw new Error('로그인 응답을 확인할 수 없어요. 다시 시도해주세요.');
-    $('login-password').value = '';
-    if (swaggerLogin) {
-      try {
-        await request('/account/swagger-session', null, {
-          method: 'POST',
-          credentials: 'same-origin',
-          redirect: 'error',
-          headers: { Authorization: `Bearer ${result.accessToken}` }
-        });
-      } catch (error) {
-        if (error.code === 'FORBIDDEN') throw new Error('Swagger를 열려면 관리자 계정으로 로그인해 주세요.');
-        throw error;
-      }
-      window.location.replace('/swagger-ui/index.html');
-      return;
-    }
-
     resetDraft();
     accessToken = result.accessToken;
     refreshToken = result.refreshToken || '';
+    $('login-password').value = '';
     $('login-panel').hidden = true;
     $('signup-panel').hidden = true;
     document.querySelector('.tabs').hidden = true;
@@ -139,7 +121,7 @@
     sync();
     $('google-status').textContent = 'Google 계정으로 로그인하고 있어요…';
     try {
-      await completeLogin(await request('/auth/user/google-login', { googleIdToken: credential }));
+      completeLogin(await request('/auth/user/google-login', { googleIdToken: credential }));
     } catch (error) {
       $('google-status').textContent = error.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED'
         ? '연결된 Google 계정이 없어요. Haazy 계정에 로그인해 먼저 연결해 주세요.' : error.message;
@@ -265,7 +247,7 @@
     sync();
     message('로그인하고 있어요…');
     try {
-      await completeLogin(await request('/auth/user/login', {
+      completeLogin(await request('/auth/user/login', {
         email: $('email').value.trim(), password: $('login-password').value
       }));
     } catch (error) { message(error.message, true); }
@@ -374,10 +356,5 @@
     }
   });
 
-  if (swaggerLogin) {
-    show('login');
-    document.querySelector('.tabs').hidden = true;
-    $('swagger-notice').hidden = false;
-  }
   loadGoogle();
 })();

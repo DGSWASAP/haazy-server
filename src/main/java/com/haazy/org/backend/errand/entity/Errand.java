@@ -15,6 +15,16 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class Errand {
 
+    /**
+     * 기존 글의 기본 상태(status 컬럼) 값. 세부 진행 단계는 workflowStatus(enum)를 쓴다.
+     * DB 값과 API 응답 형식을 바꾸지 않도록 컬럼은 문자열로 유지하고, 코드의 문자열 비교만 이 상수로 모은다.
+     * JPQL 쿼리(ErrandRepository, ErrandActionRepository, ErrandApplicationRepository)도 같은 값을 쓴다.
+     */
+    public static final String STATUS_MATCHING = "MATCHING";
+    public static final String STATUS_IN_PROGRESS = "IN_PROGRESS";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -63,7 +73,7 @@ public class Errand {
         this.title = title;
         this.content = content;
         this.price = price;
-        this.status = "MATCHING";
+        this.status = STATUS_MATCHING;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -78,18 +88,35 @@ public class Errand {
 
     public void assignFundedPerformer(Long performerId) {
         this.performerId = performerId;
-        this.status = "IN_PROGRESS";
+        this.status = STATUS_IN_PROGRESS;
         this.workflowStatus = ErrandWorkflowTypes.Stage.IN_PROGRESS;
     }
 
     public void completeFundedErrand() {
-        this.status = "COMPLETED";
+        this.status = STATUS_COMPLETED;
         this.workflowStatus = ErrandWorkflowTypes.Stage.COMPLETED;
     }
     public void cancelFundedErrand() {
-        this.status = "CANCELLED";
+        this.status = STATUS_CANCELLED;
         this.workflowStatus = ErrandWorkflowTypes.Stage.CANCELLED;
     }
+    /** 모집 중(수정·삭제·문의 가능) 상태인지 확인한다. */
+    public boolean isMatching() {
+        return STATUS_MATCHING.equals(status);
+    }
+
+    public boolean isInProgress() {
+        return STATUS_IN_PROGRESS.equals(status);
+    }
+
+    public boolean isCompleted() {
+        return STATUS_COMPLETED.equals(status);
+    }
+
+    public boolean isCancelled() {
+        return STATUS_CANCELLED.equals(status);
+    }
+
     public void setWorkflow(ErrandWorkflowTypes.Stage stage, Long actionId) {
         this.workflowStatus = stage;
         this.currentActionId = actionId;

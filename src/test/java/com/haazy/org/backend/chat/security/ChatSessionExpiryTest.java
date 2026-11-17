@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -166,14 +167,53 @@ class ChatSessionExpiryTest {
         }
     }
 
+    @Test
+    void ipv6TrustedProxyWrittenInShortFormStillSeparatesClientsBehindIt() throws Exception {
+        // 설정은 ::1, 실제 접속 주소 표기는 0:0:0:0:0:0:0:1 이어도 같은 프록시로 인식해야 한다.
+        ChatSessionExpiry limited = new ChatSessionExpiry(null, 0, 100, 1, "::1");
+        try {
+            WebSocketSession first = openSocket(limited, "1", "::1", "203.0.113.1");
+            WebSocketSession second = openSocket(limited, "2", "::1", "203.0.113.2");
+            WebSocketSession sameClient = openSocket(limited, "3", "::1", "203.0.113.1");
+
+            verify(sameClient, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Too many pending connections"));
+            verify(first, never()).close(any());
+            verify(second, never()).close(any());
+        } finally {
+            limited.shutdown();
+        }
+    }
+
+    @Test
+    void repeatedForwardingHeaderIsIgnoredSoTheProxyAddressIsUsed() throws Exception {
+        ChatSessionExpiry limited = new ChatSessionExpiry(null, 0, 100, 1, "10.0.0.1");
+        try {
+            WebSocketSession first = openSocket(limited, "1", "10.0.0.1", "203.0.113.1", "203.0.113.9");
+            WebSocketSession second = openSocket(limited, "2", "10.0.0.1", "203.0.113.2", "203.0.113.9");
+
+            verify(second, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Too many pending connections"));
+            verify(first, never()).close(any());
+        } finally {
+            limited.shutdown();
+        }
+    }
+
     private WebSocketSession openSocket() throws Exception {
         return openSocket(expiry, "session", "10.1.1.1");
     }
 
-    private WebSocketSession openSocket(ChatSessionExpiry target, String id, String address) throws Exception {
+    private WebSocketSession openSocket(ChatSessionExpiry target, String id, String address,
+                                       String... forwardedFor) throws Exception {
         WebSocketSession socket = mock(WebSocketSession.class);
         when(socket.getId()).thenReturn(id);
         when(socket.getRemoteAddress()).thenReturn(new InetSocketAddress(address, 40000));
+        if (forwardedFor.length > 0) {
+            HttpHeaders headers = new HttpHeaders();
+            for (String value : forwardedFor) {
+                headers.add("X-Real-IP", value);
+            }
+            when(socket.getHandshakeHeaders()).thenReturn(headers);
+        }
         target.decorate(mock(WebSocketHandler.class)).afterConnectionEstablished(socket);
         return socket;
     }

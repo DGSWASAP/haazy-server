@@ -40,6 +40,7 @@ public enum ErrorCode {
     CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS,"CHAT_RATE_LIMITED","메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해주세요."),
     CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_MESSAGE_NOT_FOUND","해당 대화의 메시지를 찾을 수 없습니다."),
     CHAT_PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_PHOTO_NOT_FOUND","사진이 없거나 삭제됐습니다."),
+    CHAT_DIRECT_INVITE_NOT_ALLOWED(HttpStatus.FORBIDDEN,"CHAT_DIRECT_INVITE_NOT_ALLOWED","1:1 대화에는 초대할 수 없습니다. 초대할 사람을 포함해 새 그룹방을 만들어 주세요."),
     CHAT_INQUIRY_NOT_AVAILABLE(HttpStatus.CONFLICT,"CHAT_INQUIRY_NOT_AVAILABLE","현재 게시글에는 새 문의방을 만들 수 없습니다."),
 
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다."),

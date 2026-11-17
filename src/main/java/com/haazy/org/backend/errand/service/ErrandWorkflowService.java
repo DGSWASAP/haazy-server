@@ -250,7 +250,7 @@ public class ErrandWorkflowService {
     private boolean escalateDue(Errand e) {
         ErrandAction a=current(e);
         if(a==null || a.getStatus()!=ActionStatus.PENDING || a.getDeadlineAt()==null
-                || now().isBefore(a.getDeadlineAt()) || !"IN_PROGRESS".equals(e.getStatus())) return false;
+                || now().isBefore(a.getDeadlineAt()) || !e.isInProgress()) return false;
         a.escalate(ReviewCause.TIMEOUT,null,"48시간 미응답",now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
         notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),null);
         return true;
@@ -284,7 +284,7 @@ public class ErrandWorkflowService {
                 && Objects.equals(h.getPerformerId(),e.getPerformerId())).isPresent();
     }
     private Stage stage(Errand e) {
-        if(!"IN_PROGRESS".equals(e.getStatus())) {
+        if(!e.isInProgress()) {
             try {return Stage.valueOf(e.getStatus());}catch(IllegalArgumentException error){throw conflict();}
         }
         return e.getWorkflowStatus()==null || e.getWorkflowStatus()==Stage.MATCHING?Stage.IN_PROGRESS:e.getWorkflowStatus();

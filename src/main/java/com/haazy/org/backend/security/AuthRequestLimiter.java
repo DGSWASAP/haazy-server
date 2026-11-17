@@ -3,17 +3,13 @@ package com.haazy.org.backend.security;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.time.Duration;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -22,9 +18,6 @@ import org.springframework.stereotype.Component;
 public class AuthRequestLimiter {
 
     private static final long WINDOW_NANOS = Duration.ofMinutes(10).toNanos();
-    private static final String IPV4_OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
-    private static final Pattern IPV4_LITERAL = Pattern.compile(IPV4_OCTET + "(?:\\." + IPV4_OCTET + "){3}");
-    private static final Pattern IPV6_CHARACTERS = Pattern.compile("[0-9a-fA-F:.]+");
 
     private final Map<Rule, LinkedHashMap<String, Bucket>> buckets = new EnumMap<>(Rule.class);
     private final Set<String> trustedProxies;
@@ -47,17 +40,7 @@ public class AuthRequestLimiter {
     private AuthRequestLimiter(String trustedProxy, LongSupplier nanoTime, SharedRequestLimiter shared) {
         this.shared = shared;
         this.nanoTime = nanoTime;
-        this.trustedProxies = Arrays.stream(trustedProxy.split(","))
-                .map(String::strip)
-                .filter(address -> !address.isEmpty())
-                .map(address -> {
-                    String normalized = normalizeIpLiteral(address);
-                    if (normalized == null) {
-                        throw new IllegalArgumentException("AUTH_TRUSTED_PROXY must contain only IP literals");
-                    }
-                    return normalized;
-                })
-                .collect(Collectors.toUnmodifiableSet());
+        this.trustedProxies = IpAddresses.parseTrustedProxies(trustedProxy);
     }
 
     public void checkEmailSend(HttpServletRequest request) {
@@ -122,40 +105,8 @@ public class AuthRequestLimiter {
     }
 
     private String clientAddress(HttpServletRequest request) {
-        String peer = request.getRemoteAddr();
-        String normalizedPeer = normalizeIpLiteral(peer);
-        if (normalizedPeer == null) {
-            return peer;
-        }
-        if (trustedProxies.contains(normalizedPeer)) {
-            var forwardedHeaders = request.getHeaders("X-Real-IP");
-            if (forwardedHeaders.hasMoreElements()) {
-                String forwarded = normalizeIpLiteral(forwardedHeaders.nextElement());
-                if (forwarded != null && !forwardedHeaders.hasMoreElements()) {
-                    return forwarded;
-                }
-            }
-        }
-        return normalizedPeer;
-    }
-
-    private static String normalizeIpLiteral(String address) {
-        if (address == null || address.length() > 45) {
-            return null;
-        }
-        int colon = address.lastIndexOf(':');
-        if (colon < 0) {
-            return IPV4_LITERAL.matcher(address).matches() ? address : null;
-        }
-        if (!IPV6_CHARACTERS.matcher(address).matches()
-                || (address.indexOf('.') >= 0 && !IPV4_LITERAL.matcher(address.substring(colon + 1)).matches())) {
-            return null;
-        }
-        try {
-            return InetAddress.getByName(address).getHostAddress();
-        } catch (UnknownHostException ignored) {
-            return null;
-        }
+        return IpAddresses.resolveClient(request.getRemoteAddr(), trustedProxies,
+                Collections.list(request.getHeaders("X-Real-IP")));
     }
 
     // Keep the total capacity at 20,000 and isolate the high-cardinality login keys.
