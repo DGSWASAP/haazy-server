@@ -78,6 +78,7 @@ public enum ErrorCode {
     ERRAND_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "ERRAND_ACTION_NOT_FOUND", "완료·취소 요청을 찾을 수 없습니다."),
     ERRAND_REVIEW_REQUIRED(HttpStatus.CONFLICT, "ERRAND_REVIEW_REQUIRED", "운영자 검토 단계에서는 당사자가 정산할 수 없습니다. 의견을 제출해주세요."),
     ERRAND_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ERRAND_REQUEST_CONFLICT", "같은 요청 ID로 내용을 변경할 수 없습니다."),
+    ERRAND_NO_MATCH_CANDIDATE(HttpStatus.CONFLICT, "ERRAND_NO_MATCH_CANDIDATE", "매칭할 수 있는 신청자가 없습니다."),
     POINT_HOLD_NOT_FOUND(HttpStatus.NOT_FOUND, "POINT_HOLD_NOT_FOUND", "심부름의 포인트 보관 기록이 없습니다."),
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
     WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "탈퇴 사전 조회에서 잔액을 다시 확인해 주세요."),

@@ -14,7 +14,9 @@ import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.util.random.RandomGenerator;
 import org.springframework.context.ApplicationEventPublisher;
 import com.haazy.org.backend.notification.service.PushEvents.ErrandEvent;
 import com.haazy.org.backend.notification.entity.PushTypes.Kind;
@@ -42,6 +44,7 @@ public class ErrandWorkflowService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final BlockService blocks;
+    private final RandomGenerator random=new SecureRandom();
 
     public ApplicationResponse apply(Long id,Long actor,ApplicationRequest request) {
         Errand e=locked(id);
@@ -79,11 +82,43 @@ public class ErrandWorkflowService {
             escalateDue(e);return view(e,actor);
         }
         if(stage(e)!=Stage.MATCHING || app.getStatus()!=ApplicationStatus.APPLIED) throw conflict();
-        funding.assignPerformer(id,app.getApplicantId());
-        app.select(now());
-        applications.rejectPending(id,ApplicationStatus.APPLIED,ApplicationStatus.REJECTED,now());
-        notify(e,Kind.ERRAND_SELECTED,"selected:"+id,null,null,actor,List.of(app.getApplicantId()));
+        assign(e,app,actor);
         return view(e,actor);
+    }
+
+    /**
+     * 작성자 요청으로 신청자 중 한 명을 같은 확률로 골라 선정한다.
+     * 후보는 수동 선정과 같은 조건(APPLIED 신청, 작성자 본인 제외, 탈퇴 회원 제외, 차단 관계 제외)을 따른다.
+     * 심부름 행 잠금으로 동시 요청 중 한 건만 배정하고, 이미 수행자가 있으면 그 결과를 그대로 반환한다.
+     */
+    public RandomMatchResponse randomMatch(Long id,Long actor) {
+        Errand e=locked(id);
+        if(!e.getRequesterId().equals(actor)) throw denied();
+        if(e.getPerformerId()!=null) return RandomMatchResponse.from(e,stage(e),users.findById(e.getPerformerId()).orElse(null),false);
+        if(stage(e)!=Stage.MATCHING) throw conflict();
+        var pending=applications.findByErrand_IdAndStatusOrderByIdAsc(id,ApplicationStatus.APPLIED);
+        Map<Long,User> people=users.findAllById(pending.stream().map(ErrandApplication::getApplicantId).distinct().toList())
+                .stream().collect(Collectors.toMap(User::getId,u->u));
+        List<ErrandApplication> candidates=pending.stream()
+                .filter(a->!a.getApplicantId().equals(e.getRequesterId()))
+                .filter(a->people.containsKey(a.getApplicantId()) && !people.get(a.getApplicantId()).isWithdrawn())
+                .filter(a->!blocks.isBlocked(e.getRequesterId(),a.getApplicantId()))
+                .toList();
+        if(candidates.isEmpty()) throw new BusinessException(ErrorCode.ERRAND_NO_MATCH_CANDIDATE);
+        ErrandApplication chosen=pickUniformly(candidates,random);
+        assign(e,chosen,actor);
+        return RandomMatchResponse.from(e,stage(e),people.get(chosen.getApplicantId()),true);
+    }
+
+    static <T> T pickUniformly(List<T> candidates,RandomGenerator random) {
+        return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    private void assign(Errand e,ErrandApplication app,Long actor) {
+        funding.assignPerformer(e.getId(),app.getApplicantId());
+        app.select(now());
+        applications.rejectPending(e.getId(),ApplicationStatus.APPLIED,ApplicationStatus.REJECTED,now());
+        notify(e,Kind.ERRAND_SELECTED,"selected:"+e.getId(),null,null,actor,List.of(app.getApplicantId()));
     }
 
     @Transactional(readOnly=true)
