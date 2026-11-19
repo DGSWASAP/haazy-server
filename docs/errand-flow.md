@@ -35,6 +35,40 @@
 
 모든 목록은 `page` 기본 0, `size` 기본 20·최소 1·최대 100이다. 응답 형식은 `content`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`다. 빈 목록은 `content: []`다. 작성자 신청자 목록은 생성 시각·ID 오름차순, 본인 신청 이력은 내림차순이다. 미시작 글을 기존 삭제 API로 삭제하면 신청·재시도 키도 삭제된다. 완료·취소된 글은 기존 수정·삭제 규칙상 삭제할 수 없다.
 
+## 무작위 매칭
+
+| 메서드·경로 | 권한·결과 |
+| --- | --- |
+| POST `/api/errands/{id}/random-match` | 작성자만 호출. 신청자 중 한 명을 같은 확률로 선정 |
+
+요청 본문은 없다. 후보는 수동 선정과 같은 조건을 따른다. 해당 글의 `APPLIED` 신청 중 작성자 본인, 탈퇴 회원, 작성자와 어느 쪽으로든 차단 관계인 회원을 뺀다. 선정 후 처리도 수동 선정과 같다. 보관 기록에 수행자를 연결하고, 글을 `IN_PROGRESS`로 바꾸고, 뽑힌 신청은 `SELECTED`, 나머지 대기 신청은 `REJECTED`로 바꾸며 선정 알림을 보낸다. 새 테이블·컬럼은 없다.
+
+글 행 잠금으로 동시 요청 중 한 건만 수행자를 배정한다. 이미 수행자가 있으면(수동 선정 포함) 상태를 바꾸지 않고 기존 결과를 `newlyMatched: false`로 반환한다.
+
+성공 `200`:
+
+```json
+{"errandId":12,"performerId":34,"nickname":"성실한도우미","status":"IN_PROGRESS","workflowStatus":"IN_PROGRESS","newlyMatched":true}
+```
+
+| 상황 | 상태·`code` |
+| --- | --- |
+| 새로 매칭 / 이미 매칭됨 | `200`, `newlyMatched` true / false |
+| 로그인 안 함 | `401` |
+| 작성자가 아님(관리자 포함) | `403` `ERRAND_ACCESS_DENIED` |
+| 글 없음 | `404` `ERRAND_NOT_FOUND` |
+| 보관 기록 없는 과거 글 | `404` `POINT_HOLD_NOT_FOUND` |
+| 후보 없음(글은 `MATCHING` 유지) | `409` `ERRAND_NO_MATCH_CANDIDATE` |
+| 수행자 없이 취소된 글 | `409` `ERRAND_STATE_CONFLICT` |
+
+후보 없음 응답 예:
+
+```json
+{"timestamp":"2026-11-19T10:00:00","status":409,"code":"ERRAND_NO_MATCH_CANDIDATE","message":"매칭할 수 있는 신청자가 없습니다.","path":"/api/errands/12/random-match"}
+```
+
+프론트는 HTTP 상태가 아니라 `code`로 후보 없음(`ERRAND_NO_MATCH_CANDIDATE`)과 권한 오류(`ERRAND_ACCESS_DENIED`)를 구분한다.
+
 ## 완료 요청과 최종 확인
 
 1. 선정된 수행자가 `POST /api/errands/{id}/completion-requests`를 호출한다.
