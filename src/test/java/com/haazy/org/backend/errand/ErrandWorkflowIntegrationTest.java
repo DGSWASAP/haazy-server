@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.haazy.org.backend.block.repository.UserBlockRepository;
+import com.haazy.org.backend.block.service.BlockService;
 import com.haazy.org.backend.errand.dto.ErrandDto;
 import com.haazy.org.backend.errand.dto.ErrandWorkflowDto.*;
 import com.haazy.org.backend.errand.entity.Errand;
@@ -67,10 +69,12 @@ class ErrandWorkflowIntegrationTest {
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
     @Autowired JdbcTemplate jdbc;
+    @Autowired BlockService blockService;
+    @Autowired UserBlockRepository userBlocks;
     User owner,performer,other,admin;
 
     @BeforeEach void seed() {
-        keys.deleteAll();opinions.deleteAll();actions.deleteAll();applications.deleteAll();holds.deleteAll();errands.deleteAll();
+        userBlocks.deleteAll();keys.deleteAll();opinions.deleteAll();actions.deleteAll();applications.deleteAll();holds.deleteAll();errands.deleteAll();
         ledger.deleteAll();users.deleteAll();
         clock.value.set(Instant.parse("2026-11-10T00:00:00Z"));
         owner=user(UserGrade.BRONZE);performer=user(UserGrade.SILVER);other=user(UserGrade.GOLD);admin=user(UserGrade.ADMIN);
@@ -129,6 +133,76 @@ class ErrandWorkflowIntegrationTest {
         assertThat(holds.findByErrandId(id).orElseThrow().getPerformerId()).isEqualTo(winner);
         assertThat(applications.findAll().stream().filter(a->a.getStatus()==ApplicationStatus.SELECTED)).hasSize(1);
         assertThat(applications.findAll().stream().filter(a->a.getStatus()==ApplicationStatus.REJECTED)).hasSize(1);
+    }
+
+    @Test void randomMatchPicksOnlyAnEligibleApplicantAndPersistsTheSelection() throws Exception {
+        Long id=create();
+        User blocked=user(UserGrade.BRONZE);User withdrawn=user(UserGrade.BRONZE);
+        apply(id,blocked);apply(id,withdrawn);var eligible=apply(id,performer);
+        blockService.block(owner.getId(),blocked.getId());
+        withdrawn.withdraw(clock.instant());users.saveAndFlush(withdrawn);
+
+        mvc.perform(auth(owner,post(path(id)+"/random-match"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.errandId").value(id))
+                .andExpect(jsonPath("$.performerId").value(performer.getId()))
+                .andExpect(jsonPath("$.nickname").value("회원"))
+                .andExpect(jsonPath("$.status").value(Errand.STATUS_IN_PROGRESS))
+                .andExpect(jsonPath("$.workflowStatus").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.newlyMatched").value(true));
+
+        var saved=errands.findById(id).orElseThrow();
+        assertThat(saved.getPerformerId()).isEqualTo(performer.getId());
+        assertThat(saved.getWorkflowStatus()).isEqualTo(Stage.IN_PROGRESS);
+        assertThat(holds.findByErrandId(id).orElseThrow().getPerformerId()).isEqualTo(performer.getId());
+        assertThat(applications.findById(eligible.id()).orElseThrow().getStatus()).isEqualTo(ApplicationStatus.SELECTED);
+        assertThat(applications.findAll().stream().filter(a->a.getStatus()==ApplicationStatus.APPLIED)).isEmpty();
+
+        mvc.perform(auth(owner,post(path(id)+"/random-match"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.performerId").value(performer.getId()))
+                .andExpect(jsonPath("$.newlyMatched").value(false));
+    }
+
+    @Test void randomMatchWithoutCandidatesKeepsTheErrandMatching() throws Exception {
+        Long id=create();
+        mvc.perform(auth(owner,post(path(id)+"/random-match"))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERRAND_NO_MATCH_CANDIDATE"));
+        User blocked=user(UserGrade.BRONZE);apply(id,blocked);
+        blockService.block(blocked.getId(),owner.getId());
+        mvc.perform(auth(owner,post(path(id)+"/random-match"))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ERRAND_NO_MATCH_CANDIDATE"));
+        var saved=errands.findById(id).orElseThrow();
+        assertThat(saved.getPerformerId()).isNull();
+        assertThat(saved.getStatus()).isEqualTo(Errand.STATUS_MATCHING);
+        assertThat(saved.getWorkflowStatus()).isEqualTo(Stage.MATCHING);
+        assertThat(holds.findByErrandId(id).orElseThrow().getPerformerId()).isNull();
+        assertThat(applications.findAll()).allMatch(a->a.getStatus()==ApplicationStatus.APPLIED);
+    }
+
+    @Test void onlyTheRequesterCanRandomMatch() throws Exception {
+        Long id=create();apply(id,performer);
+        mvc.perform(post(path(id)+"/random-match")).andExpect(status().isUnauthorized());
+        for(User notOwner:List.of(performer,other,admin))
+            mvc.perform(auth(notOwner,post(path(id)+"/random-match"))).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ERRAND_ACCESS_DENIED"));
+        mvc.perform(auth(owner,post(path(Long.MAX_VALUE)+"/random-match"))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ERRAND_NOT_FOUND"));
+        assertThat(errands.findById(id).orElseThrow().getPerformerId()).isNull();
+        Long matched=selected();
+        mvc.perform(auth(other,post(path(matched)+"/random-match"))).andExpect(status().isForbidden());
+    }
+
+    @Test void simultaneousRandomMatchesAssignExactlyOnePerformer() throws Exception {
+        Long id=create();
+        User third=user(UserGrade.BRONZE);
+        apply(id,performer);apply(id,other);apply(id,third);
+        var results=race(6,i->flow.randomMatch(id,owner.getId()));
+        assertThat(results.stream().map(RandomMatchResponse::performerId).distinct()).hasSize(1);
+        assertThat(results.stream().filter(RandomMatchResponse::newlyMatched)).hasSize(1);
+        Long winner=errands.findById(id).orElseThrow().getPerformerId();
+        assertThat(results.getFirst().performerId()).isEqualTo(winner);
+        assertThat(holds.findByErrandId(id).orElseThrow().getPerformerId()).isEqualTo(winner);
+        assertThat(applications.findAll().stream().filter(a->a.getStatus()==ApplicationStatus.SELECTED)).hasSize(1);
+        assertThat(applications.findAll().stream().filter(a->a.getStatus()==ApplicationStatus.REJECTED)).hasSize(2);
     }
 
     @Test void onlyRequesterCanSelectAndOnlyTheSelectedPerformerCanRequestCompletion() throws Exception {
