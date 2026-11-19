@@ -18,6 +18,7 @@ public interface ErrandApplicationRepository extends JpaRepository<ErrandApplica
 
     Optional<ErrandApplication> findByIdAndErrand_Id(Long id,Long errandId);
     Optional<ErrandApplication> findByErrand_IdAndApplicantIdAndStatus(Long errandId,Long applicantId,ApplicationStatus status);
+    java.util.List<ErrandApplication> findByErrand_IdAndStatusOrderByIdAsc(Long errandId,ApplicationStatus status);
     @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByErrand_Id(Long errandId,Pageable page);
     @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByApplicantId(Long applicantId,Pageable page);
     @Query("select distinct a.applicantId from ErrandApplication a where a.errand.id=:id and a.status=:status")

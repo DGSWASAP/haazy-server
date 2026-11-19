@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.*;
 @ApiResponse(responseCode="401",description="인증 필요",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="403",description="당사자 권한 없음(ERRAND_ACCESS_DENIED) 또는 새 매칭 제한(INTERACTION_BLOCKED)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 @ApiResponse(responseCode="404",description="글·신청·완료/취소 요청·보관 기록 없음",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
-@ApiResponse(responseCode="409",description="단계 충돌·검토 이관·요청 ID 충돌(ERRAND_STATE_CONFLICT/ERRAND_REVIEW_REQUIRED/ERRAND_REQUEST_CONFLICT)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
+@ApiResponse(responseCode="409",description="단계 충돌·검토 이관·요청 ID 충돌·매칭 후보 없음(ERRAND_STATE_CONFLICT/ERRAND_REVIEW_REQUIRED/ERRAND_REQUEST_CONFLICT/ERRAND_NO_MATCH_CANDIDATE)",content=@Content(schema=@Schema(implementation=ErrorResponse.class)))
 public class ErrandWorkflowController {
     private final ErrandWorkflowService workflow;
 
@@ -60,6 +60,13 @@ public class ErrandWorkflowController {
     @ApiResponse(responseCode="200",description="선정된 심부름 흐름")
     public ResponseEntity<WorkflowResponse> select(@PathVariable @Positive Long id,@PathVariable @Positive Long applicationId,@AuthenticationPrincipal JwtPrincipal p) {
         return ok(workflow.select(id,applicationId,p.id()));
+    }
+    @PostMapping("/{id}/random-match")
+    @Operation(summary="작성자의 무작위 수행자 매칭",description="작성자만 호출합니다. 요청 본문은 없습니다. APPLIED 신청자 중 작성자 본인·탈퇴 회원·차단 관계를 제외한 후보 한 명을 같은 확률로 선정하며, 선정 처리는 수동 선정과 같습니다(보관 보상 필요, 다른 신청은 REJECTED). "
+            +"이미 수행자가 정해졌으면 기존 결과를 newlyMatched=false로 반환합니다. 동시 요청도 한 명만 배정합니다. 후보가 없으면 상태를 바꾸지 않고 409 ERRAND_NO_MATCH_CANDIDATE, 작성자가 아니면 403 ERRAND_ACCESS_DENIED입니다.")
+    @ApiResponse(responseCode="200",description="새 매칭 또는 기존 매칭 결과")
+    public ResponseEntity<RandomMatchResponse> randomMatch(@PathVariable @Positive Long id,@AuthenticationPrincipal JwtPrincipal p) {
+        return ok(workflow.randomMatch(id,p.id()));
     }
     @GetMapping("/{id}/workflow")
     @Operation(summary="심부름 진행 상세 조회",description="요청자·선정된 수행자·관리자만 조회합니다. 세부 workflowStatus·현재 요청·최초 시각과 기한·권한을 반환합니다. 만료된 대기는 조회 시에도 UNDER_REVIEW로 확정하며 자동 정산하지 않습니다. 기존 글 status는 MATCHING/IN_PROGRESS/COMPLETED/CANCELLED를 유지합니다.")
