@@ -48,6 +48,13 @@ public final class ErrandWorkflowDto {
                     a.getStatus(),a.getMessage(),a.getCreatedAt(),a.getUpdatedAt());
         }
     }
+    @Schema(name="ErrandRandomMatchResponse",description="newlyMatched=false면 이번 호출 전에 이미 매칭된 결과입니다.")
+    public record RandomMatchResponse(Long errandId,Long performerId,String nickname,String status,Stage workflowStatus,boolean newlyMatched) {
+        public static RandomMatchResponse from(Errand e,Stage stage,User performer,boolean newlyMatched) {
+            return new RandomMatchResponse(e.getId(),e.getPerformerId(),
+                    performer == null ? User.WITHDRAWN_NICKNAME : performer.getNickname(),e.getStatus(),stage,newlyMatched);
+        }
+    }
     public record OpinionResponse(Long id,Long actionId,Long authorId,String content,Instant createdAt) {
         public static OpinionResponse from(ErrandReviewOpinion o) {
             return new OpinionResponse(o.getId(),o.getAction().getId(),o.getAuthorId(),o.getContent(),o.getCreatedAt());
