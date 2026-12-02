@@ -3,6 +3,7 @@
 보안 점검 22개 항목의 반영 상태와 API 변경 사항은 [보안 수정 안내](docs/security-remediation.md)를 참고합니다.
 분산 요청 제한과 채팅 세션·의존성 보완의 배포 절차는 [후속 보안 수정 안내](docs/security-followup.md)를 참고합니다.
 회원 탈퇴 API와 DB 적용 순서는 [회원 탈퇴 안내](docs/withdrawal.md)를 참고합니다.
+공지 게시판 API와 DB 적용 순서는 [공지 게시판 안내](docs/notices.md)를 참고합니다.
 
 ## DB 마이그레이션
 
