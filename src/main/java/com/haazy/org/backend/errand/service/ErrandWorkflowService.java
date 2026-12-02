@@ -110,6 +110,8 @@ public class ErrandWorkflowService {
         Stream.concat(Stream.of(e.getRequesterId()),pending.stream().map(ErrandApplication::getApplicantId))
                 .distinct().sorted()
                 .forEach(userId->users.findByIdForUpdate(userId).ifPresent(u->active.put(userId,u)));
+        // 매칭 중인 글이 있으면 탈퇴가 막히므로 보통 일어나지 않지만, 작성자 계정이 없으면 추첨 전에 멈춘다.
+        if(!active.containsKey(e.getRequesterId())) throw conflict();
         List<ErrandApplication> candidates=pending.stream()
                 .filter(a->!a.getApplicantId().equals(e.getRequesterId()))
                 .filter(a->active.containsKey(a.getApplicantId()))

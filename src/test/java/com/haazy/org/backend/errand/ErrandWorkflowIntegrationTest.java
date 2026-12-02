@@ -198,12 +198,12 @@ class ErrandWorkflowIntegrationTest {
         Long id=create();apply(id,performer);
         var blocking=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)){
-            // 다른 트랜잭션이 작성자 계정을 잠근 채 차단을 만드는 동안 무작위 매칭이 시작된다.
+            // 다른 트랜잭션이 작성자 계정을 잠근 채 차단을 만들고, 무작위 매칭이 그 잠금을 기다리는 것을 확인한 뒤 커밋한다.
             var blocker=pool.submit(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                 users.findByIdForUpdate(owner.getId()).orElseThrow();
                 blockService.block(performer.getId(),owner.getId());
                 blocking.countDown();
-                try{Thread.sleep(500);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+                awaitLockWait();
             }));
             assertThat(blocking.await(10,TimeUnit.SECONDS)).isTrue();
             var match=pool.submit(()->flow.randomMatch(id,owner.getId()));
@@ -530,6 +530,15 @@ class ErrandWorkflowIntegrationTest {
     private MockHttpServletRequestBuilder json(User user,MockHttpServletRequestBuilder r,String content){return auth(user,r).contentType(MediaType.APPLICATION_JSON).content(content);}
     private void denied(org.assertj.core.api.ThrowableAssert.ThrowingCallable f){assertThatThrownBy(f).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ERRAND_ACCESS_DENIED));}
     private void conflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable f){assertThatThrownBy(f).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ERRAND_STATE_CONFLICT));}
+    // H2 세션 정보에서 다른 세션의 잠금을 기다리는 세션이 생길 때까지 기다린다. 시간에 기대지 않고 대기 순서를 보장한다.
+    private void awaitLockWait() {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        while(jdbc.queryForObject("select count(*) from information_schema.sessions where blocker_id is not null",Long.class)==0) {
+            if(System.nanoTime()>deadline) throw new IllegalStateException("random match never waited for the account lock");
+            try{Thread.sleep(10);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
+        }
+    }
+
     private <T>List<T> race(int count,IntFunction<T> work)throws Exception{
         var ready=new CountDownLatch(count);var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(count)){
