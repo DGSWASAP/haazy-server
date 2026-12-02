@@ -94,6 +94,7 @@ public enum ErrorCode {
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND, "INQUIRY_NOT_FOUND", "문의를 찾을 수 없습니다."),
     INQUIRY_REQUEST_CONFLICT(HttpStatus.CONFLICT, "INQUIRY_REQUEST_CONFLICT", "같은 requestId로 문의 내용을 변경할 수 없습니다."),
     INQUIRY_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "INQUIRY_RATE_LIMITED", "문의는 10분 동안 최대 5건 접수할 수 있습니다."),
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTICE_NOT_FOUND", "공지를 찾을 수 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
     private final HttpStatus status;
