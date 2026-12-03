@@ -108,6 +108,17 @@ class NoticeIntegrationTest {
         assertThat(notices.count()).isZero();
     }
 
+    @Test
+    void lengthLimitsAreCheckedAfterTrimmingSurroundingWhitespace() throws Exception {
+        String title = "가".repeat(100);
+        String content = "나".repeat(5000);
+        String body = "{\"title\":\"  %s\\n\",\"content\":\"\\n%s  \"}".formatted(title, content);
+        mvc.perform(json(admin, post(ADMIN), body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.content").value(content));
+    }
+
     private Long create() throws Exception {
         String location = mvc.perform(json(admin, post(ADMIN), body("제목", "내용")))
                 .andExpect(status().isCreated())
