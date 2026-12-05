@@ -24,11 +24,7 @@ public final class NoticeDto {
                     String content) {}
 
     @Schema(name = "NoticeSummary", description = "목록용 공지. 본문은 상세 조회에서 받습니다.")
-    public record Summary(Long id, String title, Instant createdAt, Instant updatedAt) {
-        public static Summary from(Notice notice) {
-            return new Summary(notice.getId(), notice.getTitle(), notice.getCreatedAt(), notice.getUpdatedAt());
-        }
-    }
+    public record Summary(Long id, String title, Instant createdAt, Instant updatedAt) {}
 
     @Schema(name = "NoticeDetail")
     public record Detail(Long id, String title, String content, Instant createdAt, Instant updatedAt) {
