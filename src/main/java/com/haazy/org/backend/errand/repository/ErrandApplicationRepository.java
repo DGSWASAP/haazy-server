@@ -21,8 +21,30 @@ public interface ErrandApplicationRepository extends JpaRepository<ErrandApplica
     Optional<ErrandApplication> findByIdAndErrand_Id(Long id,Long errandId);
     Optional<ErrandApplication> findByErrand_IdAndApplicantIdAndStatus(Long errandId,Long applicantId,ApplicationStatus status);
     java.util.List<ErrandApplication> findByErrand_IdAndStatusOrderByIdAsc(Long errandId,ApplicationStatus status);
-    @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByErrand_Id(Long errandId,Pageable page);
-    @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByApplicantId(Long applicantId,Pageable page);
+    String APPLICATION_LIST = """
+            select a.id as id, e.id as errandId, e.title as errandTitle, a.applicantId as applicantId,
+                   a.status as status, a.message as message, a.createdAt as createdAt, a.updatedAt as updatedAt
+            from ErrandApplication a join a.errand e
+            """;
+
+    @Query(value = APPLICATION_LIST + " where a.errand.id = :errandId",
+            countQuery = "select count(a) from ErrandApplication a where a.errand.id = :errandId")
+    Page<ApplicationListRow> findListedByErrandId(@Param("errandId") Long errandId, Pageable page);
+
+    @Query(value = APPLICATION_LIST + " where a.applicantId = :applicantId",
+            countQuery = "select count(a) from ErrandApplication a where a.applicantId = :applicantId")
+    Page<ApplicationListRow> findListedByApplicantId(@Param("applicantId") Long applicantId, Pageable page);
+
+    interface ApplicationListRow {
+        Long getId();
+        Long getErrandId();
+        String getErrandTitle();
+        Long getApplicantId();
+        ApplicationStatus getStatus();
+        String getMessage();
+        Instant getCreatedAt();
+        Instant getUpdatedAt();
+    }
 
     @Query("""
             select u.id as id, u.nickname as nickname, u.avatarId as avatarId, u.withdrawnAt as withdrawnAt

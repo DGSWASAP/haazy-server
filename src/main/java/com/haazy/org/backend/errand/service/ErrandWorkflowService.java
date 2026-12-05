@@ -6,6 +6,7 @@ import com.haazy.org.backend.errand.dto.ErrandWorkflowDto.*;
 import com.haazy.org.backend.errand.entity.*;
 import com.haazy.org.backend.errand.exception.ErrandReviewRequiredException;
 import com.haazy.org.backend.errand.repository.*;
+import com.haazy.org.backend.errand.repository.ErrandApplicationRepository.ApplicationListRow;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.point.entity.PointHoldState;
@@ -135,12 +136,12 @@ public class ErrandWorkflowService {
     public PageResponse<ApplicationResponse> listApplications(Long id,Long actor,int page,int size) {
         Errand e=find(id);
         if(!e.getRequesterId().equals(actor)) throw denied();
-        return applicationPage(applications.findByErrand_Id(id,page(page,size,"createdAt",false)));
+        return applicationPage(applications.findListedByErrandId(id,page(page,size,"createdAt",false)));
     }
 
     @Transactional(readOnly=true)
     public PageResponse<ApplicationResponse> myApplications(Long actor,int page,int size) {
-        return applicationPage(applications.findByApplicantId(actor,page(page,size,"createdAt",true)));
+        return applicationPage(applications.findListedByApplicantId(actor,page(page,size,"createdAt",true)));
     }
 
     public WorkflowResponse getWorkflow(Long id,Long actor) {
@@ -349,9 +350,9 @@ public class ErrandWorkflowService {
     private Optional<ErrandOperationKey> receipt(Errand e,Long actor,Operation op,String key) {return keys.findByErrand_IdAndActorIdAndOperationAndRequestKey(e.getId(),actor,op,key);}
     private void saveKey(Errand e,Long actor,Operation op,String key,Long result) {keys.save(new ErrandOperationKey(e,actor,op,key,result));}
     private ApplicationResponse applicationResponse(ErrandApplication app) {return ApplicationResponse.from(app,users.findById(app.getApplicantId()).orElse(null));}
-    private PageResponse<ApplicationResponse> applicationPage(Page<ErrandApplication> page) {
+    private PageResponse<ApplicationResponse> applicationPage(Page<ApplicationListRow> page) {
         if (page.isEmpty()) return PageResponse.of(page, List.of());
-        var applicantIds = page.getContent().stream().map(ErrandApplication::getApplicantId).distinct().toList();
+        var applicantIds = page.getContent().stream().map(ApplicationListRow::getApplicantId).distinct().toList();
         var people = applications.findApplicantDisplays(applicantIds).stream()
                 .collect(Collectors.toMap(display -> display.getId(), display -> display));
         return PageResponse.of(page, page.getContent().stream()
