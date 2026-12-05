@@ -33,7 +33,8 @@ class JwtAuthenticationFilterTest {
     @Test
     void signedTokenWithDifferentEmailClearsExistingAuthentication() throws Exception {
         var stored = user("current@dgsw.hs.kr", UserGrade.BRONZE);
-        when(users.findById(stored.getId())).thenReturn(Optional.of(stored));
+        when(sessions.findUserWithActiveSession(new JwtPrincipal(1L, "old@dgsw.hs.kr", "BRONZE", 11L)))
+                .thenReturn(Optional.of(stored));
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated("previous", null, List.of()));
 
@@ -41,14 +42,14 @@ class JwtAuthenticationFilterTest {
                 (request, response) -> assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull());
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        verifyNoInteractions(sessions);
+        verifyNoInteractions(users);
     }
 
     @Test
     void emailCaseDifferenceIsAcceptedAndThePrincipalUsesDatabaseIdentity() throws Exception {
         var stored = user("current@dgsw.hs.kr", UserGrade.BRONZE);
-        when(users.findById(stored.getId())).thenReturn(Optional.of(stored));
-        when(sessions.isActive(new JwtPrincipal(1L, "CURRENT@DGSW.HS.KR", "ADMIN", 11L))).thenReturn(true);
+        when(sessions.findUserWithActiveSession(new JwtPrincipal(1L, "CURRENT@DGSW.HS.KR", "ADMIN", 11L)))
+                .thenReturn(Optional.of(stored));
 
         filter.doFilter(requestFor(user("CURRENT@DGSW.HS.KR", UserGrade.ADMIN)), new MockHttpServletResponse(),
                 (request, response) -> {
@@ -56,6 +57,7 @@ class JwtAuthenticationFilterTest {
                     assertThat(auth.getPrincipal()).isEqualTo(new JwtPrincipal(1L, stored.getEmail(), "BRONZE", 11L));
                     assertThat(auth.getAuthorities()).extracting("authority").containsExactly("ROLE_BRONZE");
                 });
+        verifyNoInteractions(users);
     }
 
     private MockHttpServletRequest requestFor(User tokenUser) {

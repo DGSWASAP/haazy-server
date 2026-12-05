@@ -1,6 +1,7 @@
 package com.haazy.org.backend.user.repository;
 
 import com.haazy.org.backend.user.entity.RefreshSession;
+import com.haazy.org.backend.user.entity.User;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -46,6 +47,14 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
     Optional<RefreshSession> findByIdForUpdate(Long id);
 
     boolean existsByIdAndUser_IdAndExpiresAtAfter(Long id, Long userId, Instant now);
+
+    @Query("""
+            select u from RefreshSession s join s.user u
+            where s.id = :sessionId and u.id = :userId and s.expiresAt > :now
+            """)
+    Optional<User> findUserWithActiveSession(@Param("sessionId") Long sessionId,
+                                           @Param("userId") Long userId,
+                                           @Param("now") Instant now);
 
     /** 채팅 소켓 재검증용: 주어진 세션 중 아직 만료되지 않은 세션 id만 배치로 조회한다. */
     @Query("select s.id from RefreshSession s where s.id in :ids and s.expiresAt > :now")
