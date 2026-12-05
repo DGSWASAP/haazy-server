@@ -31,6 +31,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    List<User> findTop20ByEmailContainingIgnoreCaseAndWithdrawnAtIsNullOrderByEmailAsc(String email);
+
     @Query("select count(u) > 0 from User u where u.id = :id and u.securityVersion = :version and u.withdrawnAt is null")
     boolean existsByIdAndSecurityVersion(@Param("id") Long id, @Param("version") long securityVersion);
 

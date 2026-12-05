@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.controller;
 
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
+import com.haazy.org.backend.user.dto.AdminUserDto.SearchResult;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.user.service.AdminUserService;
@@ -16,7 +17,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -49,6 +53,22 @@ public class AdminUserController {
     })
     public ResponseEntity<Response> create(@Valid @RequestBody CreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminUserService.create(request));
+    }
+
+    @GetMapping("/users")
+    @Operation(summary = "이메일로 사용자 검색",
+            description = "활성 회원의 이메일에서 대소문자를 구분하지 않고 검색합니다. 이메일 순으로 최대 20명을 반환합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "일치하는 회원 목록"),
+            @ApiResponse(responseCode = "400", description = "검색어 형식 오류"),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "관리자 권한 없음")
+    })
+    public ResponseEntity<List<SearchResult>> search(
+            @Parameter(description = "검색할 이메일 일부. 공백을 제외해 2~254자.", example = "student")
+            @RequestParam String email
+    ) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(adminUserService.searchByEmail(email));
     }
 
     @GetMapping("/users/{email}")
