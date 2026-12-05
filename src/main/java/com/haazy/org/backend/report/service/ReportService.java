@@ -70,8 +70,7 @@ public class ReportService {
     @Transactional(readOnly = true)
     public PageResponse<Response> mine(Long reporter, int page, int size) {
         return PageResponse.from(
-                reports.findByReporterId(reporter, PageResponse.newest(page, size))
-                        .map(Response::from));
+                reports.findProjectedByReporterId(reporter, PageResponse.newest(page, size)));
     }
 
     @Transactional(readOnly = true)
