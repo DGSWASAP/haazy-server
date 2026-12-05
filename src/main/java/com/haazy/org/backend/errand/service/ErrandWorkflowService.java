@@ -350,9 +350,13 @@ public class ErrandWorkflowService {
     private void saveKey(Errand e,Long actor,Operation op,String key,Long result) {keys.save(new ErrandOperationKey(e,actor,op,key,result));}
     private ApplicationResponse applicationResponse(ErrandApplication app) {return ApplicationResponse.from(app,users.findById(app.getApplicantId()).orElse(null));}
     private PageResponse<ApplicationResponse> applicationPage(Page<ErrandApplication> page) {
-        Map<Long,User> people=users.findAllById(page.getContent().stream().map(ErrandApplication::getApplicantId).distinct().toList())
-                .stream().collect(Collectors.toMap(User::getId,u->u));
-        return PageResponse.of(page,page.getContent().stream().map(a->ApplicationResponse.from(a,people.get(a.getApplicantId()))).toList());
+        if (page.isEmpty()) return PageResponse.of(page, List.of());
+        var applicantIds = page.getContent().stream().map(ErrandApplication::getApplicantId).distinct().toList();
+        var people = applications.findApplicantDisplays(applicantIds).stream()
+                .collect(Collectors.toMap(display -> display.getId(), display -> display));
+        return PageResponse.of(page, page.getContent().stream()
+                .map(application -> ApplicationResponse.fromDisplay(application, people.get(application.getApplicantId())))
+                .toList());
     }
     private Pageable page(int page,int size,String field,boolean descending) {
         if(page<0||size<1||size>100)throw invalid();

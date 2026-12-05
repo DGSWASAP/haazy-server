@@ -3,6 +3,8 @@ package com.haazy.org.backend.errand.repository;
 import com.haazy.org.backend.errand.entity.ErrandApplication;
 import com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.ApplicationStatus;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +23,20 @@ public interface ErrandApplicationRepository extends JpaRepository<ErrandApplica
     java.util.List<ErrandApplication> findByErrand_IdAndStatusOrderByIdAsc(Long errandId,ApplicationStatus status);
     @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByErrand_Id(Long errandId,Pageable page);
     @EntityGraph(attributePaths="errand") Page<ErrandApplication> findByApplicantId(Long applicantId,Pageable page);
+
+    @Query("""
+            select u.id as id, u.nickname as nickname, u.avatarId as avatarId, u.withdrawnAt as withdrawnAt
+            from User u where u.id in :ids
+            """)
+    List<ApplicantDisplay> findApplicantDisplays(@Param("ids") Collection<Long> ids);
+
+    interface ApplicantDisplay {
+        Long getId();
+        String getNickname();
+        String getAvatarId();
+        Instant getWithdrawnAt();
+    }
+
     @Query("select distinct a.applicantId from ErrandApplication a where a.errand.id=:id and a.status=:status")
     java.util.List<Long> findApplicantIds(@Param("id")Long id,@Param("status")ApplicationStatus status);
     @Modifying(flushAutomatically=true)

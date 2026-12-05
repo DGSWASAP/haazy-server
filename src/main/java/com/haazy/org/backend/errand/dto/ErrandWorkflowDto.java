@@ -4,6 +4,7 @@ import static com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.*;
 import com.haazy.org.backend.errand.entity.*;
 import com.haazy.org.backend.point.entity.PointHoldState;
 import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.errand.repository.ErrandApplicationRepository.ApplicantDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -42,10 +43,20 @@ public final class ErrandWorkflowDto {
     public record ApplicationResponse(Long id,Long errandId,String errandTitle,Long applicantId,String nickname,
             String avatarId,boolean applicantAvailable,ApplicationStatus status,String message,Instant createdAt,Instant updatedAt) {
         public static ApplicationResponse from(ErrandApplication a,User user) {
-            return new ApplicationResponse(a.getId(),a.getErrand().getId(),a.getErrand().getTitle(),a.getApplicantId(),
+            return from(a,
                     user == null ? User.WITHDRAWN_NICKNAME : user.getNickname(),
-                    user == null ? "default" : user.getAvatarId(), user != null && !user.isWithdrawn(),
-                    a.getStatus(),a.getMessage(),a.getCreatedAt(),a.getUpdatedAt());
+                    user == null ? "default" : user.getAvatarId(), user != null && !user.isWithdrawn());
+        }
+
+        public static ApplicationResponse fromDisplay(ErrandApplication application, ApplicantDisplay display) {
+            return from(application,
+                    display == null ? User.WITHDRAWN_NICKNAME : display.getNickname(),
+                    display == null ? "default" : display.getAvatarId(), display != null && display.getWithdrawnAt() == null);
+        }
+
+        private static ApplicationResponse from(ErrandApplication a, String nickname, String avatarId, boolean available) {
+            return new ApplicationResponse(a.getId(), a.getErrand().getId(), a.getErrand().getTitle(), a.getApplicantId(),
+                    nickname, avatarId, available, a.getStatus(), a.getMessage(), a.getCreatedAt(), a.getUpdatedAt());
         }
     }
     @Schema(name="ErrandRandomMatchResponse",description="newlyMatched=false면 이번 호출 전에 이미 매칭된 결과입니다.")
