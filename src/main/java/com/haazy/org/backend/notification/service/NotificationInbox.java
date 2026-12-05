@@ -9,9 +9,12 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.SqlTypeValue;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class NotificationInbox {
+    private static final Duration BADGE_WINDOW = Duration.ofHours(24);
     private static final String EVENTS = """
         select 'EVENT' as source, e.id, concat(e.kind, '') as type, e.context_id as target_id,
                e.invitation_status, case when e.kind = 'CHAT_INVITATION' then r.name else null end as title,
@@ -54,24 +58,25 @@ public class NotificationInbox {
 
     @Transactional(readOnly = true)
     public Page page(Long recipient, int page, int size) {
-        var now = clock.instant();
+        var since = clock.instant().minus(BADGE_WINDOW);
         var args = Map.of("recipient", recipient, "limit", size + 1, "offset", (long) page * size,
-                "since", Timestamp.from(now.minus(Duration.ofHours(24))));
+                "since", utcParameter(since));
         var content = jdbc.query("select * from (" + EVENTS + ") inbox"
                         + " order by created_at desc, source desc, id desc limit :limit offset :offset",
                 args, (rs, row) -> {
                     var status = rs.getString("invitation_status");
-                    var readAt = rs.getTimestamp("read_at");
+                    var readAt = rs.getTimestamp("read_at", utcCalendar());
                     return new Entry(Source.valueOf(rs.getString("source")), rs.getLong("id"),
                             rs.getString("type"), rs.getLong("target_id"), rs.getString("title"),
                             status == null ? null : InvitationStatus.valueOf(status),
-                            rs.getTimestamp("created_at").toInstant(),
+                            rs.getTimestamp("created_at", utcCalendar()).toInstant(),
                             readAt == null ? null : readAt.toInstant());
                 });
         Timestamp latest = jdbc.queryForObject("select max(created_at) from (" + EVENTS
-                + ") inbox where read_at is null and created_at > :since", args, Timestamp.class);
+                + ") inbox where read_at is null and created_at > :since", args,
+                (rs, row) -> rs.getTimestamp(1, utcCalendar()));
         return new Page(content.subList(0, Math.min(size, content.size())), page, content.size() > size,
-                latest == null ? null : latest.toInstant().plus(Duration.ofHours(24)));
+                latest == null ? null : latest.toInstant().plus(BADGE_WINDOW));
     }
 
     @Transactional
@@ -86,6 +91,16 @@ public class NotificationInbox {
             select :recipient, n.id, :now from notices n where n.id = :id and not exists (
                 select 1 from notice_notification_reads where user_id = :recipient and notice_id = :id
             )
-            """, Map.of("recipient", recipient, "id", id, "now", Timestamp.from(clock.instant())));
+            """, Map.of("recipient", recipient, "id", id, "now", utcParameter(clock.instant())));
+    }
+
+    // The database stores UTC wall time in DATETIME, which does not carry an offset.
+    private static Calendar utcCalendar() {
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    }
+
+    private static SqlTypeValue utcParameter(Instant value) {
+        return (statement, index, type, name) ->
+                statement.setTimestamp(index, Timestamp.from(value), utcCalendar());
     }
 }

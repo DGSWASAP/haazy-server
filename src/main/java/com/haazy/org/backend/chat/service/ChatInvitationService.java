@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -74,6 +75,8 @@ public class ChatInvitationService {
         return new Preview(room.getName(), members);
     }
 
+    // The invitation lookup precedes the room lock, so the message cutoff needs a fresh read.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Receipt decide(Long id, Long recipient, InvitationStatus decision) {
         if (decision == InvitationStatus.DECLINED)
             return resolve(locked(id, recipient), decision);
