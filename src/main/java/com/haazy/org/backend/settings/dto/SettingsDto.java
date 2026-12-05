@@ -40,13 +40,17 @@ public final class SettingsDto {
   public record InquiryPage(
       List<Inquiry> content, int page, int size, long totalElements, int totalPages) {}
 
-  public record PreferencePatch(Boolean pushEnabled, Boolean chatEnabled, Boolean errandEnabled) {}
+  public record PreferencePatch(Boolean pushEnabled, Boolean chatEnabled, Boolean errandEnabled, Boolean noticeEnabled) {
+    public PreferencePatch(Boolean pushEnabled, Boolean chatEnabled, Boolean errandEnabled) {
+      this(pushEnabled, chatEnabled, errandEnabled, null);
+    }
+  }
 
-  public record Preferences(boolean pushEnabled, boolean chatEnabled, boolean errandEnabled) {
+  public record Preferences(boolean pushEnabled, boolean chatEnabled, boolean errandEnabled, boolean noticeEnabled) {
     public static Preferences from(NotificationPreference p) {
       var switches = p.getSwitches();
       return new Preferences(
-          switches.isEnabled(), switches.isChatEnabled(), switches.isErrandEnabled());
+          switches.isEnabled(), switches.isChatEnabled(), switches.isErrandEnabled(), p.isNoticeEnabled());
     }
   }
 

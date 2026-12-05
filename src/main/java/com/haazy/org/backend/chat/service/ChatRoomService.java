@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.*;
 
 @Service @RequiredArgsConstructor @Transactional(isolation=Isolation.READ_COMMITTED)
 public class ChatRoomService {
-    private static final int MAX_PARTICIPANTS=20;
+    static final int MAX_PARTICIPANTS=20;
     private final ChatRoomRepository rooms;
     private final ChatMessageRepository messages;
     private final UserRepository users;
@@ -67,6 +67,33 @@ public class ChatRoomService {
         var room = save(request.name().strip(), List.copyOf(people.values()), callerId, Kind.GROUP, null, null);
         return views.room(room, callerId);
     }
+    @Transactional(readOnly = true)
+    public List<ChatRoomDto.Candidate> searchPeople(Long caller, String name) {
+        if (name.strip().isEmpty()) throw invalid();
+        return users.searchChatUsers(caller, name.strip(), PageRequest.of(0, 20)).stream()
+                .map(user -> new ChatRoomDto.Candidate(user.getId(), user.getNickname(), user.getAvatarId()))
+                .toList();
+    }
+
+    public ChatRoomDto.Response createRoomByIds(ChatRoomDto.CreateByIdsRequest request, Long caller) {
+        var ids = new HashSet<>(request.participantIds());
+        if (!ids.add(caller)) throw invalid();
+        if (ids.size() == 2) {
+            Long peer = request.participantIds().iterator().next();
+            return direct(caller, peer, Kind.DIRECT, null, request.name().strip());
+        }
+        var people = lockActiveParticipants(ids);
+        if (people.size() != ids.size()) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        for (Long peer : request.participantIds()) blocks.requireAllowed(caller, peer);
+        return views.room(save(request.name().strip(), List.copyOf(people.values()), caller, Kind.GROUP, null, null), caller);
+    }
+
+    static boolean canInvite(ChatRoom room, Long caller) {
+        return room.getKind() == Kind.GROUP &&
+                (Objects.equals(room.getCreatorUserId(), caller) ||
+                 (room.getCreatorUserId() == null && room.getCreatorEmail() == null));
+    }
+
     public ChatRoomDto.Response direct(Long caller,Long recipient) {return direct(caller,recipient,Kind.DIRECT,null,"1:1 대화");}
 
     public ChatRoomDto.Response errandInquiry(Long id,Long caller) {

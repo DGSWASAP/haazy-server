@@ -26,11 +26,12 @@ public class NotificationPreferenceService {
   public Preferences update(Long userId, PreferencePatch request) {
     if (request.pushEnabled() == null
         && request.chatEnabled() == null
-        && request.errandEnabled() == null)
+        && request.errandEnabled() == null
+        && request.noticeEnabled() == null)
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
     lockUser(userId);
     var p = load(userId);
-    p.update(request.pushEnabled(), request.chatEnabled(), request.errandEnabled());
+    p.update(request.pushEnabled(), request.chatEnabled(), request.errandEnabled(), request.noticeEnabled());
     preferences.flush();
     return Preferences.from(p);
   }

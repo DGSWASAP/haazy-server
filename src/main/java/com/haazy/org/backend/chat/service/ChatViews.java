@@ -53,7 +53,7 @@ public class ChatViews {
             }).toList();
             return new ChatRoomDto.Response(r.getId(),r.getName(),Set.copyOf(r.getParticipants()),r.getCreatedAt(),
                     Set.copyOf(r.getMembers().keySet()),members,r.getKind(),r.getContextId(),r.getLastMessageId(),visible?last.get(r.getLastMessageId()):null,
-                    unread.getOrDefault(r.getId(),0L),membership.getLastReadMessageId());
+                    unread.getOrDefault(r.getId(),0L),membership.getLastReadMessageId(), ChatRoomService.canInvite(r, viewer));
         }).toList();
     }
     public ChatRoomDto.Response room(ChatRoom row,Long viewer) {return rooms(List.of(row),viewer).getFirst();}
