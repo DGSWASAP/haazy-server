@@ -47,6 +47,13 @@ public class AdminUserDto {
     ) {
     }
 
+    @Schema(name = "AdminUserSearchResult", description = "이메일 검색 결과")
+    public record SearchResult(Long id, String email, String name) {
+        public static SearchResult from(User user) {
+            return new SearchResult(user.getId(), user.getEmail(), user.getName());
+        }
+    }
+
     @Schema(name = "AdminUserResponse", description = "관리자 사용자 조회·생성·수정 결과")
     public record Response(
             @Schema(description = "사용자 ID")
