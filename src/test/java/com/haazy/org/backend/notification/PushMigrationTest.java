@@ -66,6 +66,41 @@ values(4,3,1,0,0,'PENDING',current_timestamp)
         }
     }
 
+    @Test
+    void inboxMigrationPreservesExistingPushSettingsAndEventsWhenReapplied() throws Exception {
+        String url = "jdbc:h2:mem:inbox-migration-" + UUID.randomUUID() + ";MODE=MariaDB";
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+                var sql = connection.createStatement()) {
+            sql.execute("create table users(id bigint primary key)");
+            sql.execute("create table refresh_sessions(id bigint primary key)");
+            sql.execute("insert into users values(1)");
+            for (String file : new String[] {"settings-info", "mobile-push", "notices"}) {
+                ScriptUtils.executeSqlScript(connection, new FileSystemResource("docs/sql/" + file + ".sql"));
+            }
+            sql.execute("insert into notification_preferences(user_id,push_enabled) values(1,false)");
+            sql.execute("""
+                    insert into push_notifications(event_id,event_key,recipient_id,kind,context_id,created_at,expires_at)
+                    values('legacy','legacy',1,'CHAT_MESSAGE',2,current_timestamp,current_timestamp)
+                    """);
+
+            var migration = new FileSystemResource("docs/sql/chat-invitations-inbox.sql");
+            ScriptUtils.executeSqlScript(connection, migration);
+            ScriptUtils.executeSqlScript(connection, migration);
+
+            try (var settings = sql.executeQuery("select push_enabled, notice_enabled from notification_preferences")) {
+                assertThat(settings.next()).isTrue();
+                assertThat(settings.getBoolean("push_enabled")).isFalse();
+                assertThat(settings.getBoolean("notice_enabled")).isTrue();
+            }
+            try (var events = sql.executeQuery("select kind, read_at, invitation_status from push_notifications")) {
+                assertThat(events.next()).isTrue();
+                assertThat(events.getString("kind")).isEqualTo("CHAT_MESSAGE");
+                assertThat(events.getTimestamp("read_at")).isNull();
+                assertThat(events.getString("invitation_status")).isNull();
+            }
+        }
+    }
+
     private long count(Statement sql, String table) throws SQLException {
         try (var result = sql.executeQuery("select count(*) from " + table)) {
             result.next();

@@ -49,9 +49,9 @@ public class NotificationPreferenceController {
   @Operation(
       summary = "내 알림 수신 설정",
       description =
-          "JWT 본인의 DB 설정을 조회합니다. 첫 조회는 pushEnabled·chatEnabled·errandEnabled 모두 true인 행을 저장합니다. OS"
+          "JWT 본인의 DB 설정을 조회합니다. 첫 조회는 pushEnabled·chatEnabled·errandEnabled·noticeEnabled 모두 true인 행을 저장합니다. OS"
               + " 알림 권한이나 기기 토큰 상태를 의미하지 않습니다.")
-  @ApiResponse(responseCode = "200", description = "pushEnabled, chatEnabled, errandEnabled")
+  @ApiResponse(responseCode = "200", description = "pushEnabled, chatEnabled, errandEnabled, noticeEnabled")
   public ResponseEntity<Preferences> get(@AuthenticationPrincipal JwtPrincipal p) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.get(p.id()));
   }
@@ -60,7 +60,7 @@ public class NotificationPreferenceController {
   @Operation(
       summary = "내 알림 수신 설정 부분 수정",
       description =
-          "pushEnabled·chatEnabled·errandEnabled 중 boolean을 최소 1개 전송합니다. 생략·null은 기존 값 유지, false는"
+          "pushEnabled·chatEnabled·errandEnabled·noticeEnabled 중 boolean을 최소 1개 전송합니다. 생략·null은 기존 값 유지, false는"
               + " 끄기입니다. 전체 푸시를 꺼도 개별 선택값은 보존합니다. 대상 회원은 JWT로 결정합니다.")
   @ApiResponse(responseCode = "200", description = "저장 완료한 본인 설정")
   @ApiResponse(

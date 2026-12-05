@@ -16,7 +16,11 @@ import java.util.UUID;
                 @UniqueConstraint(
                         name = "uk_push_event_recipient",
                         columnNames = {"event_key", "recipient_id"}),
-        indexes = @Index(name = "idx_push_notification_expiry", columnList = "expires_at,id"))
+        indexes = {
+            @Index(name = "idx_push_notification_expiry", columnList = "expires_at,id"),
+            @Index(name = "idx_push_notification_recipient_created", columnList = "recipient_id,created_at,id"),
+            @Index(name = "idx_push_invitation_pending", columnList = "context_id,recipient_id,invitation_status")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification {
@@ -55,6 +59,20 @@ public class Notification {
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
+    @Column(name = "read_at")
+    private Instant readAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "invitation_status", length = 12)
+    private InvitationStatus invitationStatus;
+
+    public enum InvitationStatus { PENDING, ACCEPTED, DECLINED }
+
+    public void decide(InvitationStatus status, Instant now) {
+        invitationStatus = status;
+        if (readAt == null) readAt = now;
+    }
+
     public Notification(
             String key,
             Long recipient,
@@ -70,6 +88,7 @@ public class Notification {
         recipientId = recipient;
         actorId = actor;
         this.kind = kind;
+        if (kind == Kind.CHAT_INVITATION) invitationStatus = InvitationStatus.PENDING;
         contextId = context;
         referenceId = reference;
         actionId = action;

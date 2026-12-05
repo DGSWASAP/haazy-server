@@ -54,6 +54,10 @@ public class PushEligibility {
     }
 
     private boolean visible(Notification n) {
+        if (n.getKind() == PushTypes.Kind.CHAT_INVITATION) {
+            return n.getInvitationStatus() == Notification.InvitationStatus.PENDING
+                    && !blocks.isBlocked(n.getActorId(), n.getRecipientId());
+        }
         if (n.getKind() == PushTypes.Kind.CHAT_MESSAGE) {
             var room = rooms.findById(n.getContextId()).orElse(null);
             if (room == null) return false;

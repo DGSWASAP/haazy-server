@@ -41,6 +41,23 @@ public class ChatRoomController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.createRoom(request, principal.id()));
     }
 
+    @GetMapping("/candidates")
+    @Operation(summary="채팅 상대 이름 검색")
+    public ResponseEntity<List<ChatRoomDto.Candidate>> candidates(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @RequestParam @NotBlank @Size(max=100) String name) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(chatRoomService.searchPeople(principal.id(), name));
+    }
+
+    @PostMapping("/by-members")
+    @Operation(summary="선택한 회원 ID로 채팅방 생성")
+    public ResponseEntity<ChatRoomDto.Response> createRoomByIds(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @Valid @RequestBody ChatRoomDto.CreateByIdsRequest request) {
+        return ResponseEntity.ok(chatRoomService.createRoomByIds(request, principal.id()));
+    }
+
     /**
      * GET /api/chat/rooms/{chatRoomId}
      * 채팅방 단건 조회 — 본인이 참여 중인 방만 조회 가능

@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=${SECURITY_TEST_DB_URL:jdbc:h2:mem:shared-limits;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000}",
@@ -25,6 +26,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
         "spring.datasource.password=${SECURITY_TEST_DB_PASSWORD:}",
         "spring.jpa.properties.hibernate.dialect=${SECURITY_TEST_DB_DIALECT:org.hibernate.dialect.H2Dialect}"
 })
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class SharedRequestLimiterIntegrationTest {
     @Autowired SharedRequestLimiter first;
     @Autowired JdbcTemplate jdbc;
