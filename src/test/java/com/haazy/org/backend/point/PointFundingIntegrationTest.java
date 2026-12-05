@@ -528,6 +528,9 @@ class PointFundingIntegrationTest {
                         .value("#/components/schemas/ErrorResponse"))
                 .andExpect(jsonPath("$.paths['/api/errands'].post.responses['409'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/ErrorResponse"))
+                .andExpect(jsonPath("$.components.schemas.AdminPointChargeRequest.properties.amount.type")
+                        .value("integer"))
+                .andExpect(jsonPath("$.paths['/auth/admin/users/{userId}/points'].post.responses['204']").exists())
                 .andExpect(jsonPath("$.components.schemas.PointSummaryResponse.properties.pendingRewardPoints.type")
                         .value(org.hamcrest.Matchers.containsInAnyOrder("integer","null")))
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);

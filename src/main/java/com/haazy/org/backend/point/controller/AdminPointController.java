@@ -9,11 +9,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMax;
-import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import java.math.BigDecimal;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +20,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
 @RequestMapping("/auth/admin/users")
@@ -49,15 +51,27 @@ public class AdminPointController {
             @Valid @RequestBody ChargeRequest request,
             @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        points.charge(principal.id(), userId, request.amount().intValueExact(), request.requestId());
+        points.charge(principal.id(), userId, request.amount(), request.requestId());
         return ResponseEntity.noContent().build();
     }
 
     @Schema(name = "AdminPointChargeRequest")
     public record ChargeRequest(
-            @Schema(type = "integer", format = "int32", example = "500")
-            @NotNull @Positive @Digits(integer = 10, fraction = 0) @DecimalMax("2147483647") BigDecimal amount,
+            @Schema(example = "500")
+            @JsonDeserialize(using = ChargeAmountDeserializer.class)
+            @NotNull @Positive Integer amount,
             @NotNull UUID requestId
     ) {
+    }
+
+    public static final class ChargeAmountDeserializer extends ValueDeserializer<Integer> {
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) {
+            // Reject fractional values before Jackson can truncate them.
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
+                return context.reportInputMismatch(Integer.class, "충전 금액은 JSON 정수여야 합니다.");
+            }
+            return parser.getIntValue();
+        }
     }
 }
