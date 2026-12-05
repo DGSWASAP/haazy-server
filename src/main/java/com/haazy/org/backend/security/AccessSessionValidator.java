@@ -1,7 +1,9 @@
 package com.haazy.org.backend.security;
 
+import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.RefreshSessionRepository;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,5 +22,9 @@ public class AccessSessionValidator {
     public boolean isActive(JwtPrincipal principal) {
         return principal.sessionId() == null ? acceptLegacyTokens
                 : sessions.existsByIdAndUser_IdAndExpiresAtAfter(principal.sessionId(), principal.id(), Instant.now());
+    }
+
+    public Optional<User> findUserWithActiveSession(JwtPrincipal principal) {
+        return sessions.findUserWithActiveSession(principal.sessionId(), principal.id(), Instant.now());
     }
 }

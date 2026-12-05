@@ -50,7 +50,7 @@ public class ErrandPhotoService {
         String hash = hash(prepared.bytes());
         return Objects.requireNonNull(writes.execute(status -> {
             Errand errand = ownedForUpdate(errandId, authorId);
-            ErrandPhoto previous = photos.findByErrand_IdAndRequestId(errandId, requestId.toString()).orElse(null);
+            var previous = photos.findRetryMetadata(errandId, requestId.toString()).orElse(null);
             if (previous != null) {
                 if (previous.getDeletedAt() != null || !previous.getImageHash().equals(hash)) {
                     throw new BusinessException(ErrorCode.ERRAND_PHOTO_REQUEST_CONFLICT);

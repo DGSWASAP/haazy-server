@@ -27,7 +27,7 @@ public class NoticeService {
 
     @Transactional(readOnly = true)
     public PageResponse<Summary> list(int page, int size) {
-        return PageResponse.from(notices.findAll(PageResponse.newest(page, size)).map(Summary::from));
+        return PageResponse.from(notices.findAllProjectedBy(PageResponse.newest(page, size)));
     }
 
     @Transactional(readOnly = true)

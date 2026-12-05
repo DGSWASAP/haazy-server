@@ -16,7 +16,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "community_posts", indexes = @Index(name = "idx_community_posts_user_id", columnList = "user_id"))
+@Table(name = "community_posts", indexes = {
+        @Index(name = "idx_community_posts_user_id", columnList = "user_id"),
+        @Index(name = "idx_community_posts_created_id", columnList = "created_at,id")
+})
 @Getter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

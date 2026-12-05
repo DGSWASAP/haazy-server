@@ -1,5 +1,6 @@
 package com.haazy.org.backend.report.repository;
 
+import com.haazy.org.backend.report.dto.ReportDto.Response;
 import com.haazy.org.backend.report.entity.Report;
 import com.haazy.org.backend.report.entity.Report.Status;
 
@@ -16,7 +17,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     Optional<Report> findByIdAndReporterId(Long id, Long reporterId);
 
-    Page<Report> findByReporterId(Long reporterId, Pageable page);
+    Page<Response> findProjectedByReporterId(Long reporterId, Pageable page);
 
     Page<Report> findByStatus(Status status, Pageable page);
 

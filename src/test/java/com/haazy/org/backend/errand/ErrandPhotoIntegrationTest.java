@@ -253,7 +253,7 @@ class ErrandPhotoIntegrationTest {
         try {
             assertThatThrownBy(() -> upload(id, key)).isInstanceOf(IllegalStateException.class);
             assertThat(photos.countByErrand_Id(id)).isZero();
-            assertThat(photos.findByErrand_IdAndRequestId(id, key.toString())).isEmpty();
+            assertThat(photos.findRetryMetadata(id, key.toString())).isEmpty();
         } finally { reset(photos); }
         assertThat(upload(id, key).id()).isNotNull();
         assertThat(photos.countByErrand_Id(id)).isEqualTo(1);
