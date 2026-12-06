@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,6 +55,17 @@ public class CommunityLikeController {
         communityLikeService.unlike(postId, principal.id());
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/me")
+    @Operation(summary = "내 좋아요 상태 조회", description = "현재 Bearer 계정의 좋아요 여부를 반환합니다.")
+    @ApiResponse(responseCode = "404", description = "게시글 없음")
+    public ResponseEntity<MyLikeResponse> mine(@PathVariable Long postId,
+                                               @AuthenticationPrincipal JwtPrincipal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new MyLikeResponse(communityLikeService.isLikedBy(postId, principal.id())));
+    }
+
+    public record MyLikeResponse(boolean likedByMe) {}
 
     @GetMapping("/count")
     @Operation(summary = "좋아요 개수 조회", description = "게시글의 전체 좋아요 개수를 반환합니다.")
