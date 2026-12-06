@@ -229,6 +229,28 @@ class ChatInvitationInboxIntegrationTest {
     }
 
     @Test
+    void badgeUsesTheLatestVisibleUnreadAcrossSourcesEvenOnAnEmptyPage() {
+        var member = user("배지 회원");
+        var now = Instant.parse("2026-12-01T12:00:00.123456Z");
+        doReturn(now).when(clock).instant();
+        var eventTime = now.minus(Duration.ofHours(1));
+        var noticeTime = now.minus(Duration.ofHours(2));
+        var newest = event(member, Kind.CHAT_MESSAGE, eventTime);
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "공지", "내용", noticeTime));
+        event(member, Kind.CHAT_MESSAGE, now.minus(Duration.ofHours(24)));
+        event(member, Kind.CHAT_INVITATION, now);
+        event(user("다른 회원"), Kind.CHAT_MESSAGE, now);
+
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(eventTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.EVENT, newest.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(noticeTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.NOTICE, notice.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isNull();
+        doReturn(now.minusNanos(1_000)).when(clock).instant();
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(now);
+    }
+
+    @Test
     void inboxTimestampsAreUtcAndBadgeExpiresExactlyAtTwentyFourHours() {
         var member = user("시간대 검증");
         var createdAt = Instant.parse("2026-12-01T01:02:03.123456Z");
