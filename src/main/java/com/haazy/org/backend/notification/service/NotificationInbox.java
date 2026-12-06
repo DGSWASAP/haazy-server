@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationInbox {
     private static final Duration BADGE_WINDOW = Duration.ofHours(24);
-    private static final String EVENTS = """
+    private static final String EVENT_ROWS = """
         select 'EVENT' as source, e.id, concat(e.kind, '') as type, e.context_id as target_id,
                e.invitation_status, case when e.kind = 'CHAT_INVITATION' then r.name else null end as title,
                e.created_at, e.read_at
@@ -36,13 +36,19 @@ public class NotificationInbox {
                case when e.kind = 'CHAT_MESSAGE' then coalesce(p.chat_enabled, true)
                     else coalesce(p.errand_enabled, true) end = true)
         )
-        union all
+        """;
+    private static final String NOTICE_ROWS = """
         select 'NOTICE', n.id, 'NOTICE', n.id, null, n.title, n.created_at, seen.read_at
         from notices n
         left join notification_preferences p on p.user_id = :recipient
         left join notice_notification_reads seen on seen.notice_id = n.id and seen.user_id = :recipient
         where coalesce(p.notice_enabled, true) = true
         """;
+
+    private static final String ALL_ROWS = EVENT_ROWS + " union all " + NOTICE_ROWS;
+    // Each source can contribute at most size + 1 rows to the globally ordered first page.
+    private static final String FIRST_PAGE_ROWS = "(" + EVENT_ROWS + " order by e.created_at desc, e.id desc limit :limit)"
+            + " union all (" + NOTICE_ROWS + " order by n.created_at desc, n.id desc limit :limit)";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
@@ -61,7 +67,8 @@ public class NotificationInbox {
         var since = clock.instant().minus(BADGE_WINDOW);
         var args = Map.of("recipient", recipient, "limit", size + 1, "offset", (long) page * size,
                 "since", utcParameter(since));
-        var content = jdbc.query("select * from (" + EVENTS + ") inbox"
+        String rows = page == 0 ? FIRST_PAGE_ROWS : ALL_ROWS;
+        var content = jdbc.query("select * from (" + rows + ") inbox"
                         + " order by created_at desc, source desc, id desc limit :limit offset :offset",
                 args, (rs, row) -> {
                     var status = rs.getString("invitation_status");
@@ -72,7 +79,7 @@ public class NotificationInbox {
                             rs.getTimestamp("created_at", utcCalendar()).toInstant(),
                             readAt == null ? null : readAt.toInstant());
                 });
-        Timestamp latest = jdbc.queryForObject("select max(created_at) from (" + EVENTS
+        Timestamp latest = jdbc.queryForObject("select max(created_at) from (" + ALL_ROWS
                 + ") inbox where read_at is null and created_at > :since", args,
                 (rs, row) -> rs.getTimestamp(1, utcCalendar()));
         return new Page(content.subList(0, Math.min(size, content.size())), page, content.size() > size,
