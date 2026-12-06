@@ -22,6 +22,16 @@
 이미 중복 저장된 좋아요는 가장 먼저 저장된 1건만 남기고 삭제하므로, 스크립트 안의 조회문으로 삭제될 행 수를 먼저 확인합니다.
 재실행할 수 있습니다.
 
+기존 Hibernate 생성 DB에서 내 포인트 거래 내역이 느리면 `SHOW INDEX FROM point_transactions`로
+`(user_id, created_at, id)` 인덱스를 확인합니다. 누락된 경우 MariaDB 11.4에서
+[포인트 내역 인덱스 SQL](docs/sql/point-history-index.sql)을 적용할 수 있습니다.
+`point-transactions.sql`로 만든 DB와 현재 엔티티로 만든 신규 DB는 이미 이 인덱스를 포함합니다.
+SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용합니다.
+같은 이름의 다른 정의 또는 `(user_id, created_at)`만 선언한 인덱스는 `SHOW CREATE TABLE`과
+`EXPLAIN`으로 확인합니다. InnoDB에서는 보조 인덱스에 기본 키가 따라붙을 수 있습니다.
+생성은 원장 크기에 따라 시간과 디스크를 사용하므로 다른 DDL과 겹치지 않는 저부하 시간에 실행합니다.
+`LOCK=NONE`이나 `ALGORITHM=INPLACE` 미지원, 메타데이터 잠금 대기(5초) 실패 시 DB 상태를 확인한 뒤 재시도합니다.
+
 ## 인증 보안 설정
 
 - 서버 시작 전에 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`을 환경변수로 설정합니다.

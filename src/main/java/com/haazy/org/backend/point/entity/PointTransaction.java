@@ -7,6 +7,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -18,7 +19,8 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
-@Table(name = "point_transactions")
+@Table(name = "point_transactions", indexes =
+        @Index(name = "idx_point_transactions_user_created", columnList = "user_id,created_at,id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PointTransaction {
