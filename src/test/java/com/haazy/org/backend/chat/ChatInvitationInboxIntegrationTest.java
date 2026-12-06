@@ -19,7 +19,10 @@ import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.notice.entity.Notice;
 import com.haazy.org.backend.notice.repository.NoticeRepository;
+import com.haazy.org.backend.notification.entity.Notification;
 import com.haazy.org.backend.notification.entity.Notification.InvitationStatus;
+import com.haazy.org.backend.notification.entity.PushTypes.Kind;
+import com.haazy.org.backend.notification.repository.NotificationRepository;
 import com.haazy.org.backend.notification.service.NotificationInbox;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
@@ -61,6 +64,7 @@ class ChatInvitationInboxIntegrationTest {
     @Autowired ChatRoomService rooms;
     @Autowired ChatInvitationService invites;
     @Autowired NotificationInbox inbox;
+    @Autowired NotificationRepository notifications;
     @Autowired NoticeRepository notices;
     @Autowired JwtProvider jwt;
     @Autowired ChatService chat;
@@ -82,6 +86,35 @@ class ChatInvitationInboxIntegrationTest {
     @BeforeEach
     void clearNotices() {
         notices.deleteAllInBatch();
+    }
+
+    @Test
+    void firstPageLimitsVisibleRowsPerSourceAndKeepsTheGlobalTieBreakers() throws Exception {
+        var member = user("목록 회원");
+        var time = Instant.parse("2026-12-01T01:02:03Z");
+        var event = event(member, Kind.CHAT_MESSAGE, time);
+        var second = event(member, Kind.CHAT_MESSAGE, time);
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "공지", "내용", time));
+        for (int i = 0; i < 4; i++) {
+            event(member, Kind.CHAT_INVITATION, time.plusSeconds(i + 1));
+        }
+        mvc.perform(auth(get(INBOX).param("size", "2"), member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].source").value("NOTICE"))
+                .andExpect(jsonPath("$.content[0].id").value(notice.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(second.getId()))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(auth(get(INBOX).param("page", "1").param("size", "2"), member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(event.getId()))
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    private Notification event(User recipient, Kind kind, Instant time) {
+        return notifications.saveAndFlush(new Notification(UUID.randomUUID().toString(), recipient.getId(),
+                null, kind, Long.MAX_VALUE, null, null, time, time.plus(Duration.ofDays(7))));
     }
 
     @Test
@@ -193,6 +226,28 @@ class ChatInvitationInboxIntegrationTest {
         assertThatThrownBy(() -> history.lookup(room.id(), recipient.getId(), List.of(beforeJoin.id())))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+    }
+
+    @Test
+    void badgeUsesTheLatestVisibleUnreadAcrossSourcesEvenOnAnEmptyPage() {
+        var member = user("배지 회원");
+        var now = Instant.parse("2026-12-01T12:00:00.123456Z");
+        doReturn(now).when(clock).instant();
+        var eventTime = now.minus(Duration.ofHours(1));
+        var noticeTime = now.minus(Duration.ofHours(2));
+        var newest = event(member, Kind.CHAT_MESSAGE, eventTime);
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "공지", "내용", noticeTime));
+        event(member, Kind.CHAT_MESSAGE, now.minus(Duration.ofHours(24)));
+        event(member, Kind.CHAT_INVITATION, now);
+        event(user("다른 회원"), Kind.CHAT_MESSAGE, now);
+
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(eventTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.EVENT, newest.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(noticeTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.NOTICE, notice.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isNull();
+        doReturn(now.minusNanos(1_000)).when(clock).instant();
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(now);
     }
 
     @Test
