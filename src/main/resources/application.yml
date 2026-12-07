@@ -60,6 +60,9 @@ app:
     project-id: ${PUSH_PROJECT_ID:}
     credentials-file: ${PUSH_CREDENTIALS_FILE:}
   ai:
+    provider: ${AI_PHOTO_DRAFT_PROVIDER:openrouter}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
