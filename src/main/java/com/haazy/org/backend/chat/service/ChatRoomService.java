@@ -89,9 +89,7 @@ public class ChatRoomService {
     }
 
     static boolean canInvite(ChatRoom room, Long caller) {
-        return room.getKind() == Kind.GROUP &&
-                (Objects.equals(room.getCreatorUserId(), caller) ||
-                 (room.getCreatorUserId() == null && room.getCreatorEmail() == null));
+        return room.getKind() == Kind.GROUP && room.getMembers().containsKey(caller);
     }
 
     public ChatRoomDto.Response direct(Long caller,Long recipient) {return direct(caller,recipient,Kind.DIRECT,null,"1:1 대화");}

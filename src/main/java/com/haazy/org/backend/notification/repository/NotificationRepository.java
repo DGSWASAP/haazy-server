@@ -22,8 +22,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         InvitationStatus getInvitationStatus();
     }
 
-    Optional<Notification> findFirstByContextIdAndActorIdAndRecipientIdAndInvitationStatusAndExpiresAtAfter(
-            Long contextId, Long actorId, Long recipientId, InvitationStatus status, Instant now);
+    List<Notification> findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
+            Long contextId, Long recipientId, InvitationStatus status, Instant now);
 
     List<Notification> findByContextIdAndInvitationStatusAndExpiresAtAfter(
             Long contextId, InvitationStatus status, Instant now);

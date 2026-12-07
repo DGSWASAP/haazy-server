@@ -133,9 +133,17 @@ class ChatInvitationInboxIntegrationTest {
                 .andExpect(jsonPath("$[0].name").doesNotExist());
 
         var room = rooms.createRoomByIds(new CreateByIdsRequest("과제 그룹", Set.of(member.getId(), peer.getId())), owner.getId());
-        var invitation = invites.invite(room.id(), owner.getId(), accepted.getId());
-        assertThat(invites.invite(room.id(), owner.getId(), accepted.getId()).id()).isEqualTo(invitation.id());
         var pending = "/api/chat/rooms/" + room.id() + "/invitations";
+        mvc.perform(auth(get("/api/chat/rooms/" + room.id()), member))
+                .andExpect(jsonPath("$.canInvite").value(true));
+        mvc.perform(auth(post(pending), declined).contentType("application/json")
+                        .content("{\"recipientId\":" + accepted.getId() + "}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(auth(post(pending), member).contentType("application/json")
+                        .content("{\"recipientId\":" + accepted.getId() + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        var invitation = invites.invite(room.id(), member.getId(), accepted.getId());
+        assertThat(invites.invite(room.id(), owner.getId(), accepted.getId()).id()).isEqualTo(invitation.id());
         mvc.perform(auth(get(pending), member)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(accepted.getId()))
                 .andExpect(jsonPath("$[0].email").doesNotExist());
@@ -200,6 +208,7 @@ class ChatInvitationInboxIntegrationTest {
         rooms.leave(room.id(), owner.getId());
         assertThat(rooms.direct(peer.getId(), owner.getId()).participantIds()).containsExactly(peer.getId());
         var reopened = rooms.direct(owner.getId(), peer.getId());
+        assertThat(reopened.canInvite()).isFalse();
         assertThat(reopened.id()).isEqualTo(room.id());
         assertThat(reopened.participantIds()).containsExactlyInAnyOrder(owner.getId(), peer.getId());
     }

@@ -29,7 +29,7 @@ public class ChatInvitationController {
     public record DecisionRequest(@NotNull InvitationStatus status) {}
 
     @PostMapping("/rooms/{roomId}/invitations")
-    @Operation(summary = "그룹방 초대 요청", description = "방 생성자만 가능하며, 받는 사람이 수락하기 전에는 참여자가 변경되지 않습니다.")
+    @Operation(summary = "그룹방 초대 요청", description = "현재 그룹방 참여자라면 누구나 보낼 수 있으며, 받는 사람이 수락하기 전에는 참여자가 변경되지 않습니다.")
     public Receipt invite(@AuthenticationPrincipal JwtPrincipal member, @PathVariable @Positive Long roomId,
                           @Valid @RequestBody InviteRequest body) {
         return invitations.invite(roomId, member.id(), body.recipientId());

@@ -48,14 +48,15 @@ public class ChatInvitationService {
         var pair = lockPair(actor, recipient);
         var room = access.locked(roomId);
         requireInviter(room, actor);
-        var previous = notifications.findFirstByContextIdAndActorIdAndRecipientIdAndInvitationStatusAndExpiresAtAfter(
-                roomId, actor, recipient, InvitationStatus.PENDING, clock.instant());
-        if (previous.isPresent() && !room.getMembers().containsKey(recipient))
-            return Receipt.of(previous.get());
         if (room.getMembers().containsKey(recipient))
             throw new BusinessException(ErrorCode.CHAT_INVITATION_CONFLICT);
-        requireCapacity(room);
         blocks.requireAllowed(actor, recipient);
+        var previous = notifications.findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
+                        roomId, recipient, InvitationStatus.PENDING, clock.instant()).stream()
+                .filter(invite -> room.getMembers().containsKey(invite.getActorId()))
+                .findFirst();
+        if (previous.isPresent()) return Receipt.of(previous.get());
+        requireCapacity(room);
         room.claimCreatorIfAbsent(actor, pair.actor().getEmail());
         String key = "chat-invitation:" + UUID.randomUUID();
         outbox.enqueue(key, Kind.CHAT_INVITATION, roomId, null, null, actor, List.of(recipient));
