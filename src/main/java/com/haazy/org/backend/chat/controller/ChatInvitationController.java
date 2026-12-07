@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat.controller;
 
+import com.haazy.org.backend.chat.dto.ChatRoomDto.Candidate;
 import com.haazy.org.backend.chat.service.ChatInvitationService;
 import com.haazy.org.backend.chat.service.ChatInvitationService.Preview;
 import com.haazy.org.backend.chat.service.ChatInvitationService.Receipt;
@@ -10,6 +11,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +33,13 @@ public class ChatInvitationController {
     public Receipt invite(@AuthenticationPrincipal JwtPrincipal member, @PathVariable @Positive Long roomId,
                           @Valid @RequestBody InviteRequest body) {
         return invitations.invite(roomId, member.id(), body.recipientId());
+    }
+
+    @GetMapping("/rooms/{roomId}/invitations")
+    @Operation(summary = "참여 중인 방의 수락 대기 초대 대상")
+    public ResponseEntity<List<Candidate>> pending(@AuthenticationPrincipal JwtPrincipal member,
+                                                   @PathVariable @Positive Long roomId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitations.pending(roomId, member.id()));
     }
 
     @GetMapping("/invitations/{id}")

@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat.config;
 
+import com.haazy.org.backend.chat.repository.ChatRoomRepository;
 import com.haazy.org.backend.chat.security.ChatChannelInterceptor;
 import com.haazy.org.backend.chat.security.ChatSessionExpiry;
 import com.haazy.org.backend.chat.security.ChatOutboundInterceptor;
@@ -21,6 +22,7 @@ public class ChatWebSocketSecurityConfig implements WebSocketMessageBrokerConfig
 
     private final ChatChannelInterceptor chatChannelInterceptor;
     private final ChatSessionExpiry sessionExpiry;
+    private final ChatRoomRepository rooms;
 
     @Override
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
@@ -34,6 +36,6 @@ public class ChatWebSocketSecurityConfig implements WebSocketMessageBrokerConfig
 
     @Override
     public void configureClientOutboundChannel(ChannelRegistration registration) {
-        registration.interceptors(new ChatOutboundInterceptor(sessionExpiry));
+        registration.interceptors(new ChatOutboundInterceptor(sessionExpiry, rooms));
     }
 }

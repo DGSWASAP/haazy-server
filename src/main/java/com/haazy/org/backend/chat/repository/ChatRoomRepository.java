@@ -18,7 +18,10 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
 
     @Query("select count(r)>0 from ChatRoom r join r.members m where r.id=:id and key(m)=:userId")
     boolean hasMember(@Param("id")Long id,@Param("userId")Long userId);
-    Optional<ChatRoom> findByDirectKey(String directKey);
+    boolean existsByDirectKey(String directKey);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select room from ChatRoom room where room.directKey = :directKey")
+    Optional<ChatRoom> lockByDirectKey(@Param("directKey") String directKey);
     @Query("select r from ChatRoom r join r.members a join r.members b where key(a)=:a and key(b)=:b and size(r.members)=2 and size(r.participants)=2 and r.kind=:kind and r.directKey is null order by r.id")
     List<ChatRoom> findLegacyDirect(@Param("a")Long a,@Param("b")Long b,@Param("kind")Kind kind,Pageable page);
     @Query("select r.id from ChatRoom r join r.members m where key(m)=:userId order by r.lastMessageId desc,r.id desc")

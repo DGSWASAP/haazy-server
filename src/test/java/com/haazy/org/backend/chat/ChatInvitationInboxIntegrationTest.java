@@ -135,6 +135,11 @@ class ChatInvitationInboxIntegrationTest {
         var room = rooms.createRoomByIds(new CreateByIdsRequest("과제 그룹", Set.of(member.getId(), peer.getId())), owner.getId());
         var invitation = invites.invite(room.id(), owner.getId(), accepted.getId());
         assertThat(invites.invite(room.id(), owner.getId(), accepted.getId()).id()).isEqualTo(invitation.id());
+        var pending = "/api/chat/rooms/" + room.id() + "/invitations";
+        mvc.perform(auth(get(pending), member)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(accepted.getId()))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+        mvc.perform(auth(get(pending), accepted)).andExpect(status().isForbidden());
 
         mvc.perform(auth(get("/api/chat/rooms/" + room.id()), accepted)).andExpect(status().isForbidden());
         mvc.perform(auth(get("/api/chat/invitations/" + invitation.id()), declined)).andExpect(status().isNotFound());
@@ -155,10 +160,48 @@ class ChatInvitationInboxIntegrationTest {
         assertThat(invites.decide(invitation.id(), accepted.getId(), InvitationStatus.ACCEPTED).status()).isEqualTo(InvitationStatus.ACCEPTED);
         assertThat(inbox.page(accepted.getId(), 0, 20).newUntil()).isNull();
         assertThat(rooms.getRoom(room.id(), accepted.getId()).participantIds()).contains(accepted.getId());
+        mvc.perform(auth(get(pending), member)).andExpect(jsonPath("$.length()").value(0));
 
         var other = invites.invite(room.id(), owner.getId(), declined.getId());
         invites.decide(other.id(), declined.getId(), InvitationStatus.DECLINED);
         mvc.perform(auth(get("/api/chat/rooms/" + room.id()), declined)).andExpect(status().isForbidden());
+        mvc.perform(auth(get(pending), owner)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(auth(delete("/api/chat/rooms/" + room.id() + "/participants/me"), accepted))
+                .andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/chat/invitations/" + invitation.id()), accepted))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void leavingOnlyRemovesTheCallerAndOldInvitesAreNoLongerPending() throws Exception {
+        var owner = user("방을 나가는 회원");
+        var peer = user("그룹 참여자");
+        var third = user("또 다른 참여자");
+        var recipient = user("대기 중인 회원");
+        var room = rooms.createRoomByIds(new CreateByIdsRequest("그룹", Set.of(peer.getId(), third.getId())), owner.getId());
+        var invite = invites.invite(room.id(), owner.getId(), recipient.getId());
+        var path = "/api/chat/rooms/" + room.id();
+        mvc.perform(auth(delete(path + "/participants/me"), owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(delete(path + "/participants/me"), owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(path), owner)).andExpect(status().isForbidden());
+        assertThat(rooms.getMyRooms(owner.getId())).isEmpty();
+        assertThat(rooms.getRoom(room.id(), peer.getId()).participantIds()).containsExactlyInAnyOrder(peer.getId(), third.getId());
+        assertThat(rooms.getRoom(room.id(), peer.getId()).canInvite()).isTrue();
+        assertThat(invites.pending(room.id(), peer.getId())).isEmpty();
+        assertThat(inbox.page(recipient.getId(), 0, 20).content()).isEmpty();
+        mvc.perform(auth(get("/api/chat/invitations/" + invite.id()), recipient)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reopeningDirectChatRestoresOnlyTheCallerWithAFreshHistoryCutoff() {
+        var owner = user("1대1 방을 나가는 회원");
+        var peer = user("1대1 상대");
+        var room = rooms.direct(owner.getId(), peer.getId());
+        rooms.leave(room.id(), owner.getId());
+        assertThat(rooms.direct(peer.getId(), owner.getId()).participantIds()).containsExactly(peer.getId());
+        var reopened = rooms.direct(owner.getId(), peer.getId());
+        assertThat(reopened.id()).isEqualTo(room.id());
+        assertThat(reopened.participantIds()).containsExactlyInAnyOrder(owner.getId(), peer.getId());
     }
 
     @Test
