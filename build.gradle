@@ -54,6 +54,9 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Bound retained Spring contexts to keep the full integration suite within the test worker heap.
+    maxHeapSize = '1g'
+    systemProperty 'spring.test.context.cache.maxSize', '8'
 }
 
 // Supply credentials through the runtime environment; never package .env files.
