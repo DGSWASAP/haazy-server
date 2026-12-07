@@ -202,8 +202,10 @@ class ErrandWorkflowIntegrationTest {
             var blocker=pool.submit(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                 users.findByIdForUpdate(owner.getId()).orElseThrow();
                 blockService.block(performer.getId(),owner.getId());
+                // 같은 트랜잭션의 연결이므로 이 세션 ID가 작성자 계정 잠금을 쥔 세션이다.
+                long holder=jdbc.queryForObject("select session_id()",Long.class);
                 blocking.countDown();
-                awaitLockWait();
+                awaitLockWait(holder);
             }));
             assertThat(blocking.await(10,TimeUnit.SECONDS)).isTrue();
             var match=pool.submit(()->flow.randomMatch(id,owner.getId()));
@@ -541,12 +543,16 @@ class ErrandWorkflowIntegrationTest {
     private MockHttpServletRequestBuilder json(User user,MockHttpServletRequestBuilder r,String content){return auth(user,r).contentType(MediaType.APPLICATION_JSON).content(content);}
     private void denied(org.assertj.core.api.ThrowableAssert.ThrowingCallable f){assertThatThrownBy(f).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ERRAND_ACCESS_DENIED));}
     private void conflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable f){assertThatThrownBy(f).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ERRAND_STATE_CONFLICT));}
-    // H2 세션 정보에서 다른 세션의 잠금을 기다리는 세션이 생길 때까지 기다린다. 시간에 기대지 않고 대기 순서를 보장한다.
-    private void awaitLockWait() {
+    // H2 세션 정보에서 holder 세션의 잠금을 기다리는 세션이 생길 때까지 기다린다. 시간에 기대지 않고 대기 순서를 보장한다.
+    // 다른 잠금 대기와 헷갈리지 않도록 holder가 쥔 잠금만 보고, 인터럽트되면 순서를 보장할 수 없으므로 실패시킨다.
+    private void awaitLockWait(long holder) {
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
-        while(jdbc.queryForObject("select count(*) from information_schema.sessions where blocker_id is not null",Long.class)==0) {
+        while(jdbc.queryForObject("select count(*) from information_schema.sessions where blocker_id=?",Long.class,holder)==0) {
             if(System.nanoTime()>deadline) throw new IllegalStateException("random match never waited for the account lock");
-            try{Thread.sleep(10);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
+            try{Thread.sleep(10);}catch(InterruptedException interrupted){
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while waiting for the account lock wait",interrupted);
+            }
         }
     }
 
