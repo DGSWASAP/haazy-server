@@ -217,6 +217,17 @@ class ErrandWorkflowIntegrationTest {
         assertThat(saved.getWorkflowStatus()).isEqualTo(Stage.MATCHING);
     }
 
+    @Test void randomMatchStopsBeforeDrawingWhenTheRequesterAccountIsWithdrawn() {
+        Long id=create();apply(id,performer);
+        // 탈퇴 가드를 거치지 않은 데이터(레거시·운영 중 직접 수정)를 흉내 내려고 엔티티를 바로 탈퇴 상태로 만든다.
+        owner.withdraw(clock.instant());users.saveAndFlush(owner);
+        conflict(()->flow.randomMatch(id,owner.getId()));
+        var saved=errands.findById(id).orElseThrow();
+        assertThat(saved.getPerformerId()).isNull();
+        assertThat(saved.getWorkflowStatus()).isEqualTo(Stage.MATCHING);
+        assertThat(applications.findAll()).allMatch(a->a.getStatus()==ApplicationStatus.APPLIED);
+    }
+
     @Test void randomMatchOnAMatchedErrandEscalatesAnOverduePendingActionLikeSelect() {
         Long id=selected();
         complete(id);
