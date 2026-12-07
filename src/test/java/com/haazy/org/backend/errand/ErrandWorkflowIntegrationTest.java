@@ -39,6 +39,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:errand-workflow;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
         "app.errands.review-scan-enabled=false"})
@@ -71,6 +73,7 @@ class ErrandWorkflowIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired BlockService blockService;
     @Autowired UserBlockRepository userBlocks;
+    @Autowired PlatformTransactionManager transactions;
     User owner,performer,other,admin;
 
     @BeforeEach void seed() {
@@ -189,6 +192,40 @@ class ErrandWorkflowIntegrationTest {
         assertThat(errands.findById(id).orElseThrow().getPerformerId()).isNull();
         Long matched=selected();
         mvc.perform(auth(other,post(path(matched)+"/random-match"))).andExpect(status().isForbidden());
+    }
+
+    @Test void blockCreatedWhileRandomMatchRunsExcludesThatApplicantInsteadOfFailing() throws Exception {
+        Long id=create();apply(id,performer);
+        var blocking=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            // 다른 트랜잭션이 작성자 계정을 잠근 채 차단을 만드는 동안 무작위 매칭이 시작된다.
+            var blocker=pool.submit(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
+                users.findByIdForUpdate(owner.getId()).orElseThrow();
+                blockService.block(performer.getId(),owner.getId());
+                blocking.countDown();
+                try{Thread.sleep(500);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            }));
+            assertThat(blocking.await(10,TimeUnit.SECONDS)).isTrue();
+            var match=pool.submit(()->flow.randomMatch(id,owner.getId()));
+            blocker.get(10,TimeUnit.SECONDS);
+            // 차단이 확정된 뒤 후보를 고르므로 배정 단계의 403(INTERACTION_BLOCKED)이 아니라 후보 없음이 된다.
+            assertThatThrownBy(()->match.get(10,TimeUnit.SECONDS)).hasCauseInstanceOf(BusinessException.class)
+                    .cause().extracting(cause->((BusinessException)cause).getErrorCode()).isEqualTo(ErrorCode.ERRAND_NO_MATCH_CANDIDATE);
+        }
+        var saved=errands.findById(id).orElseThrow();
+        assertThat(saved.getPerformerId()).isNull();
+        assertThat(saved.getWorkflowStatus()).isEqualTo(Stage.MATCHING);
+    }
+
+    @Test void randomMatchOnAMatchedErrandEscalatesAnOverduePendingActionLikeSelect() {
+        Long id=selected();
+        complete(id);
+        clock.advance(Duration.ofHours(48));
+        var replay=flow.randomMatch(id,owner.getId());
+        assertThat(replay.newlyMatched()).isFalse();
+        assertThat(replay.performerId()).isEqualTo(performer.getId());
+        assertThat(replay.workflowStatus()).isEqualTo(Stage.UNDER_REVIEW);
+        assertThat(errands.findById(id).orElseThrow().getWorkflowStatus()).isEqualTo(Stage.UNDER_REVIEW);
     }
 
     @Test void simultaneousRandomMatchesAssignExactlyOnePerformer() throws Exception {

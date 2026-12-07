@@ -42,7 +42,7 @@ public class CommunityPostService {
 
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
-        var posts = communityPostRepository.findAll(BoardLimits.page(page, size)).getContent();
+        var posts = communityPostRepository.findAllBy(BoardLimits.page(page, size));
         var nicknames = authors.nicknames(posts.stream().map(CommunityPost::getAuthorId));
         return posts.stream().map(post -> Response.from(post,
                 nicknames.getOrDefault(post.getAuthorId(), User.WITHDRAWN_NICKNAME))).toList();

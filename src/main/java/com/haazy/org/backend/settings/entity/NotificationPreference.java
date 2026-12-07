@@ -17,11 +17,15 @@ public class NotificationPreference {
   @AttributeOverride(name = "enabled", column = @Column(name = "push_enabled", nullable = false))
   private PushSwitches switches = new PushSwitches();
 
+  @Column(name = "notice_enabled", nullable = false)
+  private boolean noticeEnabled = true;
+
   public NotificationPreference(Long userId) {
     this.userId = userId;
   }
 
-  public void update(Boolean push, Boolean chat, Boolean errand) {
+  public void update(Boolean push, Boolean chat, Boolean errand, Boolean notice) {
     switches.update(push, chat, errand);
+    if (notice != null) noticeEnabled = notice;
   }
 }

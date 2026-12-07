@@ -1,11 +1,14 @@
 package com.haazy.org.backend.chat.service;
 
 import com.haazy.org.backend.chat.dto.*;
+import com.haazy.org.backend.chat.entity.ChatMessage;
 import com.haazy.org.backend.chat.repository.ChatMessageRepository;
 import com.haazy.org.backend.exception.*;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.user.service.EmailNormalizer;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,9 +47,21 @@ public class ChatMessageService {
     }
     public void requireMember(Long id,Long caller) {access.member(access.room(id),caller);}
     public List<ChatMessageResponseDto> lookup(Long id,Long caller,List<Long> ids) {
-        var room=access.room(id);access.member(room,caller);
+        var room = access.room(id);
+        var member = access.member(room, caller);
         if(ids==null || ids.isEmpty() || ids.size()>100 || ids.stream().anyMatch(v->v==null || v<1))
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-        return views.messages(ids.stream().distinct().map(messageId->access.visible(room,caller,messageId)).toList());
+        var uniqueIds = new LinkedHashSet<>(ids);
+        var byId = messages.findByChatRoomIdAndIdIn(room.getId(), uniqueIds).stream()
+                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+        var ordered = new ArrayList<ChatMessage>(uniqueIds.size());
+        for (Long messageId : uniqueIds) {
+            ChatMessage message = byId.get(messageId);
+            if (message == null || !member.isMessageVisible(message)) {
+                throw new BusinessException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+            }
+            ordered.add(message);
+        }
+        return views.messages(ordered);
     }
 }

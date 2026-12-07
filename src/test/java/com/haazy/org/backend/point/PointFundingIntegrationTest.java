@@ -17,6 +17,7 @@ import com.haazy.org.backend.point.entity.PointHoldState;
 import com.haazy.org.backend.point.entity.PointTransaction;
 import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
+import com.haazy.org.backend.point.service.AdminPointService;
 import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import com.haazy.org.backend.point.service.PointSummaryService;
 import com.haazy.org.backend.security.JwtProvider;
@@ -60,6 +61,7 @@ class PointFundingIntegrationTest {
     @Autowired CommunityPostRepository posts;
     @Autowired ErrandService errandsService;
     @Autowired ErrandPointHoldService funding;
+    @Autowired AdminPointService adminPoints;
     @Autowired PointSummaryService summaries;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
@@ -75,6 +77,77 @@ class PointFundingIntegrationTest {
         if (jdbc.queryForObject("select count(*) from categories where id=1", Long.class) == 0) {
             jdbc.update("insert into categories(id,name,type) values(1,'심부름','ERRAND')");
         }
+    }
+
+    @Test
+    void onlyAdminsCanSearchActiveAccountsByEmailFragment() throws Exception {
+        User admin = user(UserGrade.ADMIN);
+        String emailFragment = owner.getEmail().substring(3, 24).toUpperCase(java.util.Locale.ROOT);
+        mvc.perform(get("/auth/admin/users").param("email", emailFragment))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(auth(get("/auth/admin/users")).param("email", emailFragment))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/auth/admin/users").param("email", emailFragment)
+                        .header("Authorization", bearer(admin)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].email").value(owner.getEmail()))
+                .andExpect(jsonPath("$[0].name").value(owner.getName()))
+                .andExpect(jsonPath("$[0].grade").doesNotExist());
+        mvc.perform(get("/auth/admin/users").param("email", "%_")
+                        .header("Authorization", bearer(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void adminCreditAddsSpendablePointsOnceAndRejectsChangedReplays() throws Exception {
+        User admin = user(UserGrade.ADMIN);
+        String path = "/auth/admin/users/" + owner.getId() + "/points";
+        String body = """
+                {"amount":500,"requestId":"%s"}
+                """.formatted(UUID.randomUUID());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(json(post(path), body)).andExpect(status().isForbidden());
+        for (String invalid : List.of("0", "-1", "0.5", "2147483648")) {
+            mvc.perform(post(path).header("Authorization", bearer(admin))
+                            .contentType(MediaType.APPLICATION_JSON).content(body.replace("500,", invalid + ",")))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(ledger.balance(owner.getId())).isZero();
+
+        mvc.perform(post(path).header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        mvc.perform(post(path).header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        mvc.perform(post(path).header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace("500,", "501,")))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/auth/admin/users/" + performer.getId() + "/points")
+                        .header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        assertThat(ledger.balance(performer.getId())).isZero();
+        mvc.perform(auth(get("/api/points/me/transactions")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].amount").value(500));
+        assertThat(summaries.getSummary(owner.getId()).availableBalance()).isEqualTo(500);
+        create(500);
+        assertThat(summaries.getSummary(owner.getId()).availableBalance()).isZero();
+    }
+
+    @Test
+    void simultaneousReplaysCreateOneLedgerEntry() throws Exception {
+        User admin = user(UserGrade.ADMIN);
+        UUID requestId = UUID.randomUUID();
+        race(2, attempt -> {
+            adminPoints.charge(admin.getId(), owner.getId(), 500, requestId);
+            return null;
+        });
+        assertThat(ledger.balance(owner.getId())).isEqualTo(500);
     }
 
     @Test
@@ -455,6 +528,9 @@ class PointFundingIntegrationTest {
                         .value("#/components/schemas/ErrorResponse"))
                 .andExpect(jsonPath("$.paths['/api/errands'].post.responses['409'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/ErrorResponse"))
+                .andExpect(jsonPath("$.components.schemas.AdminPointChargeRequest.properties.amount.type")
+                        .value("integer"))
+                .andExpect(jsonPath("$.paths['/auth/admin/users/{userId}/points'].post.responses['204']").exists())
                 .andExpect(jsonPath("$.components.schemas.PointSummaryResponse.properties.pendingRewardPoints.type")
                         .value(org.hamcrest.Matchers.containsInAnyOrder("integer","null")))
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);

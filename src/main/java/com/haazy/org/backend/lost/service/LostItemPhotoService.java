@@ -37,7 +37,7 @@ public class LostItemPhotoService {
         String hash = hash(prepared.bytes());
         return Objects.requireNonNull(transactions.execute(status -> {
             LostItem item = ownedForUpdate(itemId, authorId);
-            LostItemPhoto previous = photos.findByLostItem_IdAndRequestId(itemId, requestId.toString()).orElse(null);
+            var previous = photos.findRetryMetadata(itemId, requestId.toString()).orElse(null);
             if (previous != null) {
                 if (previous.getDeletedAt() != null || !previous.getImageHash().equals(hash)) {
                     throw new BusinessException(ErrorCode.LOST_PHOTO_REQUEST_CONFLICT);

@@ -31,6 +31,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    List<User> findTop20ByEmailContainingIgnoreCaseAndWithdrawnAtIsNullOrderByEmailAsc(String email);
+
     @Query("select count(u) > 0 from User u where u.id = :id and u.securityVersion = :version and u.withdrawnAt is null")
     boolean existsByIdAndSecurityVersion(@Param("id") Long id, @Param("version") long securityVersion);
 
@@ -55,6 +57,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("select u.id as id, u.nickname as nickname from User u where u.id in :ids")
     List<Nickname> findNicknames(@Param("ids") Collection<Long> ids);
+
+    @Query("""
+        select u from User u where u.id <> :caller and u.withdrawnAt is null
+          and locate(lower(:name), lower(u.nickname)) > 0
+          and not exists (
+            select 1 from UserBlock b where
+              (b.blocker.id = :caller and b.blocked.id = u.id) or
+              (b.blocked.id = :caller and b.blocker.id = u.id)
+          )
+        order by case when lower(u.nickname) = lower(:name) then 0 else 1 end, u.nickname, u.id
+        """)
+    List<User> searchChatUsers(Long caller, String name, org.springframework.data.domain.Pageable limit);
 
     interface Nickname {
         Long getId();

@@ -23,6 +23,13 @@ public class ChatRoomDto {
             Set<@NotBlank @Size(max=254) String> participants
     ) {}
 
+    public record CreateByIdsRequest(
+            @NotBlank @Size(max=100) @jakarta.validation.constraints.Pattern(regexp=NAME_REGEX) String name,
+            @jakarta.validation.constraints.NotEmpty @Size(max=19)
+            Set<@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long> participantIds) {}
+
+    public record Candidate(Long id, String nickname, String avatarId) {}
+
     /** 채팅방 응답 */
     public record Response(
             Long id,
@@ -31,7 +38,7 @@ public class ChatRoomDto {
             LocalDateTime createdAt,
             Set<Long> participantIds,List<ChatSyncDto.Member> members,
             ChatRoom.Kind kind,Long contextId,long lastMessageId,ChatMessageResponseDto lastMessage,
-            long unreadCount,long lastReadMessageId
+            long unreadCount,long lastReadMessageId,boolean canInvite
     ) {
     }
 }

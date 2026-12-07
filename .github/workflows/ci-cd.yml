@@ -49,9 +49,18 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
+      - name: Verify the inbox migration on MariaDB
+        env:
+          DB_CONTAINER: ${{ job.services.security-db.id }}
+        run: |
+          docker cp docs/sql "$DB_CONTAINER:/tmp/haazy-migrations"
+          docker exec -i -w /tmp/haazy-migrations "$DB_CONTAINER" sh -c \
+            'exec mariadb --abort-source-on-error -uroot -p"$MARIADB_ROOT_PASSWORD"' < src/test/sql/chat-invitations-inbox.test.sql
+
       - name: Run tests and build executable JAR
         env:
           SECURITY_TEST_DB_URL: jdbc:mariadb://127.0.0.1:${{ job.services.security-db.ports[3306] }}/haazy_security_ci
+          CHAT_INBOX_TEST_DB_URL: jdbc:mariadb://127.0.0.1:${{ job.services.security-db.ports[3306] }}/haazy_security_ci?connectionTimeZone=Asia/Seoul
           SECURITY_TEST_DB_DRIVER: org.mariadb.jdbc.Driver
           SECURITY_TEST_DB_USER: security_ci
           SECURITY_TEST_DB_PASSWORD: ci-only-password

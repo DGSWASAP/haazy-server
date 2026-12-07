@@ -22,6 +22,16 @@
 이미 중복 저장된 좋아요는 가장 먼저 저장된 1건만 남기고 삭제하므로, 스크립트 안의 조회문으로 삭제될 행 수를 먼저 확인합니다.
 재실행할 수 있습니다.
 
+기존 Hibernate 생성 DB에서 내 포인트 거래 내역이 느리면 `SHOW INDEX FROM point_transactions`로
+`(user_id, created_at, id)` 인덱스를 확인합니다. 누락된 경우 MariaDB 11.4에서
+[포인트 내역 인덱스 SQL](docs/sql/point-history-index.sql)을 적용할 수 있습니다.
+`point-transactions.sql`로 만든 DB와 현재 엔티티로 만든 신규 DB는 이미 이 인덱스를 포함합니다.
+SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용합니다.
+같은 이름의 다른 정의 또는 `(user_id, created_at)`만 선언한 인덱스는 `SHOW CREATE TABLE`과
+`EXPLAIN`으로 확인합니다. InnoDB에서는 보조 인덱스에 기본 키가 따라붙을 수 있습니다.
+생성은 원장 크기에 따라 시간과 디스크를 사용하므로 다른 DDL과 겹치지 않는 저부하 시간에 실행합니다.
+`LOCK=NONE`이나 `ALGORITHM=INPLACE` 미지원, 메타데이터 잠금 대기(5초) 실패 시 DB 상태를 확인한 뒤 재시도합니다.
+
 ## 인증 보안 설정
 
 - 서버 시작 전에 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`을 환경변수로 설정합니다.
@@ -60,6 +70,19 @@
 
 - 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,
   메시지 본문은 1000자까지 저장하도록 컬럼 길이를 조정합니다.
+- 채팅 초대와 알림함이 포함된 서버를 시작하기 전에 기존 DB에
+  [채팅 초대·알림함 마이그레이션](docs/sql/chat-invitations-inbox.sql)을 적용합니다.
+  이전 버전의 이 SQL을 이미 실행한 DB에도 수정본을 다시 적용합니다. 나머지 초대·알림함 변경이
+  반영된 상태라면 파일 첫 부분의 `SET @invitation_kind_ddl`과 `EXECUTE IMMEDIATE` 두 문장만
+  같은 연결에서 순서대로 실행할 수 있습니다. 같은 컬럼의 다른 스키마 변경과 겹치지 않게 하고, 먼저
+  `SHOW CREATE TABLE push_notifications`로 `kind` 정의를 확인합니다. 구형 Hibernate ENUM이면
+  기존 값 뒤에 `CHAT_INVITATION`을 추가하며, 문서의 `VARCHAR(40)`과 이미 해당 값이 있는 ENUM은 그대로 둡니다.
+  현재 엔티티로 생성한 새 DB는 이 보정이 필요 없습니다.
+  보정은 InnoDB의 즉시 DDL과 동시 쓰기를 요구합니다. 메타데이터 잠금을 5초 안에 얻지 못하면
+  다른 DDL이나 장기 트랜잭션 종료 후 재실행합니다. 사용자 정의 기본값·주석 등으로 정의 검토 오류가 나거나
+  즉시 DDL이 지원되지 않으면 `SHOW CREATE TABLE` 결과로 별도 이관 계획을 확인합니다.
+  신규 앱은 회원 검색 결과의 ID로 방을 만들고, 그룹방 초대는 수신자가 수락해야 회원이 추가됩니다.
+  기존 이메일 API는 이전 앱과 호환됩니다.
 - 초대는 그룹방에서만 됩니다. 1:1 방에서 초대하면 `403 CHAT_DIRECT_INVITE_NOT_ALLOWED`를 반환하므로,
   여러 명이 대화하려면 기존 상대와 초대할 사람을 모두 넣어(본인 포함 3명 이상) 새 그룹방을 만듭니다(2명이면 1:1 방이 됩니다). 생성자 정보가 없는 기존 그룹방은
   현재 참여자가 초대할 수 있으며, 처음 초대한 참여자가 생성자로 기록됩니다.

@@ -109,7 +109,8 @@ public class FcmPushSender implements PushSender {
         data.put("type", m.kind().name());
         boolean chat =
                 m.kind() == com.haazy.org.backend.notification.entity.PushTypes.Kind.CHAT_MESSAGE;
-        data.put(chat ? "chatRoomId" : "errandId", m.contextId().toString());
+        boolean invitation = m.kind() == com.haazy.org.backend.notification.entity.PushTypes.Kind.CHAT_INVITATION;
+        data.put(chat || invitation ? "chatRoomId" : "errandId", m.contextId().toString());
         if (m.referenceId() != null)
             data.put(chat ? "messageId" : "referenceId", m.referenceId().toString());
         if (m.actionId() != null) data.put("actionId", m.actionId().toString());
@@ -119,7 +120,8 @@ public class FcmPushSender implements PushSender {
                         Math.min(
                                 86400,
                                 Duration.between(Instant.now(), m.expiresAt()).getSeconds()));
-        String body = chat ? "새 채팅 메시지가 도착했어요." : "심부름 처리 상태가 변경됐어요.";
+        String body = invitation ? "새 채팅방 초대가 도착했어요."
+                : chat ? "새 채팅 메시지가 도착했어요." : "심부름 처리 상태가 변경됐어요.";
         return Map.of(
                 "message",
                 Map.of(

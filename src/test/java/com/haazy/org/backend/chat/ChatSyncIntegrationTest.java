@@ -200,6 +200,26 @@ class ChatSyncIntegrationTest {
         assertThat(result.content()).extracting(ChatMessageResponseDto::id).containsExactly(newer.id());
         assertThat(rooms.getRoom(room,outsider.getId()).unreadCount()).isEqualTo(1);
     }
+    @Test void lookupPreservesInputOrderAndRejectsAnyUnavailableMessage() throws Exception {
+        var third = user("third-");
+        Long room = rooms.createRoom(new ChatRoomDto.CreateRequest("그룹", Set.of(peer.getEmail(), third.getEmail())),
+                owner.getEmail()).id();
+        var hidden = text(room, owner, "초대 전");
+        rooms.addParticipant(room, outsider.getEmail(), owner.getEmail());
+        var first = text(room, owner, "첫 메시지");
+        var second = text(room, peer, "다음 메시지");
+        var foreign = text(direct(), owner, "다른 방");
+        String path = "/api/chat/rooms/" + room + "/messages/lookup";
+
+        mvc.perform(auth(get(path).param("ids", second.id().toString(), first.id().toString(), second.id().toString()), outsider))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(second.id())).andExpect(jsonPath("$[1].id").value(first.id()));
+        for (Long unavailable : List.of(hidden.id(), foreign.id(), Long.MAX_VALUE)) {
+            mvc.perform(auth(get(path).param("ids", first.id().toString(), unavailable.toString()), outsider))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+        }
+    }
+
     @Test void nonMembersAndForeignOrFutureMessageIdsCannotReadWriteOrAcknowledge() throws Exception {
         Long room=direct();var message=text(room,owner,"비공개");Long otherRoom=rooms.direct(peer.getId(),outsider.getId()).id();
         mvc.perform(auth(get("/api/chat/rooms/"+room),outsider)).andExpect(status().isForbidden());

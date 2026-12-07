@@ -57,7 +57,7 @@ public class LostItemService {
 
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
-        List<LostItem> items = lostItemRepository.findAll(BoardLimits.page(page, size)).getContent();
+        List<LostItem> items = lostItemRepository.findAllBy(BoardLimits.page(page, size));
         if (items.isEmpty()) return List.of();
         var groupedPhotos = photos.findMetadataForItems(items.stream().map(LostItem::getId).toList()).stream()
                 .collect(Collectors.groupingBy(LostItemPhotoRepository.Metadata::getLostItemId,

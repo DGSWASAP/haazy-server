@@ -18,7 +18,13 @@ public interface ErrandPhotoRepository extends JpaRepository<ErrandPhoto, Long> 
 
     Optional<ErrandPhoto> findByIdAndErrand_IdAndDeletedAtIsNull(Long id, Long errandId);
 
-    Optional<ErrandPhoto> findByErrand_IdAndRequestId(Long errandId, String requestId);
+    @Query("""
+            select photo.id as id, photo.errand.id as errandId, photo.requestId as requestId,
+                   photo.byteSize as byteSize, photo.width as width, photo.height as height,
+                   photo.createdAt as createdAt, photo.imageHash as imageHash, photo.deletedAt as deletedAt
+            from ErrandPhoto photo where photo.errand.id = :errandId and photo.requestId = :requestId
+            """)
+    Optional<RetryMetadata> findRetryMetadata(@Param("errandId") Long errandId, @Param("requestId") String requestId);
 
     // Projection keeps binary payloads out of list/detail metadata queries.
     @Query("""
@@ -38,5 +44,10 @@ public interface ErrandPhotoRepository extends JpaRepository<ErrandPhoto, Long> 
         int getWidth();
         int getHeight();
         LocalDateTime getCreatedAt();
+    }
+
+    interface RetryMetadata extends Metadata {
+        String getImageHash();
+        LocalDateTime getDeletedAt();
     }
 }

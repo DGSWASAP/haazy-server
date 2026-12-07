@@ -6,6 +6,7 @@ import com.haazy.org.backend.errand.dto.ErrandWorkflowDto.*;
 import com.haazy.org.backend.errand.entity.*;
 import com.haazy.org.backend.errand.exception.ErrandReviewRequiredException;
 import com.haazy.org.backend.errand.repository.*;
+import com.haazy.org.backend.errand.repository.ErrandApplicationRepository.ApplicationListRow;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.point.entity.PointHoldState;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
@@ -89,25 +91,34 @@ public class ErrandWorkflowService {
     /**
      * 작성자 요청으로 신청자 중 한 명을 같은 확률로 골라 선정한다.
      * 후보는 수동 선정과 같은 조건(APPLIED 신청, 작성자 본인 제외, 탈퇴 회원 제외, 차단 관계 제외)을 따른다.
-     * 심부름 행 잠금으로 동시 요청 중 한 건만 배정하고, 이미 수행자가 있으면 그 결과를 그대로 반환한다.
+     * 심부름 행 잠금으로 동시 요청 중 한 건만 배정하고, 이미 수행자가 있으면 수동 선정의 재요청처럼
+     * 기한이 지난 요청을 검토로 넘긴 뒤 그 결과를 그대로 반환한다.
      */
     public RandomMatchResponse randomMatch(Long id,Long actor) {
         Errand e=locked(id);
         if(!e.getRequesterId().equals(actor)) throw denied();
-        if(e.getPerformerId()!=null) return RandomMatchResponse.from(e,stage(e),users.findById(e.getPerformerId()).orElse(null),false);
+        if(e.getPerformerId()!=null) {
+            escalateDue(e);
+            return RandomMatchResponse.from(e,stage(e),users.findById(e.getPerformerId()).orElse(null),false);
+        }
         if(stage(e)!=Stage.MATCHING) throw conflict();
         var pending=applications.findByErrand_IdAndStatusOrderByIdAsc(id,ApplicationStatus.APPLIED);
-        Map<Long,User> people=users.findAllById(pending.stream().map(ErrandApplication::getApplicantId).distinct().toList())
-                .stream().collect(Collectors.toMap(User::getId,u->u));
+        // 작성자와 신청자 계정을 ID 오름차순으로 잠근 뒤 후보를 고른다. 차단·포인트 서비스와 같은 잠금 순서라
+        // 교착을 만들지 않고, 잠금 동안에는 차단·탈퇴가 끼어들 수 없어 고른 후보가 배정 단계에서 거절되지 않는다.
+        // 잠금 조회는 탈퇴 회원을 돌려주지 않으므로 잠기지 않은 신청자는 후보에서 빠진다.
+        Map<Long,User> active=new HashMap<>();
+        Stream.concat(Stream.of(e.getRequesterId()),pending.stream().map(ErrandApplication::getApplicantId))
+                .distinct().sorted()
+                .forEach(userId->users.findByIdForUpdate(userId).ifPresent(u->active.put(userId,u)));
         List<ErrandApplication> candidates=pending.stream()
                 .filter(a->!a.getApplicantId().equals(e.getRequesterId()))
-                .filter(a->people.containsKey(a.getApplicantId()) && !people.get(a.getApplicantId()).isWithdrawn())
+                .filter(a->active.containsKey(a.getApplicantId()))
                 .filter(a->!blocks.isBlocked(e.getRequesterId(),a.getApplicantId()))
                 .toList();
         if(candidates.isEmpty()) throw new BusinessException(ErrorCode.ERRAND_NO_MATCH_CANDIDATE);
         ErrandApplication chosen=pickUniformly(candidates,random);
         assign(e,chosen,actor);
-        return RandomMatchResponse.from(e,stage(e),people.get(chosen.getApplicantId()),true);
+        return RandomMatchResponse.from(e,stage(e),active.get(chosen.getApplicantId()),true);
     }
 
     static <T> T pickUniformly(List<T> candidates,RandomGenerator random) {
@@ -125,12 +136,12 @@ public class ErrandWorkflowService {
     public PageResponse<ApplicationResponse> listApplications(Long id,Long actor,int page,int size) {
         Errand e=find(id);
         if(!e.getRequesterId().equals(actor)) throw denied();
-        return applicationPage(applications.findByErrand_Id(id,page(page,size,"createdAt",false)));
+        return applicationPage(applications.findListedByErrandId(id,page(page,size,"createdAt",false)));
     }
 
     @Transactional(readOnly=true)
     public PageResponse<ApplicationResponse> myApplications(Long actor,int page,int size) {
-        return applicationPage(applications.findByApplicantId(actor,page(page,size,"createdAt",true)));
+        return applicationPage(applications.findListedByApplicantId(actor,page(page,size,"createdAt",true)));
     }
 
     public WorkflowResponse getWorkflow(Long id,Long actor) {
@@ -339,10 +350,14 @@ public class ErrandWorkflowService {
     private Optional<ErrandOperationKey> receipt(Errand e,Long actor,Operation op,String key) {return keys.findByErrand_IdAndActorIdAndOperationAndRequestKey(e.getId(),actor,op,key);}
     private void saveKey(Errand e,Long actor,Operation op,String key,Long result) {keys.save(new ErrandOperationKey(e,actor,op,key,result));}
     private ApplicationResponse applicationResponse(ErrandApplication app) {return ApplicationResponse.from(app,users.findById(app.getApplicantId()).orElse(null));}
-    private PageResponse<ApplicationResponse> applicationPage(Page<ErrandApplication> page) {
-        Map<Long,User> people=users.findAllById(page.getContent().stream().map(ErrandApplication::getApplicantId).distinct().toList())
-                .stream().collect(Collectors.toMap(User::getId,u->u));
-        return PageResponse.of(page,page.getContent().stream().map(a->ApplicationResponse.from(a,people.get(a.getApplicantId()))).toList());
+    private PageResponse<ApplicationResponse> applicationPage(Page<ApplicationListRow> page) {
+        if (page.isEmpty()) return PageResponse.of(page, List.of());
+        var applicantIds = page.getContent().stream().map(ApplicationListRow::getApplicantId).distinct().toList();
+        var people = applications.findApplicantDisplays(applicantIds).stream()
+                .collect(Collectors.toMap(display -> display.getId(), display -> display));
+        return PageResponse.of(page, page.getContent().stream()
+                .map(application -> ApplicationResponse.fromDisplay(application, people.get(application.getApplicantId())))
+                .toList());
     }
     private Pageable page(int page,int size,String field,boolean descending) {
         if(page<0||size<1||size>100)throw invalid();

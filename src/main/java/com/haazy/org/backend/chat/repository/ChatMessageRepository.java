@@ -25,6 +25,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     List<ChatMessage> legacyVisible(@Param("roomId")Long roomId,@Param("beforeId")Long beforeId,@Param("visibleAfter")long visibleAfter,@Param("cutoff")LocalDateTime cutoff,Pageable page);
     Optional<ChatMessage> findByChatRoomIdAndSenderIdAndRequestId(Long roomId,Long senderId,String requestId);
     Optional<ChatMessage> findByIdAndChatRoomId(Long id,Long roomId);
+    List<ChatMessage> findByChatRoomIdAndIdIn(Long roomId, Collection<Long> ids);
     @Query("select coalesce(max(m.id),0) from ChatMessage m where m.chatRoomId=:roomId")
     long lastId(@Param("roomId")Long roomId);
     @Query("select m from ChatMessage m where m.chatRoomId=:roomId and m.id>:afterId and m.id>:visibleAfter and (:cutoff is null or m.requestId is not null or m.createdAt>:cutoff) order by m.id")

@@ -40,6 +40,8 @@ public enum ErrorCode {
     CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS,"CHAT_RATE_LIMITED","메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해주세요."),
     CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_MESSAGE_NOT_FOUND","해당 대화의 메시지를 찾을 수 없습니다."),
     CHAT_PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND,"CHAT_PHOTO_NOT_FOUND","사진이 없거나 삭제됐습니다."),
+    CHAT_INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_INVITATION_NOT_FOUND", "받은 초대를 찾을 수 없습니다."),
+    CHAT_INVITATION_CONFLICT(HttpStatus.CONFLICT, "CHAT_INVITATION_CONFLICT", "이미 처리된 초대이거나 채팅방에 참여할 수 없습니다."),
     CHAT_DIRECT_INVITE_NOT_ALLOWED(HttpStatus.FORBIDDEN,"CHAT_DIRECT_INVITE_NOT_ALLOWED","1:1 대화에는 초대할 수 없습니다. 초대할 사람을 포함해 새 그룹방을 만들어 주세요."),
     CHAT_INQUIRY_NOT_AVAILABLE(HttpStatus.CONFLICT,"CHAT_INQUIRY_NOT_AVAILABLE","현재 게시글에는 새 문의방을 만들 수 없습니다."),
 
@@ -79,6 +81,7 @@ public enum ErrorCode {
     ERRAND_REVIEW_REQUIRED(HttpStatus.CONFLICT, "ERRAND_REVIEW_REQUIRED", "운영자 검토 단계에서는 당사자가 정산할 수 없습니다. 의견을 제출해주세요."),
     ERRAND_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ERRAND_REQUEST_CONFLICT", "같은 요청 ID로 내용을 변경할 수 없습니다."),
     ERRAND_NO_MATCH_CANDIDATE(HttpStatus.CONFLICT, "ERRAND_NO_MATCH_CANDIDATE", "매칭할 수 있는 신청자가 없습니다."),
+    POINT_CHARGE_REQUEST_CONFLICT(HttpStatus.CONFLICT, "POINT_CHARGE_REQUEST_CONFLICT", "같은 요청 ID로 충전 대상이나 금액을 변경할 수 없습니다."),
     POINT_HOLD_NOT_FOUND(HttpStatus.NOT_FOUND, "POINT_HOLD_NOT_FOUND", "심부름의 포인트 보관 기록이 없습니다."),
     POINT_HOLD_STATE_CONFLICT(HttpStatus.CONFLICT, "POINT_HOLD_STATE_CONFLICT", "현재 포인트 보관 상태에서는 처리할 수 없습니다."),
     WITHDRAWAL_CONFIRMATION_CHANGED(HttpStatus.CONFLICT, "WITHDRAWAL_CONFIRMATION_CHANGED", "탈퇴 사전 조회에서 잔액을 다시 확인해 주세요."),

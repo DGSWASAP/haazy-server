@@ -3,6 +3,7 @@ package com.haazy.org.backend.user.service;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
+import com.haazy.org.backend.user.dto.AdminUserDto.SearchResult;
 import com.haazy.org.backend.user.dto.AdminUserDto.UpdateRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.exception.BusinessException;
@@ -10,6 +11,7 @@ import com.haazy.org.backend.exception.ErrorCode;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
 import com.haazy.org.backend.point.entity.PointHoldState;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -49,6 +51,16 @@ public class AdminUserService {
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<SearchResult> searchByEmail(String query) {
+        String email = EmailNormalizer.normalize(query);
+        if (email.length() < 2 || email.length() > 254) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+        return userRepository.findTop20ByEmailContainingIgnoreCaseAndWithdrawnAtIsNullOrderByEmailAsc(email)
+                .stream().map(SearchResult::from).toList();
     }
 
     @Transactional(readOnly = true)

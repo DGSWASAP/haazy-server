@@ -1,0 +1,286 @@
+package com.haazy.org.backend.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.haazy.org.backend.chat.dto.ChatMessageRequestDto;
+import com.haazy.org.backend.chat.dto.ChatMessageResponseDto;
+import com.haazy.org.backend.chat.dto.ChatRoomDto.CreateByIdsRequest;
+import com.haazy.org.backend.chat.service.ChatAccess;
+import com.haazy.org.backend.chat.service.ChatInvitationService;
+import com.haazy.org.backend.chat.service.ChatMessageService;
+import com.haazy.org.backend.chat.service.ChatRoomService;
+import com.haazy.org.backend.chat.service.ChatService;
+import com.haazy.org.backend.exception.BusinessException;
+import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.notice.entity.Notice;
+import com.haazy.org.backend.notice.repository.NoticeRepository;
+import com.haazy.org.backend.notification.entity.Notification;
+import com.haazy.org.backend.notification.entity.Notification.InvitationStatus;
+import com.haazy.org.backend.notification.entity.PushTypes.Kind;
+import com.haazy.org.backend.notification.repository.NotificationRepository;
+import com.haazy.org.backend.notification.service.NotificationInbox;
+import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.entity.User;
+import com.haazy.org.backend.user.entity.UserGrade;
+import com.haazy.org.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:chat-inbox;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "spring.datasource.hikari.transaction-isolation=TRANSACTION_REPEATABLE_READ"
+})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@AutoConfigureMockMvc
+class ChatInvitationInboxIntegrationTest {
+    private static final String INBOX = "/api/users/me/notifications";
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired ChatRoomService rooms;
+    @Autowired ChatInvitationService invites;
+    @Autowired NotificationInbox inbox;
+    @Autowired NotificationRepository notifications;
+    @Autowired NoticeRepository notices;
+    @Autowired JwtProvider jwt;
+    @Autowired ChatService chat;
+    @Autowired ChatMessageService history;
+    @MockitoSpyBean ChatAccess access;
+    @MockitoSpyBean Clock clock;
+
+    @DynamicPropertySource
+    static void useCiDatabase(DynamicPropertyRegistry registry) {
+        var url = System.getenv("CHAT_INBOX_TEST_DB_URL");
+        if (url == null) return;
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.driver-class-name", () -> System.getenv("SECURITY_TEST_DB_DRIVER"));
+        registry.add("spring.datasource.username", () -> System.getenv("SECURITY_TEST_DB_USER"));
+        registry.add("spring.datasource.password", () -> System.getenv("SECURITY_TEST_DB_PASSWORD"));
+        registry.add("spring.jpa.properties.hibernate.dialect", () -> System.getenv("SECURITY_TEST_DB_DIALECT"));
+    }
+
+    @BeforeEach
+    void clearNotices() {
+        notices.deleteAllInBatch();
+    }
+
+    @Test
+    void firstPageLimitsVisibleRowsPerSourceAndKeepsTheGlobalTieBreakers() throws Exception {
+        var member = user("목록 회원");
+        var time = Instant.parse("2026-12-01T01:02:03Z");
+        var event = event(member, Kind.CHAT_MESSAGE, time);
+        var second = event(member, Kind.CHAT_MESSAGE, time);
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "공지", "내용", time));
+        for (int i = 0; i < 4; i++) {
+            event(member, Kind.CHAT_INVITATION, time.plusSeconds(i + 1));
+        }
+        mvc.perform(auth(get(INBOX).param("size", "2"), member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].source").value("NOTICE"))
+                .andExpect(jsonPath("$.content[0].id").value(notice.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(second.getId()))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(auth(get(INBOX).param("page", "1").param("size", "2"), member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(event.getId()))
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    private Notification event(User recipient, Kind kind, Instant time) {
+        return notifications.saveAndFlush(new Notification(UUID.randomUUID().toString(), recipient.getId(),
+                null, kind, Long.MAX_VALUE, null, null, time, time.plus(Duration.ofDays(7))));
+    }
+
+    @Test
+    void searchReturnsPublicNamesAndOnlyTheRecipientCanAcceptOrDecline() throws Exception {
+        var owner = user("초대자");
+        var member = user("기존회원");
+        var peer = user("기존회원2");
+        var accepted = user("바다검색회원");
+        var declined = user("거절회원");
+
+        mvc.perform(auth(get("/api/chat/rooms/candidates").param("name", "바다검색"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(accepted.getId()))
+                .andExpect(jsonPath("$[0].nickname").value("바다검색회원"))
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].name").doesNotExist());
+
+        var room = rooms.createRoomByIds(new CreateByIdsRequest("과제 그룹", Set.of(member.getId(), peer.getId())), owner.getId());
+        var invitation = invites.invite(room.id(), owner.getId(), accepted.getId());
+        assertThat(invites.invite(room.id(), owner.getId(), accepted.getId()).id()).isEqualTo(invitation.id());
+
+        mvc.perform(auth(get("/api/chat/rooms/" + room.id()), accepted)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/chat/invitations/" + invitation.id()), declined)).andExpect(status().isNotFound());
+        mvc.perform(auth(get("/api/chat/invitations/" + invitation.id()), accepted))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(3))
+                .andExpect(jsonPath("$.members[0].email").doesNotExist());
+
+        mvc.perform(auth(get(INBOX), accepted))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("CHAT_INVITATION"))
+                .andExpect(jsonPath("$.content[0].invitationStatus").value("PENDING"))
+                .andExpect(jsonPath("$.newUntil").exists());
+        mvc.perform(auth(put(INBOX + "/EVENT/" + invitation.id() + "/read"), declined)).andExpect(status().isNoContent());
+        assertThat(inbox.page(accepted.getId(), 0, 20).content().getFirst().readAt()).isNull();
+
+        assertThat(invites.decide(invitation.id(), accepted.getId(), InvitationStatus.ACCEPTED).roomId()).isEqualTo(room.id());
+        assertThat(invites.decide(invitation.id(), accepted.getId(), InvitationStatus.ACCEPTED).status()).isEqualTo(InvitationStatus.ACCEPTED);
+        assertThat(inbox.page(accepted.getId(), 0, 20).newUntil()).isNull();
+        assertThat(rooms.getRoom(room.id(), accepted.getId()).participantIds()).contains(accepted.getId());
+
+        var other = invites.invite(room.id(), owner.getId(), declined.getId());
+        invites.decide(other.id(), declined.getId(), InvitationStatus.DECLINED);
+        mvc.perform(auth(get("/api/chat/rooms/" + room.id()), declined)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void oldUnreadNoticeDoesNotSetBadgeAndSettingsHideNoticesPerAccount() throws Exception {
+        var member = user("공지 수신자");
+        var other = user("다른 공지 수신자");
+        var notice = notices.saveAndFlush(new Notice(other.getId(), "예전 공지", "내용",
+                clock.instant().minus(Duration.ofHours(25))));
+        var old = inbox.page(member.getId(), 0, 20);
+        assertThat(old.content()).anyMatch(row -> row.id().equals(notice.getId()) && row.readAt() == null);
+        assertThat(old.newUntil()).isNull();
+
+        mvc.perform(auth(put(INBOX + "/NOTICE/" + notice.getId() + "/read"), member)).andExpect(status().isNoContent());
+        var seen = inbox.page(member.getId(), 0, 20).content().getFirst();
+        assertThat(seen.readAt()).isNotNull();
+        assertThat(inbox.page(other.getId(), 0, 20).content().getFirst().readAt()).isNull();
+        mvc.perform(auth(patch("/api/users/me/notification-settings"), member)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"noticeEnabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noticeEnabled").value(false));
+        assertThat(inbox.page(member.getId(), 0, 20).content()).isEmpty();
+    }
+
+    @Test
+    void inviteAcceptanceUsesTheLastMessageCommittedBeforeObtainingTheRoomLock() throws Exception {
+        var owner = user("초대자");
+        var sender = user("기존 발신자");
+        var peer = user("기존 참여자");
+        var recipient = user("새 참여자");
+        var room = rooms.createRoomByIds(new CreateByIdsRequest("참여 이력", Set.of(sender.getId(), peer.getId())), owner.getId());
+        var invite = invites.invite(room.id(), owner.getId(), recipient.getId());
+        var atRoomLock = new CountDownLatch(1);
+        var sentBeforeAcceptance = new CountDownLatch(1);
+        var acceptingThread = new AtomicReference<Thread>();
+        doAnswer(call -> {
+            if (Thread.currentThread() == acceptingThread.get()) {
+                atRoomLock.countDown();
+                assertThat(sentBeforeAcceptance.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return call.callRealMethod();
+        }).when(access).locked(room.id());
+
+        ChatMessageResponseDto beforeJoin;
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var acceptance = executor.submit(() -> {
+                acceptingThread.set(Thread.currentThread());
+                return invites.decide(invite.id(), recipient.getId(), InvitationStatus.ACCEPTED);
+            });
+            try {
+                assertThat(atRoomLock.await(10, TimeUnit.SECONDS)).isTrue();
+                beforeJoin = chat.sendMessage(room.id(), sender.getId(),
+                        new ChatMessageRequestDto(null, "참여 전 전송"));
+            } finally {
+                sentBeforeAcceptance.countDown();
+            }
+            assertThat(acceptance.get(10, TimeUnit.SECONDS).status()).isEqualTo(InvitationStatus.ACCEPTED);
+        }
+
+        var afterJoin = chat.sendMessage(room.id(), sender.getId(),
+                new ChatMessageRequestDto(null, "참여 후 전송"));
+        assertThat(rooms.getRoom(room.id(), recipient.getId()).lastReadMessageId()).isEqualTo(beforeJoin.id());
+        assertThat(history.sync(room.id(), recipient.getId(), 0, 20).content())
+                .extracting(ChatMessageResponseDto::id).containsExactly(afterJoin.id());
+        assertThat(history.getMessages(room.id(), recipient.getId(), null, null))
+                .extracting(ChatMessageResponseDto::id).containsExactly(afterJoin.id());
+        assertThatThrownBy(() -> history.lookup(room.id(), recipient.getId(), List.of(beforeJoin.id())))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+    }
+
+    @Test
+    void badgeUsesTheLatestVisibleUnreadAcrossSourcesEvenOnAnEmptyPage() {
+        var member = user("배지 회원");
+        var now = Instant.parse("2026-12-01T12:00:00.123456Z");
+        doReturn(now).when(clock).instant();
+        var eventTime = now.minus(Duration.ofHours(1));
+        var noticeTime = now.minus(Duration.ofHours(2));
+        var newest = event(member, Kind.CHAT_MESSAGE, eventTime);
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "공지", "내용", noticeTime));
+        event(member, Kind.CHAT_MESSAGE, now.minus(Duration.ofHours(24)));
+        event(member, Kind.CHAT_INVITATION, now);
+        event(user("다른 회원"), Kind.CHAT_MESSAGE, now);
+
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(eventTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.EVENT, newest.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(noticeTime.plus(Duration.ofHours(24)));
+        inbox.read(member.getId(), NotificationInbox.Source.NOTICE, notice.getId());
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isNull();
+        doReturn(now.minusNanos(1_000)).when(clock).instant();
+        assertThat(inbox.page(member.getId(), 10, 2).newUntil()).isEqualTo(now);
+    }
+
+    @Test
+    void inboxTimestampsAreUtcAndBadgeExpiresExactlyAtTwentyFourHours() {
+        var member = user("시간대 검증");
+        var createdAt = Instant.parse("2026-12-01T01:02:03.123456Z");
+        var readAt = createdAt.plus(Duration.ofHours(20));
+        var expiresAt = createdAt.plus(Duration.ofHours(24));
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "시간대 공지", "내용", createdAt));
+        doReturn(readAt).when(clock).instant();
+        var current = inbox.page(member.getId(), 0, 20);
+        assertThat(current.content().getFirst().createdAt()).isEqualTo(createdAt);
+        assertThat(current.newUntil()).isEqualTo(expiresAt);
+
+        doReturn(expiresAt.minusSeconds(1)).when(clock).instant();
+        assertThat(inbox.page(member.getId(), 0, 20).newUntil()).isEqualTo(expiresAt);
+        doReturn(expiresAt).when(clock).instant();
+        assertThat(inbox.page(member.getId(), 0, 20).newUntil()).isNull();
+
+        doReturn(readAt).when(clock).instant();
+        inbox.read(member.getId(), NotificationInbox.Source.NOTICE, notice.getId());
+        assertThat(inbox.page(member.getId(), 0, 20).content().getFirst().readAt()).isEqualTo(readAt);
+        doReturn(expiresAt).when(clock).instant();
+        inbox.read(member.getId(), NotificationInbox.Source.NOTICE, notice.getId());
+        assertThat(inbox.page(member.getId(), 0, 20).content().getFirst().readAt()).isEqualTo(readAt);
+    }
+
+    private User user(String nickname) {
+        return users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.com")
+                .name("비공개 이름").nickname(nickname).grade(UserGrade.BRONZE).password("unused").build());
+    }
+
+    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, User user) {
+        return request.header("Authorization", "Bearer " + jwt.createAccessToken(user));
+    }
+}
