@@ -60,6 +60,7 @@
 | 보관 기록 없는 과거 글 | `404` `POINT_HOLD_NOT_FOUND` |
 | 후보 없음(글은 `MATCHING` 유지) | `409` `ERRAND_NO_MATCH_CANDIDATE` |
 | 수행자 없이 취소된 글 | `409` `ERRAND_STATE_CONFLICT` |
+| 작성자 계정이 탈퇴 상태(정상 흐름에서는 탈퇴가 막혀 생기지 않음, 글은 `MATCHING` 유지) | `409` `ERRAND_STATE_CONFLICT` |
 
 후보 없음 응답 예:
 
