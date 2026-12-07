@@ -3,58 +3,34 @@
 로그인한 사용자가 사진과 글 유형을 보내면 서버에서 선택한 AI 서비스가 한국어 제목·본문 초안을 만듭니다.
 사용자가 초안을 확인·수정한 뒤 기존 게시글 등록 API로 저장합니다. 이 API는 게시글이나 사진을 DB에 저장하지 않습니다.
 
-## 서버에서 서비스 선택
+## 맥 로컬 실행에서 서비스 선택
 
-`src/main/java/com/haazy/org/backend/ai/config/AiConfiguration.java`의 한 줄에서 선택합니다.
+서버 환경변수 `AI_PHOTO_DRAFT_PROVIDER`로 선택합니다. 생략하면 기존 기본값인
+`openrouter`가 사용됩니다. `google`은 기존 Google Gemini 직접 API입니다.
+`openai`를 선택하면 OpenAI Responses API의 `gpt-6-luna`를 사용합니다.
+선택한 서비스에 키가 없거나 호출이 실패하면 기존 오류를 반환합니다.
 
-```java
-// 0: Google Gemini API, 1: OpenRouter API
-public static final int MODE = 1;
-```
+1. 로컬 IntelliJ 실행 설정의 환경변수에 `AI_PHOTO_DRAFT_PROVIDER=openai`와
+   `OPENAI_API_KEY`를 설정합니다. 현재 로컬 실행 설정이 무시된
+   `src/main/resources/.env`를 읽는 경우에도 같은 두 이름을 사용할 수 있습니다.
+2. 로컬 서버를 재시작합니다. 기존 앱의 사진 초안 화면에 합성 사진을 선택해 확인합니다.
+3. OpenRouter로 돌아가려면 `AI_PHOTO_DRAFT_PROVIDER`를 제거하거나
+   `openrouter`로 설정하고 재시작합니다. 이때 기존 `OPENROUTER_API_KEY`와
+   `OPENROUTER_MODEL`을 사용합니다.
 
-- `MODE = 0`: Google Gemini API 호출
-- `MODE = 1`: OpenRouter API 호출
-- 다른 값은 서버 시작 시 오류로 처리
+키는 Git, 앱 설정, HTML, URL 또는 로그에 넣지 않습니다. 기존 OpenRouter의
+`OPENROUTER_*` 및 Google의 `GEMINI_*` 설정 이름과 값은 그대로 사용할 수 있습니다.
+OpenAI는 API 프로젝트 키와 모델 접근 권한 및 API 결제가 필요합니다. 지원 요금제와
+호출 한도는 [Luna 공식 모델 문서](https://developers.openai.com/api/docs/models/gpt-6-luna)에서 확인합니다.
 
-변경한 뒤 서버를 재빌드하고 다시 실행합니다. 화면이나 API 요청에서 서비스는 선택하지 않습니다.
-선택한 서비스의 키가 없거나 호출이 실패하면 해당 오류를 반환하며 다른 서비스로 자동 전환하지 않습니다.
-Google의 한도와 OpenRouter의 잔액은 각 서비스에서 별도로 관리되며 서로 합쳐지지 않습니다.
+OpenAI 요청은 `https://api.openai.com/v1/responses`로 고정하며 리다이렉트를 따르지
+않습니다. 정제된 JPEG를 Base64 데이터 URL로 전달합니다. 입력 이미지 상세는 `low`,
+추론 수준은 `none`, 출력은 최대 1,200토큰으로 설정해 입력·출력 비용을 제한합니다.
+`store: false`를 지정하고 제목과 본문의 구조화 출력을 요청합니다.
+5초 연결·45초 읽기 제한과 기존 초안 길이·한국어 검증을 적용합니다.
+[Responses API 요청 형식](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-## API 키와 모델 설정
-
-IntelliJ의 기존 실행 설정은 `src/main/resources/.env`를 읽으므로 아래 설정을 사용할 수 있습니다.
-비밀 키는 앱이나 HTML에 넣지 않고 Git에 올리지 않습니다.
-
-```dotenv
-# MODE = 0: Google Gemini API
-GEMINI_API_KEY=발급받은_Google_API_키
-GEMINI_MODEL=gemini-3.5-flash-lite
-GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-
-# MODE = 1: OpenRouter API
-OPENROUTER_API_KEY=발급받은_OpenRouter_API_키
-OPENROUTER_MODEL=google/gemini-3.5-flash-lite
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-```
-
-키 발급: [Google AI Studio](https://aistudio.google.com/api-keys), [OpenRouter](https://openrouter.ai/settings/keys).
-선택한 서비스의 키만 있으면 사용할 수 있습니다. 두 키는 서로 바꿔 쓸 수 없으며 Google 로그인용
-`GOOGLE_CLIENT_ID`나 메일용 앱 비밀번호와도 다릅니다.
-키나 모델 설정을 변경한 뒤 서버를 재시작합니다. 선택한 서비스의 키가 없으면 초안 생성은 `503 AI_UNAVAILABLE`을 반환합니다.
-Google AI Pro 구독과 API 할당량·결제는 별도이며 OpenRouter도 모델·계정·제공자별 호출 제한이 있습니다.
-
-기본 모델은 양쪽 모두 Gemini 3.5 Flash-Lite입니다. OpenRouter 쪽 모델은 `google/`가 붙은 ID를 사용합니다.
-`OPENROUTER_MODEL`에 이미지 입력을 지원하는 다른 모델을 지정할 수 있습니다.
-기본 OpenRouter 모델은 유료이므로 호출하면 해당 계정의 크레딧을 사용합니다.
-기존 `AI_MODEL`, `AI_BASE_URL`은 읽지 않습니다. Google 모델 설정은 기존 `GEMINI_*` 이름을 유지합니다.
-
-Google은 `/models/{GEMINI_MODEL}:generateContent`에 `inlineData` 이미지를 전달하며 `x-goog-api-key`로 인증합니다.
-OpenRouter는 `/chat/completions`에 `image_url` 데이터를 전달하며 Bearer 키로 인증합니다.
-API 키를 URL이나 브라우저에 넣지 않습니다. Google은 `thinkingLevel: minimal`, OpenRouter는
-`reasoning.effort: minimal`과 `exclude: true`를 사용합니다. 서비스·모델에 따라 사고 수준의 동작은 다를 수 있습니다.
-내부 사고 부분을 제목·본문으로 사용하지 않습니다.
-
-생성 출력 한도는 양쪽 모두 4096토큰입니다. 제목은 40자 이내, 본문은 2~4문장·500자 이내를 목표로 요청하고,
+Google과 OpenRouter 생성 출력 한도는 각각 4096토큰입니다. 제목은 40자 이내, 본문은 2~4문장·500자 이내를 목표로 요청하고,
 실제 허용 길이는 기존과 같이 제목 100자·본문 2000자로 검증합니다.
 출력 한도에 도달해 응답이 끊기면 불완전한 JSON을 초안으로 사용하지 않습니다.
 제목과 본문은 각각 한글을 포함해야 하며, 중국어·일본어 문자나 한자가 섞인 결과는 사용하지 않습니다.
@@ -69,7 +45,7 @@ API 키를 URL이나 브라우저에 넣지 않습니다. Google은 `thinkingLev
 분실물 제보나 심부름 도움처럼 게시판 독자에게 요청하는 문장과, 메모에 명시한 게시글용 질문은 허용합니다.
 이 문체 규칙은 생성 지시이며, 응답의 모든 의도를 서버에서 의미 분석해 검증하는 것은 아닙니다.
 
-글 유형은 요청의 안내 문구뿐 아니라 Google과 OpenRouter 양쪽의 서버 생성 지시에도 반영됩니다.
+글 유형은 요청의 안내 문구뿐 아니라 선택된 제공자의 서버 생성 지시에도 반영됩니다.
 같은 사진이라도 선택한 유형에 따라 제목의 목적과 본문의 작성자 관점을 다르게 요청합니다.
 
 | 유형 | 제목 방향 | 본문 방향 |
@@ -137,11 +113,11 @@ API 키를 URL이나 브라우저에 넣지 않습니다. Google은 `thinkingLev
 | 429 | AI_PROVIDER_RATE_LIMITED | 선택한 서비스·모델의 호출 한도 초과. 해당 서비스에서 사용량 확인. 10초 후 해결된다는 의미는 아님 |
 | 502 | AI_PROVIDER_ERROR | 제공자가 오류를 반환함 |
 | 502 | AI_INVALID_RESPONSE | 빈 응답, 잘못된 JSON, 제목·본문 조건 위반 |
-| 502 | AI_RESPONSE_INCOMPLETE | 출력 한도에 도달해 생성이 중단됨. Google의 MAX_TOKENS/CONTINUATION 또는 OpenRouter의 length 종료 |
+| 502 | AI_RESPONSE_INCOMPLETE | 출력 한도에 도달해 생성이 중단됨. Google의 MAX_TOKENS/CONTINUATION 및 OpenRouter의 length 종료 또는 OpenAI의 max_output_tokens |
 | 503 | AI_UNAVAILABLE | 키 없음·잘못된 키·권한/지역/모델/요청 설정 문제·OpenRouter 잔액 부족·연결 불가 |
 | 504 | AI_TIMEOUT | 외부 응답 시간 초과 |
 
-두 서비스는 동일한 사용자별 10초 간격·서버 전체 동시 2건 제한과 이미지 검사·정제 단계를 사용합니다. 이미지가 잘못된 요청도 처리 제한을 소비할 수 있습니다.
+각 서비스는 동일한 사용자별 10초 간격·서버 전체 동시 2건 제한과 이미지 검사·정제 단계를 사용합니다. 이미지가 잘못된 요청도 처리 제한을 소비할 수 있습니다.
 `app.ai.min-request-interval`, `app.ai.max-concurrent-requests`로 조정할 수 있습니다.
 제한은 현재 서버 프로세스 메모리 기준이며 여러 서버로 확장할 경우 공유 제한 저장소가 필요합니다.
 연결 제한 시간은 5초, 읽기 제한 시간은 45초입니다. 자동 유료 모델 전환은 하지 않습니다.

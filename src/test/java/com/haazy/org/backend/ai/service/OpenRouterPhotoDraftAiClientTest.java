@@ -22,6 +22,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,16 +45,22 @@ class OpenRouterPhotoDraftAiClientTest {
 
     @BeforeEach
     void setUp() {
+        configure(MODEL);
+    }
+
+    private void configure(String model) {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://openrouter.ai/api/v1");
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new OpenRouterPhotoDraftAiClient(builder.build(), mapper, API_KEY, MODEL);
+        client = new OpenRouterPhotoDraftAiClient(builder.build(), mapper, API_KEY, model);
     }
 
     @AfterEach
     void verifyRequests() { server.verify(); }
 
-    @Test
-    void sendsOpenRouterContractWithImageServerKeyModelAndMinimalReasoning() {
+    @ParameterizedTest
+    @ValueSource(strings = {MODEL, "google/gemma-3-4b-it"})
+    void sendsOpenRouterContractWithImageServerKeyModelAndMinimalReasoning(String model) {
+        configure(model);
         server.expect(requestTo(GENERATE_URI))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer " + API_KEY))
@@ -60,7 +68,7 @@ class OpenRouterPhotoDraftAiClientTest {
                 .andExpect(request -> {
                     var body = mapper.readTree(((MockClientHttpRequest) request).getBodyAsString());
                     assertThat(request.getHeaders().getFirst("x-goog-api-key")).isNull();
-                    assertThat(body.path("model").asText()).isEqualTo(MODEL);
+                    assertThat(body.path("model").asText()).isEqualTo(model);
                     assertThat(body.path("max_tokens").asInt()).isEqualTo(4096);
                     assertThat(body.path("reasoning").path("effort").asText()).isEqualTo("minimal");
                     assertThat(body.path("reasoning").path("exclude").asBoolean()).isTrue();
