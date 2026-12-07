@@ -3,67 +3,72 @@ package com.haazy.org.backend.ai.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
+import com.haazy.org.backend.ai.service.OpenAiPhotoDraftClient;
 import com.haazy.org.backend.ai.service.OpenRouterPhotoDraftAiClient;
 import com.haazy.org.backend.ai.service.PhotoDraftAiClient;
 import com.haazy.org.backend.ai.service.PhotoDraftClient;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class AiConfigurationTest {
-
-    private final PhotoDraftClient google = mock(PhotoDraftClient.class);
-    private final PhotoDraftClient router = mock(PhotoDraftClient.class);
-
     @Test
-    void modeZeroSelectsGoogleWithoutCallingEitherProvider() {
-        assertThat(AiConfiguration.selectClient(0, google, router)).isSameAs(google);
+    void selectsOnlyTheRequestedProvider() {
+        var google = mock(PhotoDraftClient.class);
+        var router = mock(PhotoDraftClient.class);
+        var openAi = mock(PhotoDraftClient.class);
 
-        verifyNoInteractions(google, router);
+        assertThat(AiConfiguration.selectClient("google", google, router, openAi)).isSameAs(google);
+        assertThat(AiConfiguration.selectClient("openrouter", google, router, openAi)).isSameAs(router);
+        assertThat(AiConfiguration.selectClient("openai", google, router, openAi)).isSameAs(openAi);
+        assertThatThrownBy(() -> AiConfiguration.selectClient("unknown", google, router, openAi))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(google, router, openAi);
     }
 
     @Test
-    void modeOneSelectsOpenRouterWithoutCallingEitherProvider() {
-        assertThat(AiConfiguration.selectClient(1, google, router)).isSameAs(router);
-
-        verifyNoInteractions(google, router);
-    }
-
-    @Test
-    void unsupportedModeFailsInsteadOfSilentlyChoosingAProvider() {
-        for (int mode : new int[] {-1, 2}) {
-            assertThatThrownBy(() -> AiConfiguration.selectClient(mode, google, router))
-                    .isInstanceOf(IllegalStateException.class);
+    void defaultSpringBindingKeepsOpenRouter() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(PhotoDraftAiClient.class, () -> mock(PhotoDraftAiClient.class));
+            context.registerBean("openRouterPhotoDraftAiClient", OpenRouterPhotoDraftAiClient.class,
+                    () -> mock(OpenRouterPhotoDraftAiClient.class));
+            context.registerBean(OpenAiPhotoDraftClient.class, () -> mock(OpenAiPhotoDraftClient.class));
+            context.register(AiConfiguration.class);
+            context.refresh();
+            assertThat(context.getBean("activePhotoDraftAiClient"))
+                    .isSameAs(context.getBean("openRouterPhotoDraftAiClient"));
         }
-
-        verifyNoInteractions(google, router);
     }
 
     @Test
-    void activeClientFactoryFollowsConfiguredMode() {
-        var googleClient = mock(PhotoDraftAiClient.class);
-        var routerClient = mock(OpenRouterPhotoDraftAiClient.class);
-
-        assertThat(AiConfiguration.MODE).isIn(0, 1);
-        PhotoDraftClient expected = AiConfiguration.MODE == 0 ? googleClient : routerClient;
-        assertThat(new AiConfiguration().activePhotoDraftAiClient(googleClient, routerClient))
-                .isSameAs(expected);
-
-        verifyNoInteractions(googleClient, routerClient);
-    }
-
-    @Test
-    void unconfiguredSelectedProviderDoesNotFallBackToConfiguredInactiveProvider() {
-        when(google.isConfigured()).thenReturn(false);
-        when(router.isConfigured()).thenReturn(true);
-
-        PhotoDraftClient selected = AiConfiguration.selectClient(0, google, router);
-
-        assertThat(selected).isSameAs(google);
-        assertThat(selected.isConfigured()).isFalse();
-        verify(google).isConfigured();
-        verifyNoInteractions(router);
+    void openAiTransportDoesNotFollowRedirects() throws Exception {
+        var redirected = new AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/start", request -> {
+            try (request) {
+                request.getResponseHeaders().set("Location", "/target");
+                request.sendResponseHeaders(307, -1);
+            }
+        });
+        server.createContext("/target", request -> {
+            try (request) {
+                redirected.incrementAndGet();
+                request.sendResponseHeaders(200, -1);
+            }
+        });
+        server.start();
+        try {
+            var response = new AiConfiguration().openAiPhotoDraftRestClient().post()
+                    .uri("http://127.0.0.1:" + server.getAddress().getPort() + "/start")
+                    .retrieve().toBodilessEntity();
+            assertThat(response.getStatusCode().value()).isEqualTo(307);
+            assertThat(redirected.get()).isZero();
+        } finally {
+            server.stop(0);
+        }
     }
 }

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class CommunityPostDto {
 
@@ -54,11 +55,17 @@ public class CommunityPostDto {
             @Schema(description = "내용")
             String content,
             @Schema(description = "작성 시각")
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            @Schema(description = "선택 순서의 사진 상대 경로. 조회 시 Bearer 인증 필요")
+            List<String> imageUrls
     ) {
         public static Response from(CommunityPost post, String nickname) {
+            return from(post, nickname, List.of());
+        }
+
+        public static Response from(CommunityPost post, String nickname, List<String> imageUrls) {
             return new Response(post.getId(), post.getAuthorId(), nickname, post.getCategoryId(), post.getTitle(),
-                    post.getContent(), post.getCreatedAt());
+                    post.getContent(), post.getCreatedAt(), List.copyOf(imageUrls));
         }
     }
 }

@@ -8,6 +8,7 @@ import com.haazy.org.backend.community.entity.CommunityPost;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityLikeRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
+import com.haazy.org.backend.image.service.ImageProcessor.PreparedImage;
 import com.haazy.org.backend.common.BoardLimits;
 import com.haazy.org.backend.user.entity.User;
 import java.util.List;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
@@ -27,9 +29,19 @@ public class CommunityPostService {
     private final CommunityCommentRepository communityCommentRepository;
     private final CommunityLikeRepository communityLikeRepository;
     private final CommunityAuthors authors;
+    private final CommunityPostPhotos photos;
 
     @Transactional
     public Response create(Long authorId, CreateRequest request) {
+        return savePost(authorId, request, List.of());
+    }
+
+    @Transactional
+    public Response createWithPhotos(Long authorId, CreateRequest request, List<MultipartFile> files) {
+        return savePost(authorId, request, photos.prepare(files));
+    }
+
+    private Response savePost(Long authorId, CreateRequest request, List<PreparedImage> images) {
         validateCategoryExists(request.categoryId());
         CommunityPost post = CommunityPost.builder()
                 .authorId(authorId)
@@ -37,28 +49,38 @@ public class CommunityPostService {
                 .title(request.title().trim())
                 .content(request.content().trim())
                 .build();
-        return Response.from(communityPostRepository.save(post), authors.nickname(authorId));
+        CommunityPost saved = communityPostRepository.save(post);
+        var nickname = authors.nickname(authorId);
+        return images.isEmpty() ? Response.from(saved, nickname)
+                : Response.from(saved, nickname, photos.save(saved, images));
     }
 
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
         var posts = communityPostRepository.findAllBy(BoardLimits.page(page, size));
         var nicknames = authors.nicknames(posts.stream().map(CommunityPost::getAuthorId));
+        var urls = photos.urls(posts.stream().map(CommunityPost::getId).toList());
         return posts.stream().map(post -> Response.from(post,
-                nicknames.getOrDefault(post.getAuthorId(), User.WITHDRAWN_NICKNAME))).toList();
+                nicknames.getOrDefault(post.getAuthorId(), User.WITHDRAWN_NICKNAME),
+                urls.getOrDefault(post.getId(), List.of()))).toList();
     }
 
     @Transactional(readOnly = true)
     public Response findById(Long id) {
         var post = getPost(id);
-        return Response.from(post, authors.nickname(post.getAuthorId()));
+        return Response.from(post, authors.nickname(post.getAuthorId()), photos.urls(id));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] photo(Long id, Long photoId) {
+        return photos.download(id, photoId);
     }
 
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
         CommunityPost post = getOwnedPost(id, authorId);
         post.update(request.title().trim(), request.content().trim());
-        return Response.from(post, authors.nickname(authorId));
+        return Response.from(post, authors.nickname(authorId), photos.urls(id));
     }
 
     @Transactional

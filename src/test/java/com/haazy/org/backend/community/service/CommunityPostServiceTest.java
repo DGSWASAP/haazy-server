@@ -46,6 +46,9 @@ class CommunityPostServiceTest {
     @Mock
     private UserRepository users;
 
+    @Mock
+    private CommunityPostPhotos photos;
+
     private CommunityPostService communityPostService;
 
     @BeforeEach
@@ -55,7 +58,8 @@ class CommunityPostServiceTest {
                 communityPostRepository,
                 communityCommentRepository,
                 communityLikeRepository,
-                new CommunityAuthors(users)
+                new CommunityAuthors(users),
+                photos
         );
     }
 
@@ -72,6 +76,8 @@ class CommunityPostServiceTest {
         assertThat(response.categoryId()).isEqualTo(4L);
         assertThat(response.title()).isEqualTo("제목");
         assertThat(response.content()).isEqualTo("내용");
+        assertThat(response.imageUrls()).isEmpty();
+        verifyNoInteractions(photos);
     }
 
     @Test

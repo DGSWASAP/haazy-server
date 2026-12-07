@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,7 +27,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/community/posts")
@@ -49,6 +53,40 @@ public class CommunityPostController {
             @Valid @RequestBody CreateRequest request
     ) {
         return ResponseEntity.status(201).body(communityPostService.create(principal.id(), request));
+    }
+
+    @PostMapping(value = "/with-photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "사진과 함께 게시글 작성",
+            description = "post(JSON)와 photos(JPEG/PNG 1~5장, 합계 5MiB 이하)를 함께 받습니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "게시글과 사진 저장 완료"),
+            @ApiResponse(responseCode = "400", description = "게시글 또는 사진 입력 오류"),
+            @ApiResponse(responseCode = "401", description = "인증 필요"),
+            @ApiResponse(responseCode = "404", description = "카테고리 없음"),
+            @ApiResponse(responseCode = "413", description = "요청 크기 초과")
+    })
+    public ResponseEntity<Response> createWithPhotos(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @Valid @RequestPart("post") CreateRequest request,
+            @RequestPart("photos") List<MultipartFile> photos
+    ) {
+        return ResponseEntity.status(201)
+                .body(communityPostService.createWithPhotos(principal.id(), request, photos));
+    }
+
+    @GetMapping(value = "/{id}/photos/{photoId}", produces = MediaType.IMAGE_JPEG_VALUE)
+    @Operation(summary = "게시글 사진 조회", description = "Bearer 인증 후 게시글의 정제된 JPEG를 반환합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "정제된 JPEG",
+                    content = @Content(mediaType = "image/jpeg",
+                            schema = @Schema(type = "string", format = "binary"))),
+            @ApiResponse(responseCode = "401", description = "인증 필요"),
+            @ApiResponse(responseCode = "404", description = "해당 게시글의 사진 없음")
+    })
+    public ResponseEntity<byte[]> photo(@PathVariable Long id, @PathVariable Long photoId) {
+        byte[] bytes = communityPostService.photo(id, photoId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+                .contentLength(bytes.length).body(bytes);
     }
 
     @GetMapping
@@ -90,7 +128,7 @@ public class CommunityPostController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "게시글 삭제", description = "작성자만 삭제할 수 있습니다. 댓글·대댓글·좋아요도 함께 삭제됩니다.")
+    @Operation(summary = "게시글 삭제", description = "작성자만 삭제할 수 있습니다. 댓글·대댓글·좋아요·사진도 함께 삭제됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 완료"),
             @ApiResponse(responseCode = "403", description = "작성자가 아님"),

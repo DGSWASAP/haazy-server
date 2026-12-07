@@ -49,6 +49,12 @@ public class CommunityLikeService {
         return communityLikeRepository.countByPostId(postId);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isLikedBy(Long postId, Long userId) {
+        validatePostExists(postId);
+        return communityLikeRepository.existsByPostIdAndUserId(postId, userId);
+    }
+
     private void validatePostExists(Long postId) {
         if (!communityPostRepository.existsById(postId)) {
             throw new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다.");

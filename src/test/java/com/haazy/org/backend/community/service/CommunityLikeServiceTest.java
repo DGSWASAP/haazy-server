@@ -83,6 +83,20 @@ class CommunityLikeServiceTest {
         }
     }
 
+    @Test
+    void readsOnlyTheCurrentUsersPersistedLikeAndTracksUnlike() {
+        Long postId = post();
+        assertThat(service.isLikedBy(postId, 7L)).isFalse();
+        service.like(postId, 7L);
+        assertThat(service.isLikedBy(postId, 7L)).isTrue();
+        assertThat(service.isLikedBy(postId, 8L)).isFalse();
+        service.unlike(postId, 7L);
+        assertThat(service.isLikedBy(postId, 7L)).isFalse();
+        assertThatThrownBy(() -> service.isLikedBy(Long.MAX_VALUE, 7L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
     private Long post() {
         return posts.saveAndFlush(CommunityPost.builder()
                 .authorId(1L).categoryId(1L).title("제목").content("내용").build()).getId();

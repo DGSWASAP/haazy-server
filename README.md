@@ -19,6 +19,8 @@
 데이터 손실을 막기 위해 중단됩니다. 자세한 내용은 `src/main/java/com/haazy/org/backend/user/README.md`를 참고합니다.
 
 기존 DB에는 `docs/sql/community-like-unique.sql`을 적용해 커뮤니티 좋아요에 `(post_id, user_id)` 유니크 인덱스를 추가합니다.
+사진 첨부를 지원하는 서버를 기동하기 전에 기존 DB에 `docs/sql/community-post-photos.sql`을 적용합니다.
+API 계약과 앱 연동 방법은 [커뮤니티 사진 문서](docs/community-post-photos.md)를 참고하세요.
 이미 중복 저장된 좋아요는 가장 먼저 저장된 1건만 남기고 삭제하므로, 스크립트 안의 조회문으로 삭제될 행 수를 먼저 확인합니다.
 재실행할 수 있습니다.
 

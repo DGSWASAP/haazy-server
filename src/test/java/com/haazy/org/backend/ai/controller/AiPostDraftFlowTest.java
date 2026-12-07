@@ -69,7 +69,7 @@ class AiPostDraftFlowTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired ObjectMapper mapper;
     @Autowired @Qualifier("photoDraftAiClient") PhotoDraftAiClient googleClient;
-    // Keep the real Google HTTP flow independent of the developer's selected MODE.
+    // Keep the real Google HTTP flow independent of the configured provider.
     @MockitoBean(name = "activePhotoDraftAiClient") PhotoDraftClient activeClient;
     @Autowired CommunityPostRepository communityPosts;
     @Autowired LostItemRepository lostItems;
