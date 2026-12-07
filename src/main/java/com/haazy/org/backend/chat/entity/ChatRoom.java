@@ -86,6 +86,15 @@ public class ChatRoom {
         if(members.containsKey(id))return;
         members.put(id,new ChatMember(now,visibleAfterId));addParticipant(email,now);
     }
+    public void removeMember(Long id, String email) {
+        if (members.remove(id) == null) return;
+        participants.removeIf(participant -> matchesEmail(participant, email));
+        historyCutoffs.keySet().removeIf(key -> matchesEmail(key, email));
+    }
+    public void transferCreator(Long userId, String email) {
+        creatorUserId = userId;
+        creatorEmail = email;
+    }
     public void recordMessage(long messageId) {lastMessageId=Math.max(lastMessageId,messageId);}
     public boolean claimCreatorIfAbsent(Long userId,String email) {
         if(creatorUserId!=null || creatorEmail!=null)return false;

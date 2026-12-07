@@ -99,17 +99,14 @@ public class ChatRoomService {
     public ChatRoomDto.Response errandInquiry(Long id,Long caller) {
         var post=errands.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.ERRAND_NOT_FOUND));
         var key=directKey(caller,post.getRequesterId(),Kind.ERRAND,id);
-        var existing=rooms.findByDirectKey(key);
-        if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
-        if(!post.isMatching())throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
+        if (!post.isMatching() && !rooms.existsByDirectKey(key)) throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
         return direct(caller,post.getRequesterId(),Kind.ERRAND,id,inquiryName(post.getTitle()));
     }
     public ChatRoomDto.Response lostInquiry(Long id,Long caller) {
         var post=lostItems.findByIdForUpdate(id).orElseThrow(()->new BusinessException(ErrorCode.LOST_ITEM_NOT_FOUND));
         var key=directKey(caller,post.getAuthorId(),Kind.LOST_ITEM,id);
-        var existing=rooms.findByDirectKey(key);
-        if(existing.isPresent()) {access.member(existing.get(),caller);return views.room(existing.get(),caller);}
-        if(post.getStatus()!=LostItemStatus.SEARCHING && post.getStatus()!=LostItemStatus.KEEPING)
+        if (post.getStatus() != LostItemStatus.SEARCHING && post.getStatus() != LostItemStatus.KEEPING
+                && !rooms.existsByDirectKey(key))
             throw new BusinessException(ErrorCode.CHAT_INQUIRY_NOT_AVAILABLE);
         return direct(caller,post.getAuthorId(),Kind.LOST_ITEM,id,inquiryName(post.getTitle()));
     }
@@ -120,8 +117,15 @@ public class ChatRoomService {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
         blocks.requireAllowed(caller, recipient);
-        var existing=rooms.findByDirectKey(key);
-        if(existing.isPresent())return views.room(existing.get(),caller);
+        var existing=rooms.lockByDirectKey(key);
+        if (existing.isPresent()) {
+            var room = existing.get();
+            if (!room.getMembers().containsKey(caller)) {
+                room.addMember(caller, people.get(caller).getEmail(), LocalDateTime.now().truncatedTo(ChronoUnit.MICROS),
+                        messages.lastId(room.getId()));
+            }
+            return views.room(room, caller);
+        }
         if(kind==Kind.DIRECT) {
             var old=rooms.findLegacyDirect(caller,recipient,Kind.DIRECT,PageRequest.of(0,1));
             if(!old.isEmpty()) {old.getFirst().adoptDirectKey(key);return views.room(old.getFirst(),caller);}
@@ -140,6 +144,20 @@ public class ChatRoomService {
         room.initialize(creator,kind,context,key,people.stream().map(User::getId).collect(Collectors.toSet()));
         return rooms.saveAndFlush(room);
     }
+    public void leave(Long id, Long caller) {
+        var user = users.findByIdForUpdate(caller).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        var room = rooms.findByIdForUpdate(id).orElse(null);
+        if (room == null || !room.getMembers().containsKey(caller)) return;
+        room.removeMember(caller, user.getEmail());
+        if (room.getKind() == Kind.GROUP && Objects.equals(room.getCreatorUserId(), caller)) {
+            var successor = users.findAllById(room.getMembers().keySet()).stream()
+                    .filter(member -> !member.isWithdrawn())
+                    .min(Comparator.comparing((User member) -> room.getMembers().get(member.getId()).getJoinedAt())
+                            .thenComparing(User::getId));
+            successor.ifPresent(member -> room.transferCreator(member.getId(), member.getEmail()));
+        }
+    }
+
     @Transactional(readOnly=true)
     public ChatRoomDto.Response getRoom(Long id,Long caller) {var room=access.room(id);access.member(room,caller);return views.room(room,caller);}
     @Transactional(readOnly=true)
@@ -156,7 +174,8 @@ public class ChatRoomService {
     private List<ChatRoomDto.Response> load(List<Long> ids,Long caller) {
         if(ids.isEmpty())return List.of();
         var loaded=rooms.loadMembers(ids).stream().collect(Collectors.toMap(ChatRoom::getId,Function.identity()));
-        return views.rooms(ids.stream().map(loaded::get).toList(),caller);
+        return views.rooms(ids.stream().map(loaded::get).filter(Objects::nonNull)
+                .filter(room -> room.getMembers().containsKey(caller)).toList(), caller);
     }
     public ChatRoomDto.Response addParticipant(Long id,String username,String callerEmail) {
         return addParticipant(id, username, byEmail(callerEmail).getId());

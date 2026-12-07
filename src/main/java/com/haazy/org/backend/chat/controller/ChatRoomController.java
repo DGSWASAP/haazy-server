@@ -71,6 +71,14 @@ public class ChatRoomController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatRoomService.getRoom(chatRoomId, principal.id()));
     }
 
+    @DeleteMapping("/{chatRoomId}/participants/me")
+    @Operation(summary = "내 채팅방 나가기", description = "현재 회원의 참여만 종료합니다. 다른 참여자와 기존 메시지는 유지됩니다.")
+    public ResponseEntity<Void> leave(@AuthenticationPrincipal JwtPrincipal principal,
+                                      @PathVariable @Positive Long chatRoomId) {
+        chatRoomService.leave(chatRoomId, principal.id());
+        return ResponseEntity.noContent().build();
+    }
+
     /**
      * GET /api/chat/rooms/my
      * 내가 참여 중인 채팅방 목록. JWT의 회원 ID로 조회한다.

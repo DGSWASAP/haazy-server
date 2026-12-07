@@ -177,6 +177,11 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
         return true;
     }
 
+    Long userId(String socketId) {
+        var session = socketId == null ? null : sessions.get(socketId);
+        return session == null || session.user() == null ? null : session.user().id();
+    }
+
     @TransactionalEventListener
     public void closeAfterSecurityChange(UserSecurityChanged event) {
         closeUserSockets(event.userId(),
