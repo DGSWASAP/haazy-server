@@ -16,6 +16,7 @@ import com.haazy.org.backend.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -47,18 +48,36 @@ public class ChatInvitationService {
         var pair = lockPair(actor, recipient);
         var room = access.locked(roomId);
         requireInviter(room, actor);
-        var previous = notifications.findFirstByContextIdAndRecipientIdAndInvitationStatus(
-                roomId, recipient, InvitationStatus.PENDING);
-        if (previous.isPresent() && !room.getMembers().containsKey(recipient))
-            return Receipt.of(previous.get());
         if (room.getMembers().containsKey(recipient))
             throw new BusinessException(ErrorCode.CHAT_INVITATION_CONFLICT);
-        requireCapacity(room);
         blocks.requireAllowed(actor, recipient);
+        var previous = notifications.findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
+                        roomId, recipient, InvitationStatus.PENDING, clock.instant()).stream()
+                .filter(invite -> room.getMembers().containsKey(invite.getActorId()))
+                .findFirst();
+        if (previous.isPresent()) return Receipt.of(previous.get());
+        requireCapacity(room);
         room.claimCreatorIfAbsent(actor, pair.actor().getEmail());
         String key = "chat-invitation:" + UUID.randomUUID();
         outbox.enqueue(key, Kind.CHAT_INVITATION, roomId, null, null, actor, List.of(recipient));
         return Receipt.of(notifications.findByEventKeyAndRecipientId(key, recipient).orElseThrow());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Candidate> pending(Long roomId, Long viewer) {
+        var room = access.room(roomId);
+        access.member(room, viewer);
+        var ids = notifications.findByContextIdAndInvitationStatusAndExpiresAtAfter(
+                        roomId, InvitationStatus.PENDING, clock.instant()).stream()
+                .filter(invite -> room.getMembers().containsKey(invite.getActorId()))
+                .map(Notification::getRecipientId)
+                .filter(id -> !room.getMembers().containsKey(id))
+                .distinct().toList();
+        return users.findAllById(ids).stream()
+                .filter(user -> !user.isWithdrawn())
+                .sorted(Comparator.comparing(User::getId))
+                .map(user -> new Candidate(user.getId(), user.getNickname(), user.getAvatarId()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -67,6 +86,11 @@ public class ChatInvitationService {
         var room = access.room(invite.getContextId());
         if (invite.getInvitationStatus() == InvitationStatus.DECLINED)
             return new Preview(room.getName(), List.of());
+        if (invite.getInvitationStatus() == InvitationStatus.ACCEPTED) {
+            access.member(room, recipient);
+        } else if (!room.getMembers().containsKey(invite.getActorId())) {
+            throw new BusinessException(ErrorCode.CHAT_INVITATION_NOT_FOUND);
+        }
         var members = users.findAllById(room.getMembers().keySet()).stream()
                 .filter(user -> !user.isWithdrawn())
                 .sorted(java.util.Comparator.comparing(User::getId))

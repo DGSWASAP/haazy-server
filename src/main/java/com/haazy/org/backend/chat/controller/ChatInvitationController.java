@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat.controller;
 
+import com.haazy.org.backend.chat.dto.ChatRoomDto.Candidate;
 import com.haazy.org.backend.chat.service.ChatInvitationService;
 import com.haazy.org.backend.chat.service.ChatInvitationService.Preview;
 import com.haazy.org.backend.chat.service.ChatInvitationService.Receipt;
@@ -10,6 +11,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -27,10 +29,17 @@ public class ChatInvitationController {
     public record DecisionRequest(@NotNull InvitationStatus status) {}
 
     @PostMapping("/rooms/{roomId}/invitations")
-    @Operation(summary = "그룹방 초대 요청", description = "방 생성자만 가능하며, 받는 사람이 수락하기 전에는 참여자가 변경되지 않습니다.")
+    @Operation(summary = "그룹방 초대 요청", description = "현재 그룹방 참여자라면 누구나 보낼 수 있으며, 받는 사람이 수락하기 전에는 참여자가 변경되지 않습니다.")
     public Receipt invite(@AuthenticationPrincipal JwtPrincipal member, @PathVariable @Positive Long roomId,
                           @Valid @RequestBody InviteRequest body) {
         return invitations.invite(roomId, member.id(), body.recipientId());
+    }
+
+    @GetMapping("/rooms/{roomId}/invitations")
+    @Operation(summary = "참여 중인 방의 수락 대기 초대 대상")
+    public ResponseEntity<List<Candidate>> pending(@AuthenticationPrincipal JwtPrincipal member,
+                                                   @PathVariable @Positive Long roomId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitations.pending(roomId, member.id()));
     }
 
     @GetMapping("/invitations/{id}")

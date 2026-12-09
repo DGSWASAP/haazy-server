@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -21,8 +22,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         InvitationStatus getInvitationStatus();
     }
 
-    Optional<Notification> findFirstByContextIdAndRecipientIdAndInvitationStatus(
-            Long contextId, Long recipientId, InvitationStatus status);
+    List<Notification> findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
+            Long contextId, Long recipientId, InvitationStatus status, Instant now);
+
+    List<Notification> findByContextIdAndInvitationStatusAndExpiresAtAfter(
+            Long contextId, InvitationStatus status, Instant now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select n from Notification n where n.id = :id and n.recipientId = :recipientId and n.invitationStatus is not null")
