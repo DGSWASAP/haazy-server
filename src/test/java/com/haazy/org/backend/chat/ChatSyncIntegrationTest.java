@@ -129,16 +129,40 @@ class ChatSyncIntegrationTest {
         assertThat(rooms.errandInquiry(post.getId(),peer.getId()).name()).isEqualTo("게시글 문의");
         assertThat(errands.findById(post.getId()).orElseThrow().getTitle()).isEqualTo("<script>test</script>");
     }
-    @Test void authenticatedSenderAndPublicNicknameOverrideBodyIdentityAndLongEmailFits() throws Exception {
+    @Test void authenticatedSenderUsesPublicNicknameWithoutEmailInResponsesOrNewRows() throws Exception {
         Long room=direct();var key=UUID.randomUUID();
-        send(room,owner,key,"hello").andExpect(status().isOk())
+        String path = "/api/chat/rooms/" + room;
+        mvc.perform(auth(post(path + "/messages"), owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"hello","requestId":"%s"}
+                                """.formatted(key)))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.senderId").value(owner.getId())).andExpect(jsonPath("$.senderNickname").value(owner.getNickname()))
-                .andExpect(jsonPath("$.username").value(owner.getEmail())).andExpect(jsonPath("$.requestId").value(key.toString()))
+                .andExpect(jsonPath("$.username").value("")).andExpect(jsonPath("$.requestId").value(key.toString()))
                 .andExpect(jsonPath("$.senderAvailable").value(true));
-        var longEmail=users.saveAndFlush(User.builder().email("x".repeat(50)+UUID.randomUUID().toString().substring(0,8)+"@dgsw.hs.kr")
-                .password("unused").name("비공개실명").nickname("긴메일별명").grade(UserGrade.BRONZE).build());
-        Long longRoom=rooms.direct(longEmail.getId(),peer.getId()).id();
-        send(longRoom,longEmail,UUID.randomUUID(),"긴 이메일 저장").andExpect(status().isOk()).andExpect(jsonPath("$.username").value(longEmail.getEmail()));
+        assertThat(jdbc.queryForObject("select sender from chat_messages where chat_room_id = ?", String.class, room)).isEmpty();
+        mvc.perform(auth(get(path), peer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastMessage.username").value(""))
+                .andExpect(jsonPath("$.lastMessage.senderId").value(owner.getId()));
+    }
+
+    @Test void historyHidesLegacyEmailAndPreservesDeletedSenderState() throws Exception {
+        Long room = direct();
+        messages.saveAndFlush(ChatMessage.builder().chatRoomId(room).sender(owner.getEmail())
+                .content("식별되지 않은 이전 메시지").createdAt(LocalDateTime.now()).build());
+        text(room, owner, "탈퇴 전 메시지");
+        users.deleteById(owner.getId());
+
+        mvc.perform(auth(get("/api/chat/rooms/" + room + "/messages/sync"), peer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].username").value(""))
+                .andExpect(jsonPath("$.content[0].senderId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.content[0].senderNickname").value("발신자 정보 없음"))
+                .andExpect(jsonPath("$.content[1].username").value(""))
+                .andExpect(jsonPath("$.content[1].senderId").value(owner.getId()))
+                .andExpect(jsonPath("$.content[1].senderNickname").value("탈퇴한 사용자"))
+                .andExpect(jsonPath("$.content[1].senderAvailable").value(false));
     }
     @Test void duplicateAndConcurrentMessageKeysPersistAndBroadcastOnce() throws Exception {
         Long room=direct();var key=UUID.randomUUID();

@@ -419,7 +419,7 @@ class WithdrawalIntegrationTest {
         assertThat(points.balance(user.getId())).isEqualTo(20);
         assertThat(users.findById(user.getId()).orElseThrow().isWithdrawn()).isFalse();
         assertThat(messages.findById(sent.id()).orElseThrow().getSender())
-                .isEqualTo(user.getEmail());
+                .isEmpty();
         mvc.perform(get("/api/users/me").header("Authorization", authorization))
                 .andExpect(status().isOk());
         confirm(authorization, confirmation, "true").andExpect(status().isNoContent());

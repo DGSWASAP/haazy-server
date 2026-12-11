@@ -72,7 +72,7 @@ public class ChatMessageController {
             messagingTemplate.convertAndSendToUser(sender.getName(),"/queue/chat.errors",
                     new ChatSyncDto.DeliveryError(e.getErrorCode().getCode(),e.getErrorCode().getMessage(),chatRoomId,request==null?null:request.requestId()));
             messagingTemplate.convertAndSendToUser(sender.getName(),"/queue/chat.error",
-                    new ChatMessageResponseDto(null,chatRoomId,"system",e.getErrorCode().getMessage(),null));
+                    ChatMessageResponseDto.systemNotice(chatRoomId,e.getErrorCode().getMessage()));
         }
     }
 
@@ -96,7 +96,7 @@ public class ChatMessageController {
      */
     @GetMapping("/rooms/{chatRoomId}/messages")
     @ResponseBody
-    @Operation(summary="구버전 메시지 페이지 배열 조회",description="참여자만 조회합니다. limit 기본 500·최대 1000, beforeId 이전 메시지를 ID 오름차순 배열로 반환합니다. username은 발신 이메일 호환 필드이며 senderId를 본인 ID와 비교합니다. 새 앱은 /messages/sync의 ID 커서와 최대 100개 페이지를 사용합니다. 읽음은 별도 PUT /read로 확정합니다.")
+    @Operation(summary="구버전 메시지 페이지 배열 조회",description="참여자만 조회합니다. limit 기본 500·최대 1000, beforeId 이전 메시지를 ID 오름차순 배열로 반환합니다. username은 빈 호환 문자열입니다. 표시에는 senderNickname을 사용하고 senderId를 본인 ID와 비교합니다. 새 앱은 /messages/sync의 ID 커서와 최대 100개 페이지를 사용합니다. 읽음은 별도 PUT /read로 확정합니다.")
     public ResponseEntity<List<ChatMessageResponseDto>> getMessages(
             @AuthenticationPrincipal com.haazy.org.backend.security.JwtPrincipal principal,
             @PathVariable @Positive Long chatRoomId,

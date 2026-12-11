@@ -98,13 +98,14 @@ class ChatMessageDeliveryIntegrationTest {
             var sendHeaders = new StompHeaders();
             sendHeaders.setDestination("/app/chat." + roomId);
             sendHeaders.setContentType(MediaType.APPLICATION_JSON);
-            publisher.send(sendHeaders, json.writeValueAsBytes(Map.of(
-                    "username", recipient.getEmail(), "content", "  live chat  ")));
+            publisher.send(sendHeaders, json.writeValueAsBytes(Map.of("content", "  live chat  ")));
 
             byte[] payload = delivered.poll(5, TimeUnit.SECONDS);
             assertThat(payload).isNotNull();
             var message = json.readTree(payload);
-            assertThat(message.path("username").asText()).isEqualTo(sender.getEmail());
+            assertThat(message.get("username").asText()).isEmpty();
+            assertThat(message.path("senderId").asLong()).isEqualTo(sender.getId());
+            assertThat(message.path("senderNickname").asText()).isEqualTo(sender.getNickname());
             assertThat(message.path("content").asText()).isEqualTo("live chat");
             assertThat(message.path("chatRoomId").asLong()).isEqualTo(roomId);
 
@@ -116,6 +117,8 @@ class ChatMessageDeliveryIntegrationTest {
             assertThat(stored.size()).isEqualTo(1);
             assertThat(stored.get(0).path("id").asLong()).isEqualTo(message.path("id").asLong());
             assertThat(stored.get(0).path("content").asText()).isEqualTo("live chat");
+            assertThat(stored.get(0).get("username").asText()).isEmpty();
+            assertThat(stored.get(0).path("senderId").asLong()).isEqualTo(sender.getId());
         } finally {
             connections.stream().filter(StompSession::isConnected).forEach(StompSession::disconnect);
             stomp.stop();
