@@ -1,5 +1,8 @@
 package com.haazy.org.backend.report.service;
 
+import com.haazy.org.backend.chat.repository.ChatMessageRepository;
+import com.haazy.org.backend.chat.repository.ChatPhotoRepository;
+import com.haazy.org.backend.chat.service.ChatViews;
 import com.haazy.org.backend.common.api.PageResponse;
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
@@ -12,6 +15,8 @@ import com.haazy.org.backend.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +36,9 @@ public class ReportService {
     private final UserRepository users;
     private final ReportTargetResolver targets;
     private final Clock clock;
+    private final ChatMessageRepository messages;
+    private final ChatPhotoRepository photos;
+    private final ChatViews chatViews;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Response create(Long reporter, CreateRequest request) {
@@ -86,7 +98,8 @@ public class ReportService {
         var paging = PageResponse.newest(page, size);
         var result =
                 status == null ? reports.findAll(paging) : reports.findByStatus(status, paging);
-        return PageResponse.from(result.map(AdminSummary::from));
+        var profiles = profiles(result.getContent());
+        return PageResponse.from(result.map(report -> AdminSummary.from(report, profiles)));
     }
 
     @Transactional(readOnly = true)
@@ -94,7 +107,7 @@ public class ReportService {
         requireAdmin(actor);
         var report = reports.findById(id).orElseThrow(this::missing);
         return new AdminDetail(
-                AdminSummary.from(report),
+                AdminSummary.from(report, profiles(List.of(report))),
                 targets.currentPreview(report.getTargetType(), report.getTargetId()));
     }
 
@@ -115,7 +128,38 @@ public class ReportService {
                 || !Objects.equals(report.getResolutionNote(), note)) {
             throw new BusinessException(ErrorCode.REPORT_ALREADY_PROCESSED);
         }
-        return AdminSummary.from(report);
+        return AdminSummary.from(report, profiles(List.of(report)));
+    }
+
+    private Map<Long, ReportProfile> profiles(List<Report> rows) {
+        var ids = rows.stream().flatMap(report -> Stream.of(report.getReporterId(),
+                        report.getTargetAuthorId(), report.getProcessedBy()))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        return users.findAllById(ids).stream().filter(user -> !user.isWithdrawn())
+                .collect(Collectors.toMap(user -> user.getId(), ReportProfile::from));
+    }
+
+    private Long reportedRoom(Long actor, Long id) {
+        requireAdmin(actor);
+        return reports.findById(id)
+                .filter(report -> report.getTargetType() == Report.TargetType.CHAT_MESSAGE)
+                .map(Report::getContainerId)
+                .orElseThrow(this::missing);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ReportMessage> chatMessages(Long actor, Long id, int page, int size) {
+        Long roomId = reportedRoom(actor, id);
+        var paging = PageResponse.newest(page, size).withSort(Sort.by("id"));
+        var rows = messages.findByChatRoomId(roomId, paging);
+        var content = chatViews.messages(rows.getContent()).stream().map(ReportMessage::from).toList();
+        return PageResponse.from(new PageImpl<>(content, paging, rows.getTotalElements()));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] chatPhoto(Long actor, Long id, Long messageId) {
+        return photos.availableBytes(reportedRoom(actor, id), messageId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
     }
 
     private void requireAdmin(Long actor) {

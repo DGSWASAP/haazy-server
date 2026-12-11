@@ -122,6 +122,9 @@ class ReportBlockIntegrationTest {
         mvc.perform(auth(admin, get(ADMIN).param("status", "PENDING").param("size", "1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].reporter.nickname").value(owner.getNickname()))
+                .andExpect(jsonPath("$.content[0].targetAuthor.id").value(peer.getId()))
+                .andExpect(jsonPath("$.content[0].reporter.email").doesNotExist())
                 .andExpect(jsonPath("$.content[0].reporterId").value(owner.getId()));
 
         String resolution = "{\"status\":\"RESOLVED\",\"resolutionNote\":\"운영자 확인\"}";
@@ -130,6 +133,7 @@ class ReportBlockIntegrationTest {
         mvc.perform(json(admin, patch(ADMIN + "/" + id), resolution))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.report.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.processor.id").value(admin.getId()))
                 .andExpect(jsonPath("$.processedBy").value(admin.getId()));
         var processedAt = reports.findById(Long.valueOf(id)).orElseThrow().getProcessedAt();
         mvc.perform(json(admin, patch(ADMIN + "/" + id), resolution)).andExpect(status().isOk());
@@ -185,6 +189,44 @@ class ReportBlockIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.target.available").value(true))
                 .andExpect(jsonPath("$.target.text").value("신고된 메시지"));
+    }
+
+    @Test
+    void reportedChatHistoryIsReadOnlyAndLimitedToItsRecordedRoom() throws Exception {
+        Long room = rooms.direct(owner.getId(), peer.getId()).id();
+        var first = chat.sendMessage(room, peer.getId(), text("첫 메시지"));
+        var photo = new PreparedImage(new byte[] {1, 2, 3}, 1, 1);
+        var attached = chat.sendPhoto(room, owner.getId(), UUID.randomUUID(), photo);
+        Long other = rooms.direct(peer.getId(), outsider.getId()).id();
+        var unrelated = chat.sendPhoto(other, peer.getId(), UUID.randomUUID(), photo);
+        submit(owner, report("CHAT_MESSAGE", first.id(), UUID.randomUUID(), "신고"))
+                .andExpect(status().isCreated());
+        var path = ADMIN + "/" + reports.findAll().getFirst().getId() + "/messages";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(auth(owner, get(path))).andExpect(status().isForbidden());
+        mvc.perform(auth(admin, get(path).param("size", "1")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.content[0].sender.nickname").value(peer.getNickname()))
+                .andExpect(jsonPath("$.content[0].content").value("첫 메시지"));
+        mvc.perform(auth(admin, get(path).param("size", "1").param("page", "1")))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.content[0].id").value(attached.id()))
+                .andExpect(jsonPath("$.content[0].photoAvailable").value(true));
+        String photoPath = path + "/" + attached.id() + "/photo";
+        mvc.perform(auth(owner, get(photoPath))).andExpect(status().isForbidden());
+        mvc.perform(auth(admin, get(photoPath))).andExpect(content().bytes(photo.bytes()));
+        mvc.perform(auth(admin, get(path + "/" + unrelated.id() + "/photo")))
+                .andExpect(status().isNotFound());
+        chat.deletePhoto(room, attached.id(), owner.getId());
+        mvc.perform(auth(admin, get(photoPath))).andExpect(status().isNotFound());
+        submit(owner, report("USER", peer.getId(), UUID.randomUUID(), "회원 신고"))
+                .andExpect(status().isCreated());
+        var nonChat = reports.findAll().stream().filter(r -> r.getContainerId() == null).findFirst().orElseThrow();
+        mvc.perform(auth(admin, get(ADMIN + "/" + nonChat.getId() + "/messages")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
