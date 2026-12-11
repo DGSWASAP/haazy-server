@@ -54,8 +54,9 @@ public class ChatMessage {
         this.createdAt = createdAt;
     }
 
-    public static ChatMessage sent(Long roomId,Long senderId,String email,String requestId,String content,Kind kind,LocalDateTime now) {
-        var message=new ChatMessage(roomId,content,email,now);
+    public static ChatMessage sent(Long roomId,Long senderId,String requestId,String content,Kind kind,LocalDateTime now) {
+        // The legacy column stays non-null. New messages identify senders by ID alone.
+        var message=new ChatMessage(roomId,content,"",now);
         message.senderId=senderId;message.requestId=requestId;message.kind=kind;return message;
     }
     public void photoRemoved() {revision++;}

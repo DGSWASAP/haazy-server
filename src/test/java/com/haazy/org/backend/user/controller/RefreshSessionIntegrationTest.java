@@ -3,6 +3,7 @@ package com.haazy.org.backend.user.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -78,9 +79,48 @@ class RefreshSessionIntegrationTest {
         String refresh = JsonPath.read(login, "$.refreshToken");
 
         mvc.perform(tokenRequest("/logout", refresh)).andExpect(status().isNoContent());
+        mvc.perform(tokenRequest("/logout", refresh)).andExpect(status().isNoContent());
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
                 .andExpect(status().isUnauthorized());
         mvc.perform(tokenRequest("/refresh", refresh)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void accessLogoutDeletesOnlyTheCurrentSessionAndItsRefreshToken() throws Exception {
+        User user = createUser();
+        String login = login(user);
+        String access = JsonPath.read(login, "$.accessToken");
+        String refresh = JsonPath.read(login, "$.refreshToken");
+        String other = login(user);
+        String otherAccess = JsonPath.read(other, "$.accessToken");
+        String otherRefresh = JsonPath.read(other, "$.refreshToken");
+
+        mvc.perform(post("/auth/user/logout/current")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/user/logout/current").header("Authorization", "Bearer " + access))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+
+        assertThat(jdbc.queryForList("select id from refresh_sessions where user_id = ?", Long.class, user.getId()))
+                .containsExactly(sessionId(otherAccess));
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(tokenRequest("/refresh", refresh)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + otherAccess))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user.getId()));
+        mvc.perform(tokenRequest("/refresh", otherRefresh)).andExpect(status().isOk());
+    }
+
+    @Test
+    void legacyAccessDoesNotSelectASessionToEnd() throws Exception {
+        User user = createUser();
+        String access = JsonPath.read(login(user), "$.accessToken");
+        String legacy = jwtProvider.createAccessToken(user);
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + legacy))
+                .andExpect(status().isOk());
+        mvc.perform(post("/auth/user/logout/current").header("Authorization", "Bearer " + legacy))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isOk());
     }
 
     @Test

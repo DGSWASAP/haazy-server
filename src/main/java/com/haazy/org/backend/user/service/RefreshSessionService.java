@@ -2,6 +2,7 @@ package com.haazy.org.backend.user.service;
 
 import com.haazy.org.backend.exception.BusinessException;
 import com.haazy.org.backend.exception.ErrorCode;
+import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.RefreshSessionRevoked;
 import com.haazy.org.backend.user.dto.UserDto.TokenResponse;
@@ -85,6 +86,16 @@ public class RefreshSessionService {
         sessions.findByTokenHash(tokenHash)
                 .filter(session -> session.getTokenHash().equals(tokenHash))
                 .ifPresentOrElse(this::deleteSession, () -> revokeConsumedToken(tokenHash));
+    }
+
+    @Transactional
+    public void revokeCurrent(JwtPrincipal principal) {
+        if (principal.sessionId() == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        sessions.findByIdForUpdate(principal.sessionId())
+                .filter(session -> principal.id().equals(session.getUser().getId()))
+                .ifPresent(this::deleteSession);
     }
 
     @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)

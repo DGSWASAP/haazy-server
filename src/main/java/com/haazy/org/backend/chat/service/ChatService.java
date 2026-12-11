@@ -65,7 +65,7 @@ public class ChatService {
                     .findFirst().orElseThrow();
             blocks.requireAllowed(caller, peer);
         }
-        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,sender.getEmail(),requestId,content,kind,now()));
+        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,requestId,content,kind,now()));
         if(image!=null)photos.saveAndFlush(new ChatMessagePhoto(saved,hash(image.bytes()),image.bytes(),image.width(),image.height()));
         room.recordMessage(saved.getId());
         var response=views.message(saved);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
