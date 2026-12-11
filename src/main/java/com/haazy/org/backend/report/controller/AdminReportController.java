@@ -68,6 +68,24 @@ public class AdminReportController {
                 .body(reports.detail(principal.id(), id));
     }
 
+    @GetMapping("/{id}/messages")
+    @Operation(summary = "신고된 채팅방의 전체 대화 조회", description = "신고에 기록된 방의 메시지를 오래된 순으로 반환합니다. size는 1~100입니다.")
+    public ResponseEntity<PageResponse<ReportMessage>> messages(
+            @AuthenticationPrincipal JwtPrincipal principal, @PathVariable @Positive Long id,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(reports.chatMessages(principal.id(), id, page, size));
+    }
+
+    @GetMapping(value = "/{id}/messages/{messageId}/photo", produces = MediaType.IMAGE_JPEG_VALUE)
+    @Operation(summary = "신고된 채팅방의 사진 조회")
+    public ResponseEntity<byte[]> photo(
+            @AuthenticationPrincipal JwtPrincipal principal, @PathVariable @Positive Long id,
+            @PathVariable @Positive Long messageId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+                .body(reports.chatPhoto(principal.id(), id, messageId));
+    }
+
     @PatchMapping("/{id}")
     @Operation(
             summary = "관리자 신고 처리",

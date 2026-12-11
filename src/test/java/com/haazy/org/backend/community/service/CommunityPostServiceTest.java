@@ -96,7 +96,7 @@ class CommunityPostServiceTest {
     @Test
     void deletingPostDeletesCommentsAndLikesFirst() {
         CommunityPost post = post(10L, 7L);
-        when(communityPostRepository.findById(10L)).thenReturn(Optional.of(post));
+        when(communityPostRepository.lock(10L)).thenReturn(Optional.of(post));
 
         communityPostService.delete(10L, 7L);
 
@@ -112,7 +112,7 @@ class CommunityPostServiceTest {
 
     @Test
     void nonAuthorCannotDeleteRelatedData() {
-        when(communityPostRepository.findById(10L)).thenReturn(Optional.of(post(10L, 7L)));
+        when(communityPostRepository.lock(10L)).thenReturn(Optional.of(post(10L, 7L)));
 
         assertThatThrownBy(() -> communityPostService.delete(10L, 8L))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

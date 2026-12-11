@@ -26,13 +26,13 @@ public class CommunityCommentService {
 
     @Transactional
     public Response create(Long postId, Long authorId, Request request) {
-        validatePostExists(postId);
+        lockVisiblePost(postId);
         return saveComment(postId, null, authorId, request.content());
     }
 
     @Transactional
     public Response createReply(Long postId, Long parentId, Long authorId, Request request) {
-        validatePostExists(postId);
+        lockVisiblePost(postId);
         CommunityComment parent = getComment(postId, parentId);
         if (parent.getParentId() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "대댓글에는 답글을 달 수 없습니다.");
@@ -66,6 +66,7 @@ public class CommunityCommentService {
 
     @Transactional
     public Response update(Long postId, Long commentId, Long authorId, Request request) {
+        lockVisiblePost(postId);
         CommunityComment comment = getOwnedComment(postId, commentId, authorId);
         comment.update(request.content().trim());
         return Response.from(comment, authors.nickname(authorId));
@@ -73,6 +74,7 @@ public class CommunityCommentService {
 
     @Transactional
     public void delete(Long postId, Long commentId, Long authorId) {
+        lockVisiblePost(postId);
         CommunityComment comment = getOwnedComment(postId, commentId, authorId);
         communityCommentRepository.deleteAllByParentId(commentId);
         communityCommentRepository.delete(comment);
@@ -80,6 +82,7 @@ public class CommunityCommentService {
 
     @Transactional
     public void deleteReply(Long postId, Long parentId, Long replyId, Long authorId) {
+        lockVisiblePost(postId);
         CommunityComment reply = getComment(postId, replyId);
         if (!parentId.equals(reply.getParentId())) {
             throw new ResponseStatusException(NOT_FOUND, "대댓글을 찾을 수 없습니다.");
@@ -117,8 +120,13 @@ public class CommunityCommentService {
         return comment;
     }
 
+    private void lockVisiblePost(Long postId) {
+        communityPostRepository.lock(postId).filter(post -> !post.isHidden())
+                .orElseThrow(CommunityPostService::missing);
+    }
+
     private void validatePostExists(Long postId) {
-        if (!communityPostRepository.existsById(postId)) {
+        if (!communityPostRepository.existsByIdAndHiddenFalse(postId)) {
             throw new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다.");
         }
     }

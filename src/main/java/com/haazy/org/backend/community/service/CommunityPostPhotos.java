@@ -63,7 +63,7 @@ class CommunityPostPhotos {
     }
 
     byte[] download(Long postId, Long photoId) {
-        return repository.findByIdAndPost_Id(photoId, postId)
+        return repository.findVisible(photoId, postId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "게시글 사진을 찾을 수 없습니다."))
                 .getImageBytes();
     }
