@@ -107,7 +107,7 @@ public class UserProfileService {
 
     private Counts counts(Long userId) {
         return new Counts(pointTransactions.balance(userId),
-                errands.countByPerformerIdAndStatus(userId, Errand.STATUS_COMPLETED), communityPosts.countByAuthorId(userId));
+                errands.countByPerformerIdAndStatus(userId, Errand.STATUS_COMPLETED), communityPosts.countByAuthorIdAndHiddenFalse(userId));
     }
 
     private record Counts(long pointBalance, long completedErrands, long communityPosts) {}

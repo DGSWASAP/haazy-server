@@ -45,6 +45,13 @@ public class CommunityPost {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(nullable = false)
+    private boolean hidden;
+
+    public void setHidden(boolean hidden) {
+        this.hidden = hidden;
+    }
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
