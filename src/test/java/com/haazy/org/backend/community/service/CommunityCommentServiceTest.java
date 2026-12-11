@@ -12,6 +12,7 @@ import com.haazy.org.backend.community.dto.CommunityCommentDto.Request;
 import com.haazy.org.backend.community.dto.CommunityCommentDto.Response;
 import com.haazy.org.backend.user.repository.UserRepository;
 import com.haazy.org.backend.community.entity.CommunityComment;
+import com.haazy.org.backend.community.entity.CommunityPost;
 import com.haazy.org.backend.community.repository.CommunityCommentRepository;
 import com.haazy.org.backend.community.repository.CommunityPostRepository;
 import java.time.LocalDateTime;
@@ -50,7 +51,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void createsCommentForExistingPost() {
-        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        lockVisiblePost(10L);
         when(communityCommentRepository.save(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(comment(1L, 10L, 3L, "댓글 내용"));
 
@@ -64,7 +65,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsCommentForMissingPost() {
-        when(communityPostRepository.existsById(99L)).thenReturn(false);
+        when(communityPostRepository.lock(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
                 communityCommentService.create(99L, 3L, new Request("댓글")))
@@ -74,7 +75,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void returnsCommentsInRepositoryOrder() {
-        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        when(communityPostRepository.existsByIdAndHiddenFalse(10L)).thenReturn(true);
         when(communityCommentRepository.findAllByPostIdOrderByCreatedAtAscIdAsc(10L))
                 .thenReturn(List.of(
                         comment(1L, 10L, 3L, "첫 댓글"),
@@ -91,7 +92,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void createsReplyForTopLevelComment() {
-        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
         when(communityCommentRepository.save(any()))
@@ -107,7 +108,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsReplyToReply() {
-        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(2L))
                 .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
 
@@ -119,7 +120,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsReplyToCommentOnDifferentPost() {
-        when(communityPostRepository.existsById(11L)).thenReturn(true);
+        lockVisiblePost(11L);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
 
@@ -131,7 +132,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsReplyForMissingPost() {
-        when(communityPostRepository.existsById(99L)).thenReturn(false);
+        when(communityPostRepository.lock(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> communityCommentService.createReply(
                 99L, 1L, 4L, new Request("대댓글")))
@@ -142,7 +143,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void returnsRepliesForComment() {
-        when(communityPostRepository.existsById(10L)).thenReturn(true);
+        when(communityPostRepository.existsByIdAndHiddenFalse(10L)).thenReturn(true);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
         when(communityCommentRepository.findAllByPostIdAndParentIdOrderByCreatedAtAscIdAsc(10L, 1L))
@@ -156,6 +157,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void onlyAuthorCanUpdateComment() {
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "기존 댓글")));
 
@@ -167,6 +169,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void authorCanUpdateComment() {
+        lockVisiblePost(10L);
         CommunityComment comment = comment(1L, 10L, 3L, "기존 댓글");
         when(communityCommentRepository.findById(1L)).thenReturn(Optional.of(comment));
 
@@ -178,6 +181,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsCommentOnDifferentPost() {
+        lockVisiblePost(11L);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
 
@@ -189,6 +193,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsMissingComment() {
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> communityCommentService.delete(10L, 99L, 3L))
@@ -198,6 +203,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void onlyAuthorCanDeleteComment() {
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(1L))
                 .thenReturn(Optional.of(comment(1L, 10L, 3L, "댓글")));
 
@@ -209,6 +215,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void onlyReplyAuthorCanDeleteReply() {
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(2L))
                 .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
 
@@ -220,6 +227,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void rejectsReplyUnderDifferentParent() {
+        lockVisiblePost(10L);
         when(communityCommentRepository.findById(2L))
                 .thenReturn(Optional.of(reply(2L, 10L, 1L, 4L, "대댓글")));
 
@@ -231,6 +239,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void replyAuthorCanDeleteReply() {
+        lockVisiblePost(10L);
         CommunityComment reply = reply(2L, 10L, 1L, 4L, "대댓글");
         when(communityCommentRepository.findById(2L)).thenReturn(Optional.of(reply));
 
@@ -241,6 +250,7 @@ class CommunityCommentServiceTest {
 
     @Test
     void authorCanDeleteComment() {
+        lockVisiblePost(10L);
         CommunityComment comment = comment(1L, 10L, 3L, "댓글");
         when(communityCommentRepository.findById(1L)).thenReturn(Optional.of(comment));
 
@@ -260,6 +270,10 @@ class CommunityCommentServiceTest {
                 .content(content)
                 .createdAt(LocalDateTime.of(2026, 9, 15, 20, 0))
                 .build();
+    }
+
+    private void lockVisiblePost(Long id) {
+        when(communityPostRepository.lock(id)).thenReturn(Optional.of(CommunityPost.builder().build()));
     }
 
     private CommunityComment comment(Long id, Long postId, Long authorId, String content) {

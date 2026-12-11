@@ -33,6 +33,12 @@ public class ReportTargetResolver {
 
     Target reportable(TargetType type, Long id, Long reporter) {
         Target target = find(type, id).orElseThrow(this::missing);
+        Long postId = switch (type) {
+            case COMMUNITY_POST -> id;
+            case COMMUNITY_COMMENT -> target.containerId();
+            default -> null;
+        };
+        if (postId != null && !posts.existsByIdAndHiddenFalse(postId)) throw missing();
         if (type == TargetType.CHAT_MESSAGE) {
             try {
                 chat.visible(chat.room(target.containerId()), reporter, id);

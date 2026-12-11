@@ -24,4 +24,8 @@ public interface CommunityPostPhotoRepository extends JpaRepository<CommunityPos
     List<PhotoId> findIdsForPosts(@Param("postIds") Collection<Long> postIds);
 
     Optional<CommunityPostPhoto> findByIdAndPost_Id(Long id, Long postId);
+
+
+    @Query("select p from CommunityPostPhoto p where p.id = :id and p.post.id = :postId and p.post.hidden = false")
+    Optional<CommunityPostPhoto> findVisible(@Param("id") Long id, @Param("postId") Long postId);
 }

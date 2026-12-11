@@ -20,7 +20,7 @@ public class CommunityLikeService {
 
     @Transactional
     public void like(Long postId, Long userId) {
-        validatePostExists(postId);
+        lockVisiblePost(postId);
         if (communityLikeRepository.existsByPostIdAndUserId(postId, userId)) {
             throw new ResponseStatusException(CONFLICT, "이미 좋아요한 게시글입니다.");
         }
@@ -37,7 +37,7 @@ public class CommunityLikeService {
 
     @Transactional
     public void unlike(Long postId, Long userId) {
-        validatePostExists(postId);
+        lockVisiblePost(postId);
         if (communityLikeRepository.deleteByPostIdAndUserId(postId, userId) == 0) {
             throw new ResponseStatusException(NOT_FOUND, "좋아요 기록을 찾을 수 없습니다.");
         }
@@ -55,8 +55,13 @@ public class CommunityLikeService {
         return communityLikeRepository.existsByPostIdAndUserId(postId, userId);
     }
 
+    private void lockVisiblePost(Long postId) {
+        communityPostRepository.lock(postId).filter(post -> !post.isHidden())
+                .orElseThrow(CommunityPostService::missing);
+    }
+
     private void validatePostExists(Long postId) {
-        if (!communityPostRepository.existsById(postId)) {
+        if (!communityPostRepository.existsByIdAndHiddenFalse(postId)) {
             throw new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다.");
         }
     }

@@ -57,7 +57,7 @@ public class CommunityPostService {
 
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
-        var posts = communityPostRepository.findAllBy(BoardLimits.page(page, size));
+        var posts = communityPostRepository.findAllByHiddenFalse(BoardLimits.page(page, size));
         var nicknames = authors.nicknames(posts.stream().map(CommunityPost::getAuthorId));
         var urls = photos.urls(posts.stream().map(CommunityPost::getId).toList());
         return posts.stream().map(post -> Response.from(post,
@@ -67,7 +67,8 @@ public class CommunityPostService {
 
     @Transactional(readOnly = true)
     public Response findById(Long id) {
-        var post = getPost(id);
+        var post = communityPostRepository.findByIdAndHiddenFalse(id)
+                .orElseThrow(CommunityPostService::missing);
         return Response.from(post, authors.nickname(post.getAuthorId()), photos.urls(id));
     }
 
@@ -79,6 +80,7 @@ public class CommunityPostService {
     @Transactional
     public Response update(Long id, Long authorId, UpdateRequest request) {
         CommunityPost post = getOwnedPost(id, authorId);
+        if (post.isHidden()) throw missing();
         post.update(request.title().trim(), request.content().trim());
         return Response.from(post, authors.nickname(authorId), photos.urls(id));
     }
@@ -97,13 +99,12 @@ public class CommunityPostService {
         }
     }
 
-    private CommunityPost getPost(Long id) {
-        return communityPostRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다."));
+    static ResponseStatusException missing() {
+        return new ResponseStatusException(NOT_FOUND, "게시글을 찾을 수 없습니다.");
     }
 
     private CommunityPost getOwnedPost(Long id, Long authorId) {
-        CommunityPost post = getPost(id);
+        CommunityPost post = communityPostRepository.lock(id).orElseThrow(CommunityPostService::missing);
         if (!post.getAuthorId().equals(authorId)) {
             throw new ResponseStatusException(FORBIDDEN, "게시글 작성자만 수정하거나 삭제할 수 있습니다.");
         }
