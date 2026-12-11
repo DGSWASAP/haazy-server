@@ -55,6 +55,9 @@ google:
   client-id: ${GOOGLE_CLIENT_ID:}
 
 app:
+  info:
+    terms-url: ${APP_INFO_TERMS_URL:https://dgswasap.github.io/haazy-privacy/terms.html}
+    privacy-url: ${APP_INFO_PRIVACY_URL:https://dgswasap.github.io/haazy-privacy/}
   push:
     enabled: ${PUSH_ENABLED:false}
     project-id: ${PUSH_PROJECT_ID:}
