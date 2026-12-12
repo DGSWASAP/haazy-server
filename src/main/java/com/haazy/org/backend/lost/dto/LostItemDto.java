@@ -79,10 +79,10 @@ public final class LostItemDto {
             @NotNull @PastOrPresent
             @Schema(description = "발생 날짜", example = "2026-10-13", requiredMode = Schema.RequiredMode.REQUIRED)
             LocalDate occurredDate,
-            @Schema(description = "발생 시간", example = "15:30:00")
+            @Schema(description = "발생 시간. 생략 또는 null이면 기존 값이 지워집니다.", example = "15:30:00")
             LocalTime occurredTime,
             @Size(max = 1000)
-            @Schema(description = "물건의 특징", example = "모서리에 작은 흠집이 있습니다.")
+            @Schema(description = "물건의 특징. 생략, null 또는 공백만 입력하면 기존 값이 지워집니다.", example = "모서리에 작은 흠집이 있습니다.")
             String characteristics
     ) {
     }

@@ -64,7 +64,7 @@ public class LostItemController {
     }
 
     @GetMapping
-    @Operation(summary = "분실물·습득물 게시글 목록 조회", description = "createdAt·id 내림차순 배열을 반환합니다. page는 0부터, size는 기본 20·최대 100입니다. 다음 목록은 page를 1씩 늘려 조회합니다. 사진은 메타데이터만 포함하며 없으면 photos: []입니다. 사진 바이트는 각 url에서 Bearer 인증으로 조회합니다.")
+    @Operation(summary = "분실물·습득물 게시글 목록 조회", description = "createdAt·id 내림차순 배열을 반환합니다. page는 0부터, size는 기본 20·최대 100입니다. 같은 size로 page를 1씩 늘리고 배열 길이가 size보다 작으면 종료합니다. 사진은 메타데이터만 포함하며 없으면 photos: []입니다. 사진 바이트는 각 url에서 Bearer 인증으로 조회합니다.")
     @ApiResponse(responseCode = "200", description = "조회 완료",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = Response.class))))
     public List<Response> findAll(@RequestParam(defaultValue = "0") int page,
@@ -84,7 +84,7 @@ public class LostItemController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "분실물·습득물 게시글 수정", description = "작성자만 수정할 수 있습니다. COMPLETED·CLOSED 상태에서는 LOST/FOUND 유형을 변경할 수 없습니다. 같은 유형의 내용 수정과 사진 추가·삭제는 가능합니다.")
+    @Operation(summary = "분실물·습득물 게시글 수정", description = "작성자만 수정할 수 있습니다. occurredTime과 characteristics는 생략하거나 null로 보내면 기존 값이 지워집니다. COMPLETED·CLOSED 상태에서는 LOST/FOUND 유형을 변경할 수 없습니다. 같은 유형의 내용 수정과 사진 추가·삭제는 가능합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 완료",
                     content = @Content(schema = @Schema(implementation = Response.class))),
