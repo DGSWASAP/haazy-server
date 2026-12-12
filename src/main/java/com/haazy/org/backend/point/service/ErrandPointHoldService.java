@@ -12,7 +12,6 @@ import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +32,7 @@ public class ErrandPointHoldService {
     private final BlockService blocks;
     private final ErrandPointHoldRepository holds;
     private final PointTransactionRepository transactions;
+    private final PointLedgerClock ledgerClock;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reserve(Long errandId) {
@@ -90,7 +90,7 @@ public class ErrandPointHoldService {
         if (transactions.balance(errand.getRequesterId())
                 < holds.reservedByUser(errand.getRequesterId(), PointHoldState.RESERVED)) throw conflict();
         if (hold.getAmount() > 0) {
-            LocalDateTime now = LocalDateTime.now();
+            var now = ledgerClock.now();
             transactions.save(new PointTransaction(accounts.get(hold.getRequesterId()), -hold.getAmount(),
                     "심부름 보상 지급 #" + errandId, now, "errand:" + errandId + ":debit"));
             transactions.save(new PointTransaction(accounts.get(hold.getPerformerId()), hold.getAmount(),

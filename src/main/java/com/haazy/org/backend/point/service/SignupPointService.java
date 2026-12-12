@@ -9,9 +9,6 @@ import com.haazy.org.backend.point.entity.SignupPointGrant;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.point.repository.SignupPointGrantRepository;
 import com.haazy.org.backend.user.repository.UserRepository;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,6 +22,7 @@ public class SignupPointService {
     private final UserRepository users;
     private final PointTransactionRepository points;
     private final SignupPointGrantRepository grants;
+    private final PointLedgerClock ledgerClock;
 
     /** Only called after consuming the email verification token, in the signup transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -41,7 +39,7 @@ public class SignupPointService {
                     ? Status.ALREADY_PAID : Status.HISTORY_UNKNOWN);
         }
 
-        var now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        var now = ledgerClock.now();
         var transaction = points.saveAndFlush(new PointTransaction(user, SIGNUP_POINTS,
                 "학교 이메일 인증 가입 100P", now, "signup:" + emailHash));
         grants.saveAndFlush(SignupPointGrant.paid(emailHash, userId, transaction.getId(), now));
