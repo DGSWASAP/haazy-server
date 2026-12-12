@@ -36,6 +36,8 @@ public class SecurityConfig {
                                 .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                                 .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                "/auth/user/password-reset/send", "/auth/user/password-reset/confirm").permitAll()
                         .requestMatchers(
                                 "/api/info/public",
                                 "/account/index.html",
