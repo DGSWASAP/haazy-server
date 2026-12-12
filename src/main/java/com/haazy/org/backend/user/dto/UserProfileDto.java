@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 
 public final class UserProfileDto {
 
+    public static final String PASSWORD_PATTERN = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$";
     public static final String AVATAR_IDS_PATTERN = "default|star|heart|clover";
 
     private UserProfileDto() {
@@ -75,7 +76,7 @@ public final class UserProfileDto {
             @Schema(description = "새 비밀번호. 8~72자, UTF-8 72바이트 이하이며 영문·숫자·특수문자를 각각 포함해야 합니다.", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Size(min = 8, max = 72)
             @Pattern(
-                    regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
+                    regexp = PASSWORD_PATTERN,
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
             )
             String newPassword

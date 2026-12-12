@@ -391,6 +391,43 @@ class WithdrawalIntegrationTest {
     }
 
     @Test
+    void adminDeletionRemovesChatEmailAndPreservesThePeersHistory() throws Exception {
+        User target = user();
+        User peer = user();
+        String targetSession = bearer(sessions.issue(target).accessToken());
+        String peerSession = bearer(sessions.issue(peer).accessToken());
+        Long roomId = rooms.createRoom(
+                new ChatRoomDto.CreateRequest("대화", Set.of(peer.getEmail())), target.getId()).id();
+        var sent = chat.sendMessage(roomId, target.getId(),
+                new ChatMessageRequestDto(null, "보존할 메시지", UUID.randomUUID()));
+        var legacy = messages.save(ChatMessage.builder().chatRoomId(roomId)
+                .sender(target.getEmail().toUpperCase(Locale.ROOT)).content("이전 메시지")
+                .createdAt(LocalDateTime.now()).build());
+
+        mvc.perform(delete("/auth/admin/users/{email}", target.getEmail())
+                        .header("Authorization", adminBearer(users, jwt)))
+                .andExpect(status().isNoContent());
+
+        assertThat(users.findById(target.getId())).isEmpty();
+        var room = chatRooms.findById(roomId).orElseThrow();
+        String alias = room.getCreatorEmail();
+        assertThat(alias).startsWith("withdrawn-").endsWith("@deleted.invalid");
+        assertThat(room.getParticipants()).containsExactlyInAnyOrder(peer.getEmail(), alias);
+        assertThat(messages.findById(legacy.getId()).orElseThrow().getSender()).isEqualTo(alias);
+        mvc.perform(get("/api/users/me").header("Authorization", targetSession))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/chat/rooms/{id}", roomId).header("Authorization", peerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastMessage.id").value(sent.id()))
+                .andExpect(jsonPath("$.lastMessage.senderAvailable").value(false))
+                .andExpect(content().string(not(containsString(target.getEmail()))));
+        mvc.perform(get("/api/chat/rooms/{id}/messages", roomId).header("Authorization", peerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("보존할 메시지"))
+                .andExpect(jsonPath("$[0].senderId").value(target.getId()));
+    }
+
+    @Test
     void rollsBackForfeitureAndAccountChangesWhenAnonymizationFails() throws Exception {
         User user = user();
         String authorization = bearer(sessions.issue(user).accessToken());

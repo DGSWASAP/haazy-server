@@ -128,9 +128,13 @@ public class User {
         return withdrawnAt != null;
     }
 
+    public static String newWithdrawnEmail() {
+        return "withdrawn-" + UUID.randomUUID() + "@deleted.invalid";
+    }
+
     public void withdraw(Instant now) {
         withdrawnAt = now;
-        email = "withdrawn-" + UUID.randomUUID() + "@deleted.invalid";
+        email = newWithdrawnEmail();
         googleSubject = null;
         password = "";
         name = WITHDRAWN_NICKNAME;

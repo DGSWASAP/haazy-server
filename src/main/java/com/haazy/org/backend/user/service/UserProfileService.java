@@ -90,9 +90,14 @@ public class UserProfileService {
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
         }
-        user.changePassword(passwordEncoder.encode(request.newPassword()));
-        refreshSessions.deleteByUser_Id(userId);
-        events.publishEvent(new UserSecurityChanged(userId, user.getSecurityVersion()));
+        replacePassword(user, request.newPassword());
+    }
+
+    // Caller holds the active account lock inside the password-change transaction.
+    void replacePassword(User user, String newPassword) {
+        user.changePassword(passwordEncoder.encode(newPassword));
+        refreshSessions.deleteByUser_Id(user.getId());
+        events.publishEvent(new UserSecurityChanged(user.getId(), user.getSecurityVersion()));
     }
 
     private User findForUpdate(Long userId) {
