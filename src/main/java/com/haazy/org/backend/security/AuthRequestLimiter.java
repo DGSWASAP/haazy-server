@@ -57,6 +57,17 @@ public class AuthRequestLimiter {
         charge(Rule.LOGIN_IP_ACCOUNT, address + "/" + normalizedEmail);
     }
 
+    public boolean allowResetSend(HttpServletRequest request, String email) {
+        charge(Rule.RESET_SEND_IP, clientAddress(request));
+        charge(Rule.RESET_SEND_EMAIL, email);
+        return shared.fixedWindow("auth.password-reset.resend", email, 1, Duration.ofMinutes(1));
+    }
+
+    public void checkResetConfirm(HttpServletRequest request, String email) {
+        charge(Rule.RESET_CONFIRM_IP, clientAddress(request));
+        charge(Rule.RESET_CONFIRM_EMAIL, email);
+    }
+
     public void checkPasswordChange(HttpServletRequest request, long userId) {
         charge(Rule.CURRENT_PASSWORD_IP, clientAddress(request));
         charge(Rule.PASSWORD_CHANGE_USER, Long.toString(userId));
@@ -109,8 +120,12 @@ public class AuthRequestLimiter {
                 Collections.list(request.getHeaders("X-Real-IP")));
     }
 
-    // Keep the total capacity at 20,000 and isolate the high-cardinality login keys.
+    // Each purpose has its own bounded local bucket and shared DB quota.
     private enum Rule {
+        RESET_SEND_IP(30, 2_000),
+        RESET_SEND_EMAIL(5, 1_000),
+        RESET_CONFIRM_IP(60, 2_000),
+        RESET_CONFIRM_EMAIL(15, 1_000),
         EMAIL_SEND_IP(30, 2_000),
         EMAIL_CONFIRM_IP(60, 2_000),
         LOGIN_IP(60, 2_000),
