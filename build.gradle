@@ -14,7 +14,7 @@ ext['jackson-bom.version'] = '3.1.7'
 ext['log4j2.version'] = '2.25.5'
 ext['mariadb.version'] = '3.5.11'
 ext['spring-framework.version'] = '7.0.9'
-ext['tomcat.version'] = '11.0.25'
+ext['tomcat.version'] = '11.0.30'
 
 java {
     toolchain {

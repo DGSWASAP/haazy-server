@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.haazy.org.backend.chat.service.ChatAccountAnonymizer;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
@@ -38,6 +39,9 @@ class AdminUserServiceTest {
     @Mock
     private ApplicationEventPublisher events;
 
+    @Mock
+    private ChatAccountAnonymizer chat;
+
     private PasswordEncoder passwordEncoder;
     private AdminUserService adminUserService;
 
@@ -45,7 +49,7 @@ class AdminUserServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
         adminUserService = new AdminUserService(userRepository, passwordEncoder, events,
-                org.mockito.Mockito.mock(ErrandPointHoldRepository.class));
+                org.mockito.Mockito.mock(ErrandPointHoldRepository.class), chat);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.haazy.org.backend.user.service;
 
+import com.haazy.org.backend.chat.service.ChatAccountAnonymizer;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.dto.AdminUserDto.CreateRequest;
 import com.haazy.org.backend.user.dto.AdminUserDto.Response;
@@ -17,6 +18,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -27,6 +29,7 @@ public class AdminUserService {
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher events;
     private final ErrandPointHoldRepository pointHolds;
+    private final ChatAccountAnonymizer chat;
 
     @Transactional
     public Response create(CreateRequest request) {
@@ -81,7 +84,7 @@ public class AdminUserService {
         return Response.from(user);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(String email, Long adminId) {
         User user = findUserForUpdate(email);
 
@@ -93,6 +96,8 @@ public class AdminUserService {
             throw new BusinessException(ErrorCode.USER_HAS_RESERVED_POINTS);
         }
 
+        // As in withdrawal, read the latest room state under its lock after locking the account.
+        chat.anonymize(user.getId(), EmailNormalizer.normalize(user.getEmail()), User.newWithdrawnEmail());
         userRepository.delete(user);
         events.publishEvent(new UserSecurityChanged(user.getId(), Long.MAX_VALUE));
     }

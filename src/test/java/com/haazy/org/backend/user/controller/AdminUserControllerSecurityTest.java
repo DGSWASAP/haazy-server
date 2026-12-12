@@ -29,6 +29,7 @@ import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.security.UserSecurityChanged;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.chat.service.ChatAccountAnonymizer;
 import com.haazy.org.backend.user.service.AdminUserService;
 import jakarta.servlet.Filter;
 import java.time.LocalDateTime;
@@ -210,7 +211,8 @@ class AdminUserControllerSecurityTest {
         when(userRepository.findByEmailForUpdate(target.getEmail())).thenReturn(Optional.of(target));
         var events = mock(ApplicationEventPublisher.class);
         var service = new AdminUserService(userRepository, context.getBean(PasswordEncoder.class), events,
-                mock(com.haazy.org.backend.point.repository.ErrandPointHoldRepository.class));
+                mock(com.haazy.org.backend.point.repository.ErrandPointHoldRepository.class),
+                mock(ChatAccountAnonymizer.class));
         doAnswer(invocation -> {
             service.delete(invocation.getArgument(0), invocation.getArgument(1));
             return null;
