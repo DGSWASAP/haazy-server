@@ -7,8 +7,8 @@
 
 ## DB 마이그레이션
 
-- 신규 DB: 현재 엔티티로 스키마를 생성한 뒤 `docs/sql/email-verification.sql`만 적용합니다.
-  현재 스키마에는 `users.email`과 `google_subject`가 이미 포함됩니다.
+- 신규 DB는 [빈 MariaDB 설치 절차](docs/fresh-install.md)에 따라 현재 엔티티로 생성하고
+  카테고리를 별도로 초기화한 뒤 `validate`로 다시 기동합니다. 아래 기존 DB용 이관 SQL은 일괄 실행하지 않습니다.
 - 기존 DB: 아직 적용하지 않은 경우에만 `docs/sql/google-email-signup.sql`을 먼저 적용하고,
   `docs/sql/user-id-to-email.sql`, `docs/sql/email-verification.sql`
   순서로 적용합니다. 단발성 SQL은 이미 반영된 경우 건너뜁니다.
@@ -39,7 +39,7 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
 - 서버 시작 전에 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`을 환경변수로 설정합니다.
   JWT 키는 환경별로 새로 생성한 Base64 값(디코딩 후 최소 32바이트)을 사용합니다.
   이전 기본값이나 노출된 비밀값을 사용 중이면 배포 전에 교체합니다. JWT 키를 교체하면 기존 액세스 토큰이 무효화됩니다.
-- `JPA_DDL_AUTO=validate`인 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
+- 인증 변경이 적용되지 않은 기존 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
   `docs/sql/chat-history-access.sql`, `docs/sql/auth-session-cleanup.sql`을 순서대로 적용합니다. 마지막 스크립트는 앱을 중지한 상태에서 실행합니다.
   이번 버전 시작 전에는 `docs/sql/shared-security-rate-limits.sql`도 적용해야 합니다.
   비밀번호나 사용자 등급이 바뀌면 이전 액세스·리프레시 토큰이 무효화되고 활성 채팅 연결이 종료됩니다.
@@ -70,7 +70,7 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
 
 ## 채팅 배포와 연동
 
-- 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,
+- 아직 채팅 길이 변경을 반영하지 않은 기존 DB에는 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,
   메시지 본문은 1000자까지 저장하도록 컬럼 길이를 조정합니다.
 - 채팅 초대와 알림함이 포함된 서버를 시작하기 전에 기존 DB에
   [채팅 초대·알림함 마이그레이션](docs/sql/chat-invitations-inbox.sql)을 적용합니다.
