@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 public class GuideService {
   private final Guide terms, privacy, notices;
 
+  @Value("${app.info.terms-version:}")
+  private String termsVersion;
+
   public GuideService(
       @Value("${app.info.terms-url:}") String terms,
       @Value("${app.info.privacy-url:}") String privacy,
@@ -19,7 +22,8 @@ public class GuideService {
   }
 
   public PublicGuides publicGuides() {
-    return new PublicGuides(terms, privacy);
+    return new PublicGuides(terms, privacy, "CONFIGURED".equals(terms.status()) && termsVersion != null
+        && termsVersion.matches("[A-Za-z0-9._-]{1,64}") ? termsVersion : null);
   }
 
   public MemberGuides memberGuides() {

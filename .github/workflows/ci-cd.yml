@@ -57,6 +57,14 @@ jobs:
           docker exec -i -w /tmp/haazy-migrations "$DB_CONTAINER" sh -c \
             'exec mariadb --abort-source-on-error -uroot -p"$MARIADB_ROOT_PASSWORD"' < src/test/sql/chat-invitations-inbox.test.sql
 
+      - name: Verify the signup terms migration on MariaDB
+        if: github.event_name == 'pull_request'
+        env:
+          DB_CONTAINER: ${{ job.services.security-db.id }}
+        run: |
+          docker exec -i -w /tmp/haazy-migrations "$DB_CONTAINER" sh -c \
+            'exec mariadb --abort-source-on-error -uroot -p"$MARIADB_ROOT_PASSWORD"' < src/test/sql/signup-terms.test.sql
+
       - name: Run tests and build executable JAR
         env:
           SECURITY_TEST_DB_URL: jdbc:mariadb://127.0.0.1:${{ job.services.security-db.ports[3306] }}/haazy_security_ci

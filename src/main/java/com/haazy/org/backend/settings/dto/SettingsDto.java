@@ -58,7 +58,7 @@ public final class SettingsDto {
       @Schema(description = "CONFIGURED, UNCONFIGURED, INVALID_CONFIGURATION") String status,
       @Schema(nullable = true, description = "미설정·유효하지 않은 설정이면 null") String url) {}
 
-  public record PublicGuides(Guide terms, Guide privacy) {}
+  public record PublicGuides(Guide terms, Guide privacy, String termsVersion) {}
 
   public record MemberGuides(Guide notices) {}
 }

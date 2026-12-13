@@ -29,6 +29,7 @@ import com.haazy.org.backend.security.AuthRequestLimiter;
 import com.haazy.org.backend.security.AccessSessionValidator;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.settings.service.GuideService;
 import com.haazy.org.backend.user.service.UserService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,6 +169,7 @@ class UserControllerSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @Import({
+        GuideService.class,
             SecurityConfig.class,
             CorsConfig.class,
             JwtAuthenticationFilter.class,
