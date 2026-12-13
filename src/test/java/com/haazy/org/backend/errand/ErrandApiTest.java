@@ -109,7 +109,8 @@ class ErrandApiTest {
                 .thenReturn(new PageImpl<>(List.of(errand), org.springframework.data.domain.PageRequest.of(0, 20), 1));
         when(repository.findByRequesterId(eq(10L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(errand), org.springframework.data.domain.PageRequest.of(0, 20), 1));
         mvc.perform(get("/api/errands").param("keyword", " 편의점 ").param("categoryId", "1"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(1));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.number").value(0)).andExpect(jsonPath("$.last").value(true));
         mvc.perform(get("/api/errands/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].requesterId").value(10));
     }
@@ -232,12 +233,13 @@ class ErrandApiTest {
     }
 
     @Test
-    void explicitNullOrEmptyContentClearsItWithoutChangingTheReservedPoints() throws Exception {
+    void nullKeepsContentAndOnlyEmptyStringClearsItWithoutChangingReservedPoints() throws Exception {
         login(10L);
-        for (String json : List.of("{\"content\":null}", "{\"content\":\"\"}")) {
-            mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content(json))
-                    .andExpect(status().isNoContent());
-        }
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content("{\"content\":null}"))
+                .andExpect(status().isNoContent());
+        assertThat(errand.getContent()).isEqualTo("물을 사다 주세요");
+        mvc.perform(patch("/api/errands/1").contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"\"}"))
+                .andExpect(status().isNoContent());
         assertThat(errand.getContent()).isEmpty();
         assertThat(errand.getPrice()).isEqualTo(2000);
         verifyNoInteractions(pointHolds);

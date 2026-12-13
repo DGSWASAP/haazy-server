@@ -41,7 +41,8 @@ public class PointTransactionController {
 
             ### 응답
             내 포인트 거래를 최신순으로 반환합니다. `amount`가 양수면 적립, 음수면 차감입니다.
-            `description`은 거래 사유이고 `createdAt`은 거래 시각입니다. 내역이 없으면 `content`는 빈 배열입니다.
+            `description`은 거래 사유이고 `createdAt`은 오프셋 없는 거래 시각입니다. 새 거래는 한국 시각을 사용합니다.
+            과거 거래는 저장된 시각을 그대로 반환합니다. 내역이 없으면 `content`는 빈 배열입니다.
             """)
     @ApiResponse(responseCode = "200", description = "내 포인트 거래 내역과 페이지 정보 반환",
             content = @Content(mediaType = "application/json",

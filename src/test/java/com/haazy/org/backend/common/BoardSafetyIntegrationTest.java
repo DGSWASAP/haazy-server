@@ -104,6 +104,12 @@ class BoardSafetyIntegrationTest {
                 .andExpect(jsonPath("$[0].id").value(ids.get(4)));
         mvc.perform(get(path).header("Authorization", authorization).param("size", "100"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(25));
+        // Exactly five full arrays. Only the next request tells the client there are no more.
+        mvc.perform(get(path).header("Authorization", authorization).param("size", "5").param("page", "4"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(5)).andExpect(jsonPath("$[4].id").value(ids.get(0)));
+        mvc.perform(get(path).header("Authorization", authorization).param("size", "5").param("page", "5"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isArray()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(path).header("Authorization", authorization).param("page", "2"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }

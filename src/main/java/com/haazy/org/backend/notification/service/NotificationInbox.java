@@ -29,8 +29,11 @@ public class NotificationInbox {
         left join chat_rooms r on e.kind = 'CHAT_INVITATION' and r.id = e.context_id
         where e.recipient_id = :recipient and (
             (e.kind = 'CHAT_INVITATION' and r.id is not null and (e.invitation_status <> 'PENDING' or
-                exists (select 1 from chat_room_members m
-                        where m.chat_room_id = r.id and m.user_id = e.actor_id))) or
+                (e.expires_at > :now and exists (
+                    select 1 from chat_room_members m
+                    join users sender on sender.id = m.user_id and sender.withdrawn_at is null
+                    join users recipient on recipient.id = e.recipient_id and recipient.withdrawn_at is null
+                    where m.chat_room_id = r.id and m.user_id = e.actor_id)))) or
             (e.kind <> 'CHAT_INVITATION' and coalesce(p.push_enabled, true) = true and
                case when e.kind = 'CHAT_MESSAGE' then coalesce(p.chat_enabled, true)
                     else coalesce(p.errand_enabled, true) end = true)
@@ -76,9 +79,9 @@ public class NotificationInbox {
 
     @Transactional(readOnly = true)
     public Page page(Long recipient, int page, int size) {
-        var since = clock.instant().minus(BADGE_WINDOW);
+        var now = clock.instant();
         var args = Map.of("recipient", recipient, "limit", size + 1, "offset", (long) page * size,
-                "since", utcParameter(since));
+                "now", utcParameter(now), "since", utcParameter(now.minus(BADGE_WINDOW)));
         String rows = page == 0 ? FIRST_PAGE_ROWS : ALL_ROWS;
         var content = jdbc.query("select * from (" + rows + ") inbox"
                         + " order by created_at desc, source desc, id desc limit :limit offset :offset",

@@ -229,7 +229,7 @@ public class ErrandController {
             ### 사용 방법
             본인이 작성한 MATCHING 상태의 글만 수정할 수 있습니다.
             변경할 필드만 보내면 됩니다. 생략한 categoryId·title·content·price는 기존 값을 유지합니다.
-            content는 null 또는 빈 문자열로 보내면 비웁니다. categoryId·title·price의 명시적 null은 허용하지 않습니다.
+            content는 null이면 유지하고 빈 문자열이면 비웁니다. categoryId·title·price의 명시적 null은 허용하지 않습니다.
             보상 포인트가 바뀌면 보관액도 함께 조정합니다. 과거 보관 기록 없는 글은 이때 보관합니다.
             사용 가능액이 부족하면 글과 기존 보관액을 모두 유지합니다.
 

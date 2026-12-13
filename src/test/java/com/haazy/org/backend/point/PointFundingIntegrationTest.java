@@ -1,6 +1,7 @@
 package com.haazy.org.backend.point;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -17,15 +18,22 @@ import com.haazy.org.backend.point.entity.PointHoldState;
 import com.haazy.org.backend.point.entity.PointTransaction;
 import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
 import com.haazy.org.backend.point.repository.PointTransactionRepository;
+import com.haazy.org.backend.point.repository.SignupPointGrantRepository;
+import com.haazy.org.backend.point.repository.WithdrawalPointReceiptRepository;
 import com.haazy.org.backend.point.service.AdminPointService;
 import com.haazy.org.backend.point.service.ErrandPointHoldService;
 import com.haazy.org.backend.point.service.PointSummaryService;
+import com.haazy.org.backend.point.service.SignupPointEmailKey;
+import com.haazy.org.backend.point.service.SignupPointService;
+import com.haazy.org.backend.point.service.WithdrawalPointService;
 import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +50,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -62,6 +71,11 @@ class PointFundingIntegrationTest {
     @Autowired ErrandService errandsService;
     @Autowired ErrandPointHoldService funding;
     @Autowired AdminPointService adminPoints;
+    @Autowired SignupPointService signupPoints;
+    @Autowired SignupPointGrantRepository grants;
+    @Autowired WithdrawalPointService withdrawalPoints;
+    @Autowired WithdrawalPointReceiptRepository receipts;
+    @MockitoSpyBean Clock clock;
     @Autowired PointSummaryService summaries;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
@@ -77,6 +91,63 @@ class PointFundingIntegrationTest {
         if (jdbc.queryForObject("select count(*) from categories where id=1", Long.class) == 0) {
             jdbc.update("insert into categories(id,name,type) values(1,'심부름','ERRAND')");
         }
+    }
+
+    @Test
+    void newEntriesShareSeoulWallTimeAcrossMidnightAndKeepTheClientPageContract() throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        owner = users.saveAndFlush(User.builder().email("signup-" + UUID.randomUUID() + "@dgsw.hs.kr")
+                .name("테스트").nickname("테스트").password("unused").grade(UserGrade.BRONZE).build());
+        var admin = user(UserGrade.ADMIN);
+        doReturn(Instant.parse("2026-12-12T14:59:59.123456789Z")).when(clock).instant();
+        tx.executeWithoutResult(status -> signupPoints.awardForVerifiedSignup(owner.getId()));
+        var grant = grants.findById(SignupPointEmailKey.of(owner.getEmail())).orElseThrow();
+        assertThat(grant.getAwardedAt()).isEqualTo("2026-12-12T23:59:59.123456");
+
+        doReturn(Instant.parse("2026-12-12T15:00:00Z")).when(clock).instant();
+        Long errand = create(40);
+        funding.assignPerformer(errand, performer.getId());
+        funding.settle(errand);
+        assertThat(ledger.findByReferenceKey("errand:" + errand + ":credit").orElseThrow().getCreatedAt())
+                .isEqualTo("2026-12-13T00:00:00");
+        assertThat(ledger.balance(performer.getId())).isEqualTo(40);
+
+        // Same microsecond, so the later ID must come first even across a page boundary.
+        UUID key = UUID.randomUUID();
+        adminPoints.charge(admin.getId(), owner.getId(), 5, key);
+        adminPoints.charge(admin.getId(), owner.getId(), 5, key);
+        assertThat(ledger.balance(owner.getId())).isEqualTo(65);
+        String path = "/api/points/me/transactions";
+        mvc.perform(auth(get(path).param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.content[0].amount").value(5))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-12-13T00:00:00"))
+                .andExpect(jsonPath("$.last").value(false));
+        mvc.perform(auth(get(path).param("page", "1").param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].amount").value(-40))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-12-13T00:00:00"));
+        mvc.perform(auth(get(path).param("page", "2").param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].amount").value(100))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-12-12T23:59:59.123456"))
+                .andExpect(jsonPath("$.last").value(true));
+
+        doReturn(Instant.parse("2026-12-12T15:01:02Z")).when(clock).instant();
+        tx.executeWithoutResult(status -> withdrawalPoints.recordForfeiture(owner.getId(), 65));
+        var debit = ledger.findByReferenceKey("withdrawal:" + owner.getId()).orElseThrow();
+        assertThat(debit.getCreatedAt()).isEqualTo("2026-12-13T00:01:02");
+        assertThat(receipts.findById(owner.getId()).orElseThrow().getCreatedAt()).isEqualTo(debit.getCreatedAt());
+        assertThat(ledger.balance(owner.getId())).isZero();
+    }
+
+    @Test
+    void historyReturnsPreviouslyStoredWallTimeUnchanged() throws Exception {
+        var recorded = LocalDateTime.parse("2026-08-03T08:10:15");
+        ledger.saveAndFlush(new PointTransaction(owner, 10, "이전 적립", recorded));
+        mvc.perform(auth(get("/api/points/me/transactions")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-08-03T08:10:15"))
+                .andExpect(jsonPath("$.last").value(true));
     }
 
     @Test

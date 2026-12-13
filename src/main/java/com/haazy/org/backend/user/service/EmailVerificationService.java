@@ -29,7 +29,7 @@ public class EmailVerificationService {
     private static final int CODE_VALID_MINUTES = 1;
     private static final int TOKEN_VALID_MINUTES = 15;
     private static final int MAX_ATTEMPTS = 5;
-    private static final int RESEND_SECONDS = 60;
+    static final int RESEND_SECONDS = 60;
     private static final String DUMMY_CODE_HASH = new BCryptPasswordEncoder().encode("000000");
     private static final SecureRandom RANDOM = new SecureRandom();
 

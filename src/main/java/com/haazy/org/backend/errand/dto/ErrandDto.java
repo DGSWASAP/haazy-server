@@ -41,7 +41,7 @@ public class ErrandDto {
     private String title;
 
     @Size(max = BoardLimits.MAX_CONTENT_LENGTH, message = "내용은 10,000자 이하여야 합니다.")
-    @Schema(description = "일 상세 내용(최대 10,000자). 수정 시 생략하면 유지, null 또는 빈 문자열로 비움", example = "기숙사 입구에서 받을게요.")
+    @Schema(description = "일 상세 내용(최대 10,000자). 수정 시 생략 또는 null이면 유지, 빈 문자열이면 비움", example = "기숙사 입구에서 받을게요.")
     private String content;
 
     @JsonIgnore

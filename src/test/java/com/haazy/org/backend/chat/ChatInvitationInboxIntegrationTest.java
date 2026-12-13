@@ -24,10 +24,13 @@ import com.haazy.org.backend.notification.entity.Notification.InvitationStatus;
 import com.haazy.org.backend.notification.entity.PushTypes.Kind;
 import com.haazy.org.backend.notification.repository.NotificationRepository;
 import com.haazy.org.backend.notification.service.NotificationInbox;
+import com.haazy.org.backend.security.JwtPrincipal;
 import com.haazy.org.backend.security.JwtProvider;
+import com.haazy.org.backend.user.dto.WithdrawalDto.ConfirmRequest;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.user.service.WithdrawalService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +55,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:chat-inbox;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        // H2 compares its TIMESTAMP WITH TIME ZONE to JDBC wall times in the session zone.
+        // Match the UTC DATETIME values used by the MariaDB inbox, independent of JVM timezone.
+        "spring.datasource.url=jdbc:h2:mem:chat-inbox;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000;TIME ZONE=UTC",
         "spring.datasource.hikari.transaction-isolation=TRANSACTION_REPEATABLE_READ"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -65,6 +70,7 @@ class ChatInvitationInboxIntegrationTest {
     @Autowired ChatInvitationService invites;
     @Autowired NotificationInbox inbox;
     @Autowired NotificationRepository notifications;
+    @Autowired WithdrawalService withdrawals;
     @Autowired NoticeRepository notices;
     @Autowired JwtProvider jwt;
     @Autowired ChatService chat;
@@ -198,6 +204,118 @@ class ChatInvitationInboxIntegrationTest {
         assertThat(invites.pending(room.id(), peer.getId())).isEmpty();
         assertThat(inbox.page(recipient.getId(), 0, 20).content()).isEmpty();
         mvc.perform(auth(get("/api/chat/invitations/" + invite.id()), recipient)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void expirationEndsPendingOnBothSidesAndAllowsAFreshInvitation() throws Exception {
+        var owner = user("초대자");
+        var member = user("참여자");
+        var recipient = user("초대 대상");
+        var room = group(owner, member);
+        var invite = invites.invite(room, owner.getId(), recipient.getId());
+        var expiry = notifications.findById(invite.id()).orElseThrow().getExpiresAt();
+        doReturn(expiry.minusNanos(1_000)).when(clock).instant();
+        assertThat(invites.pending(room, member.getId())).hasSize(1);
+        assertThat(invites.invite(room, member.getId(), recipient.getId()).id()).isEqualTo(invite.id());
+        assertThat(inbox.page(recipient.getId(), 0, 20).content()).hasSize(1);
+        assertThat(notifications.isPendingInvitation(invite.id(), clock.instant())).isTrue();
+
+        doReturn(expiry).when(clock).instant();
+        assertUnavailable(invite.id(), room, member, recipient);
+        mvc.perform(auth(get("/api/chat/invitations/" + invite.id()), recipient))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CHAT_INVITATION_NOT_FOUND"));
+        var next = invites.invite(room, member.getId(), recipient.getId());
+        assertThat(next.id()).isNotEqualTo(invite.id());
+        assertThat(inbox.page(recipient.getId(), 0, 20).content())
+                .extracting(NotificationInbox.Entry::id).containsExactly(next.id());
+        assertThat(invites.decide(next.id(), recipient.getId(), InvitationStatus.ACCEPTED).status())
+                .isEqualTo(InvitationStatus.ACCEPTED);
+    }
+
+    @Test
+    void invitationExpiringDuringTheRoomLockIsNotAccepted() {
+        var sender = user("초대자");
+        var member = user("참여자");
+        var recipient = user("초대 대상");
+        var room = group(sender, member);
+        var invitation = invites.invite(room, sender.getId(), recipient.getId());
+        var expiry = notifications.findById(invitation.id()).orElseThrow().getExpiresAt();
+        doReturn(expiry.minusSeconds(1)).when(clock).instant();
+        doAnswer(call -> {
+            var locked = call.callRealMethod();
+            doReturn(expiry).when(clock).instant();
+            return locked;
+        }).when(access).locked(room);
+        assertThatThrownBy(() -> invites.decide(invitation.id(), recipient.getId(), InvitationStatus.ACCEPTED))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_INVITATION_NOT_FOUND));
+        assertThat(rooms.getRoom(room, member.getId()).participantIds()).doesNotContain(recipient.getId());
+    }
+
+    @Test
+    void withdrawalPreservesHistoricalMembershipButDoesNotBlockANewInvitation() {
+        var sender = user("초대자");
+        var member = user("참여자");
+        var recipient = user("초대 대상");
+        var room = group(sender, member);
+        var stale = invites.invite(room, sender.getId(), recipient.getId());
+        withdraw(sender);
+        assertThat(rooms.getRoom(room, member.getId()).participantIds()).contains(sender.getId());
+        assertUnavailable(stale.id(), room, member, recipient);
+        var replacement = invites.invite(room, member.getId(), recipient.getId());
+        assertThat(replacement.id()).isNotEqualTo(stale.id());
+        assertThat(invites.pending(room, member.getId())).hasSize(1);
+        withdraw(recipient);
+        assertThat(invites.pending(room, member.getId())).isEmpty();
+        assertThat(notifications.isPendingInvitation(replacement.id(), clock.instant())).isFalse();
+    }
+
+    @Test
+    void completedDecisionsKeepTheirPreviewsAndReceiptsAfterExpiry() {
+        var owner = user("초대자");
+        var room = group(owner, user("참여자"));
+        var accepted = user("수락자");
+        var declined = user("거절자");
+        var first = invites.invite(room, owner.getId(), accepted.getId());
+        var second = invites.invite(room, owner.getId(), declined.getId());
+        var accept = invites.decide(first.id(), accepted.getId(), InvitationStatus.ACCEPTED);
+        var decline = invites.decide(second.id(), declined.getId(), InvitationStatus.DECLINED);
+        var expiry = notifications.findById(second.id()).orElseThrow().getExpiresAt();
+        doReturn(expiry.plusSeconds(1)).when(clock).instant();
+        assertThat(invites.preview(first.id(), accepted.getId()).members()).hasSize(4);
+        assertThat(invites.preview(second.id(), declined.getId()).members()).isEmpty();
+        assertThat(invites.decide(first.id(), accepted.getId(), InvitationStatus.ACCEPTED)).isEqualTo(accept);
+        assertThat(invites.decide(second.id(), declined.getId(), InvitationStatus.DECLINED)).isEqualTo(decline);
+        assertThat(inbox.page(accepted.getId(), 0, 20).content().getFirst().invitationStatus())
+                .isEqualTo(InvitationStatus.ACCEPTED);
+        assertThat(inbox.page(declined.getId(), 0, 20).content().getFirst().invitationStatus())
+                .isEqualTo(InvitationStatus.DECLINED);
+    }
+
+    private Long group(User owner, User member) {
+        return rooms.createRoomByIds(new CreateByIdsRequest("그룹", Set.of(member.getId(), user("동료").getId())),
+                owner.getId()).id();
+    }
+
+    private void withdraw(User member) {
+        var principal = new JwtPrincipal(member.getId(), member.getEmail(), member.getGrade().name());
+        withdrawals.confirm(principal, new ConfirmRequest(true, withdrawals.preview(principal).confirmationToken()));
+    }
+
+    private void assertUnavailable(Long id, Long room, User member, User recipient) {
+        assertThat(invites.pending(room, member.getId())).isEmpty();
+        assertThat(notifications.isPendingInvitation(id, clock.instant())).isFalse();
+        var page = inbox.page(recipient.getId(), 0, 20);
+        assertThat(page.content()).isEmpty();
+        assertThat(page.newUntil()).isNull();
+        assertThatThrownBy(() -> invites.preview(id, recipient.getId()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_INVITATION_NOT_FOUND));
+        assertThatThrownBy(() -> invites.decide(id, recipient.getId(), InvitationStatus.ACCEPTED))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHAT_INVITATION_NOT_FOUND));
+        assertThat(rooms.getRoom(room, member.getId()).participantIds()).doesNotContain(recipient.getId());
     }
 
     @Test

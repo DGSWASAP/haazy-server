@@ -7,9 +7,6 @@ import com.haazy.org.backend.point.repository.PointTransactionRepository;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +19,7 @@ public class AdminPointService {
 
     private final UserRepository users;
     private final PointTransactionRepository transactions;
+    private final PointLedgerClock ledgerClock;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void charge(long adminId, long userId, int amount, UUID requestId) {
@@ -46,7 +44,7 @@ public class AdminPointService {
         if (amount <= 0 || transactions.balance(userId) > Long.MAX_VALUE - amount) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
-        var now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        var now = ledgerClock.now();
         transactions.save(new PointTransaction(recipient, amount, "관리자 포인트 충전", now, key));
     }
 
