@@ -39,8 +39,13 @@ public class UserDto {
             @Schema(description = "이름. 공백만 입력할 수 없으며 최대 30자입니다.", example = "홍길동", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Size(max = 30) String name,
             @Schema(description = "닉네임. 공백만 입력할 수 없으며 최대 30자입니다.", example = "길동", requiredMode = Schema.RequiredMode.REQUIRED)
-            @NotBlank @Size(max = 30) String nickname
+            @NotBlank @Size(max = 30) String nickname,
+            @Size(max = 64) String termsVersion
     ) {
+        public SignupRequest(String email, String emailVerificationToken, String password, String name, String nickname) {
+            this(email, emailVerificationToken, password, name, nickname, null);
+        }
+
     }
 
     public record EmailVerificationSendRequest(

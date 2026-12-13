@@ -1,0 +1,11 @@
+-- MariaDB. Apply before starting the backend version that maps these columns.
+-- One-time migration. Run this check before applying the ALTER:
+-- SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, DATETIME_PRECISION, IS_NULLABLE
+-- FROM information_schema.COLUMNS
+-- WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+--   AND COLUMN_NAME IN ('accepted_terms_version', 'terms_accepted_at');
+-- Zero rows: apply the ALTER once. Both exact definitions: already applied, skip the ALTER.
+-- Expected: accepted_terms_version VARCHAR(64) NULL and terms_accepted_at TIMESTAMP(6) NULL.
+-- Partial or mismatched definitions: stop and reconcile the schema before deploying.
+-- Repeat the metadata check after the ALTER. Leave existing consent values unset.
+ALTER TABLE users ADD COLUMN accepted_terms_version VARCHAR(64), ADD COLUMN terms_accepted_at TIMESTAMP(6) NULL;

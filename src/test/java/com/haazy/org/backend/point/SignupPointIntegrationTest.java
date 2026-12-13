@@ -45,7 +45,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:signup-points;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000")
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:signup-points;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "app.info.terms-url=https://example.invalid/terms#child-safety",
+        "app.info.terms-version=test-v2"
+})
 @AutoConfigureMockMvc
 class SignupPointIntegrationTest {
     @Autowired MockMvc mvc;
@@ -59,6 +63,25 @@ class SignupPointIntegrationTest {
     @Autowired JwtProvider jwt;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
+
+    @Test
+    void recordsTheCurrentPolicyAndRejectsMissingOrStaleAgreementBeforeConsumingToken() throws Exception {
+        String email = email();
+        String token = verified(email);
+        String withoutTerms = body(email, token).replace(",\"termsVersion\":\"test-v2\"", "");
+        mvc.perform(post("/auth/user/signup").contentType(MediaType.APPLICATION_JSON)
+                .content(withoutTerms)).andExpect(status().isBadRequest());
+        mvc.perform(post("/auth/user/signup").contentType(MediaType.APPLICATION_JSON)
+                .content(withoutTerms.replaceFirst("}", ",\"termsVersion\":\"old\"}")))
+                .andExpect(status().isBadRequest());
+        assertThat(users.findByEmail(email)).isEmpty();
+        mvc.perform(post("/auth/user/signup").contentType(MediaType.APPLICATION_JSON)
+                .content(body(email, token)))
+                .andExpect(status().isCreated());
+        User saved = users.findByEmail(email).orElseThrow();
+        assertThat(saved.getAcceptedTermsVersion()).isEqualTo("test-v2");
+        assertThat(saved.getTermsAcceptedAt()).isNotNull();
+    }
 
     @Test
     void verifiedSignupCreatesOneHundredSpendablePointsAndMatchingGrant() throws Exception {
@@ -313,7 +336,7 @@ class SignupPointIntegrationTest {
 
     String body(String email, String token) {
         return "{\"email\":\"" + email + "\",\"emailVerificationToken\":\"" + token
-                + "\",\"password\":\"Password1!\",\"name\":\"학생\",\"nickname\":\"학생\"}";
+                + "\",\"password\":\"Password1!\",\"name\":\"학생\",\"nickname\":\"학생\",\"termsVersion\":\"test-v2\"}";
     }
 
     TransactionTemplate transaction() {

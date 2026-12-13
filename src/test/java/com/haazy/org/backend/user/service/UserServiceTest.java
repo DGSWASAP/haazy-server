@@ -60,13 +60,38 @@ class UserServiceTest {
         passwordEncoder = new BCryptPasswordEncoder();
         userService = new UserService(userRepository, passwordEncoder,
                 googleEmailVerifier, emailVerificationService, refreshSessionService, signupPoints);
+        var guides = new com.haazy.org.backend.settings.service.GuideService(
+                "https://example.invalid/terms#child-safety", "", "");
+        org.springframework.test.util.ReflectionTestUtils.setField(guides, "termsVersion", "test-v2");
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "guideService", guides);
+    }
+
+    @Test
+    void legacySignupWithCompatibilityEnabledStoresNoAgreement() {
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "allowLegacyWithoutTerms", true);
+        String email = "legacy@dgsw.hs.kr";
+        when(emailVerificationService.normalize(email)).thenReturn(email);
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 9L);
+            return user;
+        });
+        when(signupPoints.awardForVerifiedSignup(9L))
+                .thenReturn(new SignupPointResult(100, SignupPointResult.Status.PAID));
+
+        userService.signup(new SignupRequest(email, "token", "Password1!", "이름", "별명"));
+
+        var captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(captor.capture());
+        assertThat(captor.getValue().getAcceptedTermsVersion()).isNull();
+        assertThat(captor.getValue().getTermsAcceptedAt()).isNull();
     }
 
     @Test
     void signupEncryptsPasswordAndUsesDefaultGrade() {
         String password = "Pass1!" + "한".repeat(22);
         SignupRequest request = new SignupRequest(
-                "haazy@dgsw.hs.kr", "verification-token", password, "\u2003홍길동 ", " 길동\u2003");
+                "haazy@dgsw.hs.kr", "verification-token", password, "\u2003홍길동 ", " 길동\u2003", "test-v2");
         when(emailVerificationService.normalize("haazy@dgsw.hs.kr")).thenReturn("haazy@dgsw.hs.kr");
         when(userRepository.existsByEmail("haazy@dgsw.hs.kr")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class)))
@@ -108,13 +133,13 @@ class UserServiceTest {
         org.mockito.Mockito.doThrow(failure).when(signupPoints).awardForVerifiedSignup(8L);
 
         assertThatThrownBy(() -> userService.signup(new SignupRequest(
-                "new@dgsw.hs.kr", "token", "Password1!", "이름", "별명"))).isSameAs(failure);
+                "new@dgsw.hs.kr", "token", "Password1!", "이름", "별명", "test-v2"))).isSameAs(failure);
     }
 
     @Test
     void signupRejectsPasswordLongerThan72Utf8Bytes() {
         for (String password : List.of("Password1!" + "한".repeat(21), "Password1!" + "😀".repeat(16))) {
-            var request = new SignupRequest("haazy@dgsw.hs.kr", "verification-token", password, "이름", "별명");
+            var request = new SignupRequest("haazy@dgsw.hs.kr", "verification-token", password, "이름", "별명", "test-v2");
 
             assertThatThrownBy(() -> userService.signup(request))
                     .isInstanceOfSatisfying(BusinessException.class,
@@ -127,7 +152,7 @@ class UserServiceTest {
     void signupRejectsDuplicateEmail() {
         String password = "Pass1!" + "한".repeat(22);
         SignupRequest request = new SignupRequest(
-                "haazy@gmail.com", "verification-token", password, " 홍길동 ", " 길동 ");
+                "haazy@gmail.com", "verification-token", password, " 홍길동 ", " 길동 ", "test-v2");
         when(emailVerificationService.normalize("haazy@gmail.com")).thenReturn("haazy@gmail.com");
         when(userRepository.existsByEmail("haazy@gmail.com")).thenReturn(true);
 
@@ -144,7 +169,7 @@ class UserServiceTest {
         org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.EMAIL_VERIFICATION_REQUIRED))
                 .when(emailVerificationService).consume("haazy@gmail.com", "bad-token");
         assertThatThrownBy(() -> userService.signup(
-                new SignupRequest("haazy@gmail.com", "bad-token", "Password1!", "이름", "별명")))
+                new SignupRequest("haazy@gmail.com", "bad-token", "Password1!", "이름", "별명", "test-v2")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_VERIFICATION_REQUIRED));
         verify(userRepository, never()).saveAndFlush(any());
@@ -166,7 +191,7 @@ class UserServiceTest {
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate"));
         assertThatThrownBy(() -> userService.signup(
-                new SignupRequest("new@gmail.com", "token", "Password1!", "이름", "별명")))
+                new SignupRequest("new@gmail.com", "token", "Password1!", "이름", "별명", "test-v2")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_EMAIL));
     }

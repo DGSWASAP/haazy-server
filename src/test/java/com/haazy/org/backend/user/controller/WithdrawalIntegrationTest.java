@@ -74,8 +74,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 @SpringBootTest(
-        properties =
-                "spring.datasource.url=jdbc:h2:mem:withdrawal;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000")
+        properties = {
+            "spring.datasource.url=jdbc:h2:mem:withdrawal;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+            "app.info.terms-url=https://example.invalid/terms#child-safety",
+            "app.info.terms-version=test-v2"
+        })
 @AutoConfigureMockMvc
 class WithdrawalIntegrationTest {
 
@@ -560,7 +563,7 @@ class WithdrawalIntegrationTest {
                         .content(
                                 """
 {"email":"%s","emailVerificationToken":"%s","password":"Password1!",
- "name":"이름","nickname":"닉네임"}
+ "name":"이름","nickname":"닉네임","termsVersion":"test-v2"}
 """
                                         .formatted(email, token)));
     }

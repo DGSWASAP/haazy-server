@@ -37,6 +37,12 @@ public class UserService {
     private final RefreshSessionService refreshSessionService;
     private final SignupPointService signupPoints;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.haazy.org.backend.settings.service.GuideService guideService;
+
+    @org.springframework.beans.factory.annotation.Value("${app.signup.allow-legacy-without-terms:false}")
+    private boolean allowLegacyWithoutTerms;
+
     public void sendEmailVerification(EmailVerificationSendRequest request) {
         String email = emailVerificationService.normalize(request.email());
         emailVerificationService.send(email);
@@ -53,6 +59,11 @@ public class UserService {
         if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
+        String acceptedVersion = request.termsVersion();
+        if (acceptedVersion == null ? !allowLegacyWithoutTerms
+                : acceptedVersion.isBlank() || !acceptedVersion.equals(guideService.publicGuides().termsVersion())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
         String email = emailVerificationService.normalize(request.email());
         emailVerificationService.consume(email, request.emailVerificationToken());
         if (userRepository.existsByEmail(email)) {
@@ -64,6 +75,8 @@ public class UserService {
                 .password(passwordEncoder.encode(request.password()))
                 .name(request.name().strip())
                 .nickname(request.nickname().strip())
+                .acceptedTermsVersion(acceptedVersion)
+                .termsAcceptedAt(acceptedVersion == null ? null : java.time.Instant.now())
                 .grade(DEFAULT_GRADE)
                 .build();
 
