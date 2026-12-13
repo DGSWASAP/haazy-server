@@ -28,7 +28,10 @@ targetType은 USER, COMMUNITY_POST, COMMUNITY_COMMENT, ERRAND, LOST_ITEM, CHAT_M
 
 채팅 신고는 신고자가 해당 메시지를 볼 수 있어야 한다. 초대 전 메시지, 다른 대화의 메시지, 사라진 대상은 404 REPORT_TARGET_NOT_FOUND다. 타인의 신고 상세는 404 REPORT_NOT_FOUND로 응답한다. 관리자 상세는 해당 신고 대상의 텍스트를 최대 500자로 표시하며, 대상이 삭제되면 available이 false다. 신고 테이블은 식별자, 제출한 사유와 처리 이력을 보관한다.
 
-처리 상태는 PENDING에서 RESOLVED 또는 DISMISSED로 바뀐다. 관리자는 아래 형태로 처리한다.
+처리 상태는 `PENDING`에서 `RESOLVED` 또는 `DISMISSED`로 바뀐다. 상태 없이 메모만 보내거나
+`PENDING`과 함께 보내면 `400 VALIDATION_FAILED`이며 메모와 처리 이력을 저장하지 않는다.
+`resolutionNote`는 선택 항목이다. 앞뒤 공백을 제거하기 전 최대 1,000자이며, 처리할 때 앞뒤 공백을
+제거하고 생략 또는 `null`이면 빈 문자열로 기록한다. 관리자는 아래 형태로 처리한다.
 
 ~~~json
 {"status":"RESOLVED","resolutionNote":"대상을 확인하고 처리를 완료했습니다."}

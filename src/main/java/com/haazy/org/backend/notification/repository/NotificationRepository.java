@@ -14,7 +14,24 @@ import java.util.Optional;
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
     Optional<Notification> findByEventKeyAndRecipientId(String eventKey, Long recipientId);
 
-    Optional<InvitationLocation> findByIdAndRecipientIdAndInvitationStatusIsNotNull(Long id, Long recipientId);
+    // A withdrawn account can remain in the room's historical member map.
+    // Keep the native inbox query in sync with these pending-only conditions.
+    String CURRENT_PENDING = """
+            n.invitationStatus = PENDING and n.expiresAt > :now
+            and exists (select 1 from User sender where sender.id = n.actorId and sender.withdrawnAt is null)
+            and exists (select 1 from User recipient where recipient.id = n.recipientId and recipient.withdrawnAt is null)
+            and exists (select 1 from ChatRoom room join room.members m
+                        where room.id = n.contextId and key(m) = n.actorId)
+            """;
+
+    // A completed invitation remains readable and its original decision can be retried.
+    @Query("""
+            select n.contextId as contextId, n.actorId as actorId, n.invitationStatus as invitationStatus
+            from Notification n where n.id = :id and n.recipientId = :recipientId
+            and (n.invitationStatus <> PENDING or (
+            """ + CURRENT_PENDING + "))")
+    Optional<InvitationLocation> findInvitation(@Param("id") Long id, @Param("recipientId") Long recipientId,
+                                                @Param("now") Instant now);
 
     interface InvitationLocation {
         Long getContextId();
@@ -22,11 +39,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         InvitationStatus getInvitationStatus();
     }
 
-    List<Notification> findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
-            Long contextId, Long recipientId, InvitationStatus status, Instant now);
+    @Query("""
+            select n from Notification n where n.contextId = :roomId
+            and (:recipientId is null or n.recipientId = :recipientId) and
+            """ + CURRENT_PENDING + " order by n.id")
+    List<Notification> findPendingInvitations(@Param("roomId") Long roomId, @Param("recipientId") Long recipientId,
+                                               @Param("now") Instant now);
 
-    List<Notification> findByContextIdAndInvitationStatusAndExpiresAtAfter(
-            Long contextId, InvitationStatus status, Instant now);
+    @Query("select count(n) > 0 from Notification n where n.id = :id and " + CURRENT_PENDING)
+    boolean isPendingInvitation(@Param("id") Long id, @Param("now") Instant now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select n from Notification n where n.id = :id and n.recipientId = :recipientId and n.invitationStatus is not null")

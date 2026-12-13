@@ -7,8 +7,8 @@
 
 ## DB 마이그레이션
 
-- 신규 DB: 현재 엔티티로 스키마를 생성한 뒤 `docs/sql/email-verification.sql`만 적용합니다.
-  현재 스키마에는 `users.email`과 `google_subject`가 이미 포함됩니다.
+- 신규 DB는 [빈 MariaDB 설치 절차](docs/fresh-install.md)에 따라 현재 엔티티로 생성하고
+  카테고리를 별도로 초기화한 뒤 `validate`로 다시 기동합니다. 아래 기존 DB용 이관 SQL은 일괄 실행하지 않습니다.
 - 기존 DB: 아직 적용하지 않은 경우에만 `docs/sql/google-email-signup.sql`을 먼저 적용하고,
   `docs/sql/user-id-to-email.sql`, `docs/sql/email-verification.sql`
   순서로 적용합니다. 단발성 SQL은 이미 반영된 경우 건너뜁니다.
@@ -39,7 +39,7 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
 - 서버 시작 전에 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`을 환경변수로 설정합니다.
   JWT 키는 환경별로 새로 생성한 Base64 값(디코딩 후 최소 32바이트)을 사용합니다.
   이전 기본값이나 노출된 비밀값을 사용 중이면 배포 전에 교체합니다. JWT 키를 교체하면 기존 액세스 토큰이 무효화됩니다.
-- `JPA_DDL_AUTO=validate`인 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
+- 인증 변경이 적용되지 않은 기존 DB에는 새 앱을 시작하기 전에 `docs/sql/auth-security-version.sql`, `docs/sql/auth-session-replay.sql`,
   `docs/sql/chat-history-access.sql`, `docs/sql/auth-session-cleanup.sql`을 순서대로 적용합니다. 마지막 스크립트는 앱을 중지한 상태에서 실행합니다.
   이번 버전 시작 전에는 `docs/sql/shared-security-rate-limits.sql`도 적용해야 합니다.
   비밀번호나 사용자 등급이 바뀌면 이전 액세스·리프레시 토큰이 무효화되고 활성 채팅 연결이 종료됩니다.
@@ -70,7 +70,7 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
 
 ## 채팅 배포와 연동
 
-- 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,
+- 아직 채팅 길이 변경을 반영하지 않은 기존 DB에는 앱 배포 전에 `docs/sql/chat-hardening.sql`을 적용합니다. 참여자·발신자 이메일은 254자,
   메시지 본문은 1000자까지 저장하도록 컬럼 길이를 조정합니다.
 - 채팅 초대와 알림함이 포함된 서버를 시작하기 전에 기존 DB에
   [채팅 초대·알림함 마이그레이션](docs/sql/chat-invitations-inbox.sql)을 적용합니다.
@@ -96,6 +96,18 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
   송수신을 차단합니다. DB가 느리거나 장애가 나면 채팅 연결이 종료될 수 있으므로 정상화 후 재연결합니다.
 - 송신 버퍼, 미인증 연결 수와 전송 속도는 `.env.example`의 `CHAT_WS_*`, `CHAT_SEND_*`로
   조정할 수 있습니다. 기본값은 `src/main/resources/application.yml`에 정의되어 있습니다.
+
+### 임시 인증 기록 자동 정리
+
+서버 시작 1분 뒤 첫 작업을 실행하고, 매 실행이 끝난 뒤 1시간 간격으로 테이블별 최대 100건을 정리합니다.
+사용 가능 기간과 삭제 시점은 다릅니다. **삭제 전 24시간의 여유**를 두며 유효 기간을 연장하지 않습니다.
+
+- `email_verifications`는 인증 코드와 재전송 제한이 모두 끝나고, 가입 토큰이 없거나 그 토큰도 만료된 상태로
+  24시간이 지난 행만 정리합니다. 가입 토큰 해시와 유효 기한 중 한쪽만 기록된 행은 건너뜁니다.
+- `password_reset_codes`는 코드 만료 후 24시간이 지난 행만 정리합니다.
+- 후보를 찾은 뒤 삭제할 때 같은 조건을 다시 확인합니다. 재발급은 해당 인증 행을 잠급니다.
+  계정, 가입 지급 이력, 회원 프로필, 거래 내역 및 요청 제한 기록은 이 작업의 대상이 아닙니다.
+  기존 두 테이블을 사용하므로 새 테이블이나 별도 운영 작업은 필요하지 않습니다.
 
 ### 학교 이메일로 비밀번호 재설정
 

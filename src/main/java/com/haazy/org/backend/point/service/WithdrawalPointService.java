@@ -11,7 +11,6 @@ import com.haazy.org.backend.point.repository.WithdrawalPointReceiptRepository;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.sql.Connection;
-import java.time.LocalDateTime;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +26,7 @@ public class WithdrawalPointService {
     private final ErrandPointHoldRepository holds;
     private final PointTransactionRepository transactions;
     private final WithdrawalPointReceiptRepository receipts;
+    private final PointLedgerClock ledgerClock;
 
     /**
      * Joins the final withdrawal transaction after consent and workflow checks.
@@ -53,7 +53,7 @@ public class WithdrawalPointService {
         long balance = transactions.balance(userId);
         if (balance < 0 || balance != confirmedBalance) throw confirmationChanged();
 
-        LocalDateTime now = LocalDateTime.now();
+        var now = ledgerClock.now();
         receipts.saveAndFlush(new WithdrawalPointReceipt(userId, balance, now));
         if (balance > 0) {
             transactions.saveAndFlush(new PointTransaction(

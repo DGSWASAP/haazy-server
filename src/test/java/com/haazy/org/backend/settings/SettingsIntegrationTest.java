@@ -244,6 +244,8 @@ class SettingsIntegrationTest {
     mvc.perform(auth(get(MINE), owner))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content").isEmpty())
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.totalPages").value(0))
         .andExpect(jsonPath("$.totalElements").value(0));
     var first =
         inquiries.saveAndFlush(new SupportInquiry(owner.getId(), UUID.randomUUID(), "첫 문의", "내용"));
@@ -256,8 +258,13 @@ class SettingsIntegrationTest {
     mvc.perform(auth(get(MINE).param("size", "1").param("sort", "id,asc"), owner))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].id").value(second.getId()))
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.hasNext").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.last").doesNotHaveJsonPath())
         .andExpect(jsonPath("$.totalPages").value(2));
     mvc.perform(auth(get(MINE).param("page", "1").param("size", "1"), owner))
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.totalPages").value(2))
         .andExpect(jsonPath("$.content[0].id").value(first.getId()));
     mvc.perform(auth(get(MINE).param("page", "99"), owner))
         .andExpect(status().isOk())

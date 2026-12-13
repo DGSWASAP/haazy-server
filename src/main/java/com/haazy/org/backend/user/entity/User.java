@@ -54,6 +54,12 @@ public class User {
     @Column(nullable = false, length = 50)
     private String nickname;
 
+    @Column(name = "accepted_terms_version", length = 64, updatable = false)
+    private String acceptedTermsVersion;
+
+    @Column(name = "terms_accepted_at", updatable = false)
+    private Instant termsAcceptedAt;
+
     @Builder.Default
     @ColumnDefault("'default'")
     @Column(name = "avatar_id", nullable = false, length = 16)

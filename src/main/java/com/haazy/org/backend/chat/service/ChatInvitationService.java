@@ -51,9 +51,7 @@ public class ChatInvitationService {
         if (room.getMembers().containsKey(recipient))
             throw new BusinessException(ErrorCode.CHAT_INVITATION_CONFLICT);
         blocks.requireAllowed(actor, recipient);
-        var previous = notifications.findByContextIdAndRecipientIdAndInvitationStatusAndExpiresAtAfterOrderByIdAsc(
-                        roomId, recipient, InvitationStatus.PENDING, clock.instant()).stream()
-                .filter(invite -> room.getMembers().containsKey(invite.getActorId()))
+        var previous = notifications.findPendingInvitations(roomId, recipient, clock.instant()).stream()
                 .findFirst();
         if (previous.isPresent()) return Receipt.of(previous.get());
         requireCapacity(room);
@@ -67,9 +65,7 @@ public class ChatInvitationService {
     public List<Candidate> pending(Long roomId, Long viewer) {
         var room = access.room(roomId);
         access.member(room, viewer);
-        var ids = notifications.findByContextIdAndInvitationStatusAndExpiresAtAfter(
-                        roomId, InvitationStatus.PENDING, clock.instant()).stream()
-                .filter(invite -> room.getMembers().containsKey(invite.getActorId()))
+        var ids = notifications.findPendingInvitations(roomId, null, clock.instant()).stream()
                 .map(Notification::getRecipientId)
                 .filter(id -> !room.getMembers().containsKey(id))
                 .distinct().toList();
@@ -102,13 +98,11 @@ public class ChatInvitationService {
     // The invitation lookup precedes the room lock, so the message cutoff needs a fresh read.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Receipt decide(Long id, Long recipient, InvitationStatus decision) {
-        if (decision == InvitationStatus.DECLINED)
-            return resolve(locked(id, recipient), decision);
-        if (decision != InvitationStatus.ACCEPTED)
+        if (decision != InvitationStatus.ACCEPTED && decision != InvitationStatus.DECLINED)
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
 
         var requested = location(id, recipient);
-        if (requested.getInvitationStatus() != InvitationStatus.PENDING)
+        if (decision == InvitationStatus.DECLINED || requested.getInvitationStatus() != InvitationStatus.PENDING)
             return resolve(locked(id, recipient), decision);
         var pair = lockPair(requested.getActorId(), recipient);
         var room = access.locked(requested.getContextId());
@@ -126,12 +120,15 @@ public class ChatInvitationService {
     }
 
     private NotificationRepository.InvitationLocation location(Long id, Long recipient) {
-        return notifications.findByIdAndRecipientIdAndInvitationStatusIsNotNull(id, recipient)
+        return notifications.findInvitation(id, recipient, clock.instant())
                 .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_INVITATION_NOT_FOUND));
     }
 
     private Notification locked(Long id, Long recipient) {
+        // Time can advance while waiting for the account, room or invitation lock.
         return notifications.lockInvitation(id, recipient)
+                .filter(n -> n.getInvitationStatus() != InvitationStatus.PENDING
+                        || n.getExpiresAt().isAfter(clock.instant()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_INVITATION_NOT_FOUND));
     }
 

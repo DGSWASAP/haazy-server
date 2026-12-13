@@ -89,7 +89,7 @@ public class AdminReportController {
     @PatchMapping("/{id}")
     @Operation(
             summary = "관리자 신고 처리",
-            description = "RESOLVED 또는 DISMISSED와 처리 메모를 기록합니다. 같은 결과와 메모의 재전송은 최초 처리 이력을 반환합니다.")
+            description = "RESOLVED 또는 DISMISSED가 필수이며 처리 메모는 선택입니다. PENDING 상태에 메모만 저장할 수 없습니다. 같은 결과와 메모의 재전송은 최초 처리 이력을 반환합니다.")
     @ApiResponse(
             responseCode = "400",
             description = "VALIDATION_FAILED",

@@ -45,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -94,6 +95,29 @@ class ReportBlockIntegrationTest {
     }
 
     @Test
+    void aPendingReportHasNoStandaloneMemoAndDismissalCanOmitTheNote() throws Exception {
+        submit(owner, report("USER", peer.getId(), UUID.randomUUID(), "확인 요청"))
+                .andExpect(status().isCreated());
+        Long id = reports.findAll().getFirst().getId();
+        String path = ADMIN + "/" + id;
+        for (String request : List.of(
+                "{\"resolutionNote\":\"검토 중\"}",
+                "{\"status\":\"PENDING\",\"resolutionNote\":\"검토 중\"}")) {
+            mvc.perform(json(admin, patch(path), request)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            var pending = reports.findById(id).orElseThrow();
+            assertThat(pending.getStatus().name()).isEqualTo("PENDING");
+            assertThat(pending.getResolutionNote()).isNull();
+            assertThat(pending.getProcessedBy()).isNull();
+            assertThat(pending.getProcessedAt()).isNull();
+        }
+        mvc.perform(json(admin, patch(path), "{\"status\":\"DISMISSED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.report.status").value("DISMISSED"))
+                .andExpect(jsonPath("$.resolutionNote").value(""));
+    }
+
+    @Test
     void reportIsPrivateAndAnAdministratorCanResolveItOnce() throws Exception {
         String body = report("USER", peer.getId(), UUID.randomUUID(), "신고 사유");
         mvc.perform(post(REPORTS).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -122,6 +146,7 @@ class ReportBlockIntegrationTest {
         mvc.perform(auth(admin, get(ADMIN).param("status", "PENDING").param("size", "1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
                 .andExpect(jsonPath("$.content[0].reporter.nickname").value(owner.getNickname()))
                 .andExpect(jsonPath("$.content[0].targetAuthor.id").value(peer.getId()))
                 .andExpect(jsonPath("$.content[0].reporter.email").doesNotExist())

@@ -63,7 +63,7 @@ public class PasswordResetService {
             Boolean issued = transactions.execute(status -> {
                 User user = users.findByEmailForUpdate(email).orElse(null);
                 if (user == null || !requestedAt.plusSeconds(60).isAfter(Instant.now())) return false;
-                var challenge = codes.findById(user.getId()).orElseGet(() -> new PasswordResetCode(user));
+                var challenge = codes.findForUpdate(user.getId()).orElseGet(() -> new PasswordResetCode(user));
                 challenge.issue(digest(code), Instant.now().plusSeconds(600));
                 codes.save(challenge);
                 return true;
@@ -89,7 +89,7 @@ public class PasswordResetService {
             // All issuers and consumers serialize on the same active account.
             User user = users.findByEmailForUpdate(email).orElse(null);
             if (user == null) return false;
-            var challenge = codes.findById(user.getId()).orElse(null);
+            var challenge = codes.findForUpdate(user.getId()).orElse(null);
             if (challenge == null || !challenge.isUsable(Instant.now(), user.getSecurityVersion())) return false;
             if (!MessageDigest.isEqual(challenge.getCodeHash().getBytes(StandardCharsets.US_ASCII),
                     digest(code).getBytes(StandardCharsets.US_ASCII))) {

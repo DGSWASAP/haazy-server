@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -52,11 +53,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:lost-item-lifecycle;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000")
 @AutoConfigureMockMvc
 class LostItemLifecycleIntegrationTest {
     @Autowired MockMvc mvc;
+    @Autowired JsonMapper json;
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
     @Autowired JdbcTemplate jdbc;
@@ -146,6 +150,34 @@ class LostItemLifecycleIntegrationTest {
         mvc.perform(auth(patch(item(itemId))).contentType(MediaType.APPLICATION_JSON).content(body(LostItemType.LOST)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.statusLabel").value("찾았어요"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void editsReplaceTimeAndClearItOnOmissionOrNull(boolean omitFields) throws Exception {
+        Long id = create(LostItemType.LOST);
+        ObjectNode fields = json.readValue(body(LostItemType.LOST), ObjectNode.class);
+        String time = "11:20:30";
+        fields.put("occurredTime", time).put("characteristics", "  은색 단추  ");
+        mvc.perform(auth(patch(item(id))).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(fields)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.occurredTime").value(time))
+                .andExpect(jsonPath("$.characteristics").value("은색 단추"));
+        mvc.perform(auth(get(item(id)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.occurredTime").value(time));
+
+        if (omitFields) {
+            fields.remove("occurredTime");
+            fields.remove("characteristics");
+        } else {
+            fields.putNull("occurredTime").put("characteristics", "  ");
+        }
+        mvc.perform(auth(patch(item(id))).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(fields)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.occurredTime").doesNotExist());
+        mvc.perform(auth(get(item(id)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.occurredTime").doesNotExist())
+                .andExpect(jsonPath("$.characteristics").doesNotExist());
     }
 
     @Test

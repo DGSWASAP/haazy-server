@@ -20,10 +20,8 @@
 
 ### 신규 DB
 
-현재 `User` 엔티티 기준으로 스키마를 생성하면 `users.email`과 `google_subject`가 처음부터 생성됩니다. 이 경우 `google-email-signup.sql`과
-`user-id-to-email.sql`은 적용하지 않고 다음만 적용합니다.
-
-1. `docs/sql/email-verification.sql`
+현재 엔티티로 생성하면 `users.email`, `google_subject`와 `email_verifications`가 모두 존재합니다.
+아래 세 이관 SQL은 생략합니다. 카테고리 초기화와 기동 확인은 저장소 루트의 `docs/fresh-install.md`를 따릅니다.
 
 ### 기존 DB
 

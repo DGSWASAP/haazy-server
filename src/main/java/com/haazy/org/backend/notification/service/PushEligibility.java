@@ -20,6 +20,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class PushEligibility {
     private final PushDeviceRepository devices;
+    private final NotificationRepository notifications;
     private final NotificationPreferenceService preferences;
     private final ChatRoomRepository rooms;
     private final ChatMessageRepository messages;
@@ -55,8 +56,7 @@ public class PushEligibility {
 
     private boolean visible(Notification n) {
         if (n.getKind() == PushTypes.Kind.CHAT_INVITATION) {
-            return n.getInvitationStatus() == Notification.InvitationStatus.PENDING
-                    && rooms.hasMember(n.getContextId(), n.getActorId())
+            return notifications.isPendingInvitation(n.getId(), clock.instant())
                     && !blocks.isBlocked(n.getActorId(), n.getRecipientId());
         }
         if (n.getKind() == PushTypes.Kind.CHAT_MESSAGE) {
