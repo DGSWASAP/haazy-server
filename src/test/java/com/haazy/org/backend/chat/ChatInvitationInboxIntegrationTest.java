@@ -370,6 +370,27 @@ class ChatInvitationInboxIntegrationTest {
     }
 
     @Test
+    void legacyPushSettingsLeaveTheSeparateNoticeChoiceIntact() throws Exception {
+        var member = user("공지 설정");
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "안내", "공지 내용", clock.instant()));
+        var settings = "/api/users/me/notification-settings";
+
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pushEnabled\":false,\"chatEnabled\":true,\"errandEnabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noticeEnabled").value(true));
+        assertThat(inbox.page(member.getId(), 0, 20).content()).singleElement()
+                .satisfies(row -> assertThat(row.id()).isEqualTo(notice.getId()));
+
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"noticeEnabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pushEnabled").value(false));
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pushEnabled\":true,\"chatEnabled\":true,\"errandEnabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noticeEnabled").value(false));
+        assertThat(inbox.page(member.getId(), 0, 20).content()).isEmpty();
+    }
+
+    @Test
     void oldUnreadNoticeDoesNotSetBadgeAndSettingsHideNoticesPerAccount() throws Exception {
         var member = user("공지 수신자");
         var other = user("다른 공지 수신자");

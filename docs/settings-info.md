@@ -102,22 +102,26 @@ ANSWERED에는 공백이 아닌 답변이 필수입니다. 답변의 앞뒤 공�
 | PATCH /api/users/me/notification-settings | 본인 JWT | 부분 수정 |
 
 ```json
-{"pushEnabled":true,"chatEnabled":true,"errandEnabled":true}
+{"pushEnabled":true,"chatEnabled":true,"errandEnabled":true,"noticeEnabled":true}
 ```
 
-기본값은 세 항목 모두 true입니다. 최초 조회·수정에서 DB에 저장합니다.
+기본값은 네 항목 모두 true입니다. 최초 조회·수정에서 DB에 저장합니다.
 PATCH는 최소 한 개의 boolean 값이 필요합니다. 생략·null은 유지하고 false는 끕니다.
 빈 객체 또는 모든 값이 null이면 400입니다. 전체 푸시를 꺼도 채팅·심부름 선택값은 보존합니다.
 동시 부분 수정은 사용자 행 잠금으로 직렬화해 서로 다른 항목의 선택을 잃지 않게 합니다.
 다른 회원의 설정을 수정하는 경로는 없고 대상은 JWT로 결정합니다.
 
-이 설정은 서버의 푸시 수신 선호입니다. OS 권한·기기 토큰 등록·실제 발송 성공 여부를 나타내지 않습니다.
+`noticeEnabled`는 [알림함의 공지 표시](notices.md#알림함과-읽음-처리)를 결정합니다.
+`pushEnabled`를 꺼도 이 값이 켜져 있으면 알림함에 공지가 보입니다.
+기존 세 항목만 보내는 클라이언트는 사용자의 공지 설정을 그대로 유지합니다.
+이 설정은 OS 권한·기기 토큰 등록·실제 발송 성공 여부를 나타내지 않습니다.
 푸시 미리보기, 취침 모드, 마케팅 수신 정책은 포함하지 않습니다.
 
 ## 발송 담당자 계약
 
-NotificationPreferenceService.allowsPush(userId, Category.CHAT 또는 Category.ERRAND)를
-발송 직전마다 호출합니다. 재시도·예약 발송도 직전에 다시 확인합니다.
+`PushOutbox`와 `PushEligibility`는 `NotificationPreferenceService.permission`으로
+회원별 수신 여부와 설정 버전을 조회합니다. 발송 직전에는 재시도할 때도 회원·기기 설정과
+등록 상태, 알림 대상의 현재 상태를 확인합니다.
 
 - 회원 없음은 false입니다.
 - 기존 회원의 설정 행이 없으면 기본값 true를 적용합니다. 이 메서드는 조회만 하고 설정을 생성하지 않습니다.
@@ -125,7 +129,7 @@ NotificationPreferenceService.allowsPush(userId, Category.CHAT 또는 Category.E
 - ERRAND는 pushEnabled AND errandEnabled입니다.
 - false이면 발송을 건너뜁니다. true이면 별도로 기기 토큰과 OS 권한에 따른 발송 가능 상태를 확인합니다.
 - 조회와 실제 외부 발송은 원자적이지 않으므로 조회 직후 사용자가 끄면 이미 시작한 발송은 취소되지 않을 수 있습니다.
-- 서비스에는 FCM/APNs 호출과 기기 토큰 등록 기능이 없습니다.
+- 기기 등록과 FCM 발송은 [모바일 푸시](mobile-push.md)를 참고합니다.
 
 ## 오류와 보안
 
@@ -139,10 +143,11 @@ DB 장애는 500 INTERNAL_SERVER_ERROR입니다.
 
 ## DB 적용과 미정 정보
 
-docs/sql/settings-info.sql을 적용해야 합니다. 문의·알림 설정 테이블과 고유 키·목록 인덱스를 추가합니다.
-기존 테이블의 데이터를 수정하거나 FK 연쇄 삭제를 추가하지 않습니다.
-운영 DB에는 적용하지 않았습니다. 테스트는 H2 MariaDB 호환 모드로 실행합니다.
-운영 MariaDB 적용 검증은 배포 전 테스트 DB에서 별도로 수행해야 합니다.
+[기본 설정 SQL](sql/settings-info.sql)은 문의·알림 설정 테이블과 고유 키·목록 인덱스를 추가합니다.
+기존 DB에서 공지 설정과 읽음 기록을 사용하려면 설정·공지·모바일 푸시 SQL 적용 후
+[채팅 초대·알림함 SQL](sql/chat-invitations-inbox.sql)도 적용합니다.
+알림함 SQL의 `notice_notification_reads`는 회원 또는 공지 행을 삭제하면 관련 읽음 기록도
+삭제하도록 외래 키를 설정합니다. 기존 DB에 적용할 때는 같은 스키마의 격리 DB에서 먼저 검증합니다.
 
 실제 약관·개인정보 처리방침·공지 URL이 필요합니다.
 가입 전 공개가 필요한 추가 안내 또는 공개 공지가 있다면 공개 범위를 확정해야 합니다.
