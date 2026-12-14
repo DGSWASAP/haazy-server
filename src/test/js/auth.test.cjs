@@ -81,6 +81,59 @@ async function verifiedSignup(guide) {
   return a;
 }
 
+test('verification keeps the address stable during delivery and confirmation and clears the used code', async () => {
+  const a = await app();
+  const email = a.get('signup-email');
+  const code = a.get('verification-code');
+  email.value = 'reader@example.com';
+  email.handlers.input();
+  const deliver = a.defer('/auth/user/email-verification/send');
+  const sending = a.click('send-code');
+  assert.equal(email.readOnly, true);
+  deliver({});
+  await sending;
+  assert.equal(email.readOnly, false);
+  a.respond('/api/info/public', policy('test-v2'));
+  const confirm = a.defer('/auth/user/email-verification/confirm');
+  code.value = '123456';
+  const confirming = a.click('confirm-code');
+  assert.equal(email.readOnly, true);
+  assert.equal(code.readOnly, true);
+  confirm({ verificationToken: 'verification-token', expiresIn: 900 });
+  await confirming;
+  assert.equal(email.readOnly, true);
+  assert.equal(code.value, '');
+  assert.equal(a.get('code-area').hidden, true);
+});
+
+test('a successful login clears an unfinished signup, while switching tabs alone keeps it', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  const consent = a.get('terms-consent');
+  consent.checked = true;
+  consent.handlers.change();
+  let resets = 0;
+  a.get('signup-form').reset = () => { resets++; };
+  await a.click('login-tab');
+  await a.click('signup-tab');
+  assert.equal(resets, 0);
+  assert.equal(a.get('signup-submit').disabled, false);
+  await a.click('login-tab');
+  a.fail('/auth/user/login', new Error('offline'));
+  await a.submit('login-form');
+  assert.equal(resets, 0);
+  assert.equal(consent.checked, true);
+  a.respond('/auth/user/login', { accessToken: 'signed-in', refreshToken: 'refresh' });
+  await a.submit('login-form');
+  assert.equal(resets, 1);
+  assert.equal(consent.checked, false);
+  assert.equal(a.get('profile-fields').disabled, true);
+  await a.click('logout');
+  await a.click('signup-tab');
+  assert.equal(a.get('signup-email').readOnly, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.equal(a.get('code-area').hidden, true);
+});
+
 test('an explicitly accepted current version is sent with the verified signup', async () => {
   const a = await verifiedSignup(policy('test-v2'));
   assert.equal(a.get('terms-link').href, policy().terms.url);

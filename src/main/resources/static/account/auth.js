@@ -55,6 +55,8 @@
 
   function sync() {
     $('signup-submit').disabled = busy || !canSignUp();
+    $('signup-email').readOnly = busy || !!verificationToken;
+    $('verification-code').readOnly = busy || !!verificationToken;
     $('send-code').disabled = busy || !!verificationToken;
     $('confirm-code').disabled = busy || !!verificationToken;
     $('terms-retry').disabled = busy;
@@ -115,9 +117,14 @@
     clearTerms();
     $('profile-fields').disabled = true;
     $('verification-code').value = '';
-    $('signup-email').readOnly = false;
     emailStatus('');
     sync();
+  }
+
+  function clearSignup() {
+    $('signup-form').reset();
+    resetEmailVerification();
+    $('code-area').hidden = true;
   }
 
   function show(mode) {
@@ -152,6 +159,7 @@
 
   function completeLogin(result) {
     if (!result.accessToken) throw new Error('로그인 응답을 확인할 수 없어요. 다시 시도해주세요.');
+    clearSignup();
     resetDraft();
     accessToken = result.accessToken;
     refreshToken = result.refreshToken || '';
@@ -251,7 +259,8 @@
       verificationToken = result.verificationToken;
       verifiedEmail = email.toLowerCase();
       $('profile-fields').disabled = false;
-      $('signup-email').readOnly = true;
+      $('verification-code').value = '';
+      $('code-area').hidden = true;
       emailStatus('이메일 인증이 완료됐어요.');
       $('name').focus();
       await loadTerms();
@@ -279,9 +288,7 @@
         name: $('name').value.trim(), nickname: $('nickname').value.trim(),
         ...(signupTerms.version ? { termsVersion: signupTerms.version } : {})
       });
-      $('signup-form').reset();
-      resetEmailVerification();
-      $('code-area').hidden = true;
+      clearSignup();
       $('email').value = result.email;
       show('login');
       message(`${result.email} 계정으로 가입했어요. 이제 이메일과 비밀번호로 로그인할 수 있어요.`);
