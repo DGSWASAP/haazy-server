@@ -199,13 +199,13 @@ public class ErrandWorkflowService {
         if(a.getInitiatorId().equals(actor) || !Objects.equals(counterparty(e,a),actor)) throw denied();
         if(request.decision()==null) throw invalid();
         String reason=text(request.reason(),1000,request.decision()==ResponseDecision.DISAGREE);
-        escalateDue(e);
+        Instant responseTime = now();
+        escalateDue(e, responseTime);
         if(a.getResponseDecision()==ResponseDecision.AGREE && Objects.equals(a.getRespondedBy(),actor)
                 && request.decision()==ResponseDecision.AGREE) return view(e,actor);
         requireNotReview(e);
         if(a.getReviewStartedAt()!=null || a.getStatus()!=ActionStatus.PENDING
                 || !Objects.equals(e.getCurrentActionId(),a.getId())) throw conflict();
-        Instant responseTime=now();
         if(request.decision()==ResponseDecision.AGREE) {
             if(a.getKind()==ActionKind.COMPLETION) funding.settle(id);else funding.release(id);
             a.respond(actor,request.decision(),reason,responseTime);
@@ -224,10 +224,11 @@ public class ErrandWorkflowService {
         Errand e=locked(id);requireParty(e,actor);
         ErrandAction a=action(e,actionId);
         String reason=text(request.reason(),1000,true);
-        escalateDue(e);
+        Instant reviewTime = now();
+        escalateDue(e, reviewTime);
         if(stage(e)==Stage.UNDER_REVIEW && Objects.equals(e.getCurrentActionId(),a.getId())) return view(e,actor);
         if(a.getStatus()!=ActionStatus.PENDING || !Objects.equals(e.getCurrentActionId(),a.getId())) throw conflict();
-        a.escalate(ReviewCause.DISAGREEMENT,actor,reason,now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
+        a.escalate(ReviewCause.DISAGREEMENT,actor,reason,reviewTime);e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
         notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),actor);
         return view(e,actor);
     }
@@ -296,10 +297,15 @@ public class ErrandWorkflowService {
     }
 
     private boolean escalateDue(Errand e) {
+        return escalateDue(e, now());
+    }
+
+    // The deadline check and the resulting decision share one timestamp under the errand lock.
+    private boolean escalateDue(Errand e, Instant checkedAt) {
         ErrandAction a=current(e);
         if(a==null || a.getStatus()!=ActionStatus.PENDING || a.getDeadlineAt()==null
-                || now().isBefore(a.getDeadlineAt()) || !e.isInProgress()) return false;
-        a.escalate(ReviewCause.TIMEOUT,null,"48시간 미응답",now());e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
+                || checkedAt.isBefore(a.getDeadlineAt()) || !e.isInProgress()) return false;
+        a.escalate(ReviewCause.TIMEOUT,null,"48시간 미응답",checkedAt);e.setWorkflow(Stage.UNDER_REVIEW,a.getId());
         notifyParties(e,Kind.ERRAND_REVIEW_REQUIRED,"action:"+a.getId()+":review",null,a.getId(),null);
         return true;
     }

@@ -54,9 +54,19 @@ class ErrandWorkflowIntegrationTest {
     }
     static class MutableClock extends Clock {
         final AtomicReference<Instant> value=new AtomicReference<>();
+        private final ThreadLocal<Instant> nextRead = new ThreadLocal<>();
         public ZoneId getZone(){return ZoneOffset.UTC;}
         public Clock withZone(ZoneId zone){return this;}
-        public Instant instant(){return value.get();}
+        public Instant instant(){
+            var first = nextRead.get();
+            if (first == null) return value.get();
+            nextRead.remove();
+            return first;
+        }
+        void stepAtNextRead(Instant before, Instant after) {
+            nextRead.set(before);
+            value.set(after);
+        }
         void advance(Duration d){value.updateAndGet(i->i.plus(d));}
     }
     @Autowired MockMvc mvc;
@@ -354,6 +364,31 @@ class ErrandWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(auth(other,get(route))).andExpect(status().isForbidden());
         assertThat(ledger.balance(owner.getId())).isEqualTo(10000);
+    }
+
+    @Test void responseTimeMatchesTheInstantUsedToCheckTheDeadline() {
+        Long id = selected();
+        var pending = complete(id).currentAction();
+        Instant before = pending.deadlineAt().minusNanos(1_000);
+        clock.stepAtNextRead(before, pending.deadlineAt());
+        var result = flow.respond(id, pending.id(), owner.getId(), new RespondRequest(ResponseDecision.AGREE, null));
+        assertThat(result.workflowStatus()).isEqualTo(Stage.COMPLETED);
+        assertThat(result.currentAction().respondedAt()).isEqualTo(before);
+        assertThat(result.currentAction().resolvedAt()).isEqualTo(before);
+        assertThat(actions.findById(pending.id()).orElseThrow().getRespondedAt()).isEqualTo(before);
+        assertThat(ledger.balance(performer.getId())).isEqualTo(1000);
+    }
+
+    @Test void reviewRequestedJustBeforeTheDeadlineKeepsTheDecisionTime() {
+        Long id = selected();
+        var pending = flow.requestCancellation(id, owner.getId(), new ActionRequest(UUID.randomUUID(), "취소 요청"))
+                .currentAction();
+        Instant before = pending.deadlineAt().minusNanos(1_000);
+        clock.stepAtNextRead(before, pending.deadlineAt());
+        var result = flow.requestReview(id, pending.id(), performer.getId(), new ReviewRequest("조정 요청"));
+        assertThat(result.currentAction().reviewCause()).isEqualTo(ReviewCause.DISAGREEMENT);
+        assertThat(result.currentAction().reviewStartedAt()).isEqualTo(before);
+        assertThat(result.fundingStatus()).isEqualTo(PointHoldState.RESERVED);
     }
 
     @Test void schedulerEscalatesAtExactly48HoursOnceWithoutSettling() {
