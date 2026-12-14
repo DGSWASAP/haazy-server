@@ -56,6 +56,8 @@ iOS는 platform을 IOS로 설정하고 Firebase SDK에서 받은 FCM 토큰을 �
 
 한 사건과 기기에 대해 발송 작업을 한 번 생성한다. 일시 장애와 호출 제한 응답은 Retry-After와 지수 백오프에 따라 최대 8회까지 시도한다. 24시간이 지난 알림은 만료한다. FCM이 UNREGISTERED를 반환하면 해당 요청에 사용한 토큰만 제거한다. FCM 접수 성공은 ACCEPTED로 저장한다. 타임아웃 직전에 FCM이 접수한 경우 다시 전송될 수 있으므로 Android 태그, APNs collapse ID와 앱의 중복 판별에 같은 eventId를 사용한다. [FCM 오류와 재시도](https://firebase.google.com/docs/cloud-messaging/error-codes)
 
+발송을 시작하기 전에 작업자의 처리 기한만 지났다면 다음 작업자가 같은 `eventId`로 수신 조건과 시도 횟수를 다시 확인한다. 알림 자체의 유효 시간이 지났다면 `EXPIRED`, 유효한 작업에서 수신 조건이 바뀌었다면 `SKIPPED`로 기록한다.
+
 마지막 등록 갱신으로부터 90일이 지난 기기와 만료 후 30일이 지난 알림 기록은 주기적으로 삭제한다.
 
 ## Firebase 설정과 배포

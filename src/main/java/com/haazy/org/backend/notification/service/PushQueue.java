@@ -164,18 +164,18 @@ public class PushQueue {
     }
 
     public void skip(Work work) {
-        tx.executeWithoutResult(
-                s ->
-                        deliveries
-                                .lock(work.id())
-                                .filter(d -> owns(d, work))
-                                .ifPresent(
-                                        d ->
-                                                d.finish(
-                                                        DeliveryState.SKIPPED,
-                                                        "NO_LONGER_ELIGIBLE",
-                                                        clock.instant(),
-                                                        null)));
+        tx.executeWithoutResult(status -> {
+            var delivery = deliveries.lock(work.id()).orElse(null);
+            if (delivery == null || !owns(delivery, work)) return;
+            Instant now = clock.instant();
+            if (!delivery.getNotification().getExpiresAt().isAfter(now)) {
+                delivery.finish(DeliveryState.EXPIRED, "EXPIRED", now, null);
+                return;
+            }
+            // The next worker may reclaim an expired lease and recheck eligibility and retry limits.
+            if (!delivery.getLeaseUntil().isAfter(now)) return;
+            delivery.finish(DeliveryState.SKIPPED, "NO_LONGER_ELIGIBLE", now, null);
+        });
     }
 
     private boolean owns(PushDelivery d, Work w) {

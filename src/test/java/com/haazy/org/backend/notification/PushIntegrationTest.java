@@ -59,6 +59,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -134,7 +135,7 @@ class PushIntegrationTest {
     @Autowired NotificationRepository notifications;
     @Autowired PushDeliveryRepository deliveries;
     @Autowired PushDispatcher dispatcher;
-    @Autowired PushQueue queue;
+    @MockitoSpyBean PushQueue queue;
     @Autowired BlockService blocks;
     @Autowired PushProperties properties;
     @Autowired ChatService chat;
@@ -472,6 +473,42 @@ class PushIntegrationTest {
         assertThat(onlyDelivery().getState()).isEqualTo(SENDING);
         queue.complete(recovered, PushSender.Result.accepted());
         assertThat(onlyDelivery().getState()).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    void delayedWorkerLeavesAValidNotificationForTheNextLease() {
+        register(peerSession, "receiver-device");
+        send(room(), "발송 작업 지연");
+        String eventId = notifications.findAll().getFirst().getEventId();
+        delayAfterFirstClaim(Duration.ofSeconds(properties.getLeaseSeconds()));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        verifyNoInteractions(sender);
+        assertThat(onlyDelivery().getState()).isEqualTo(SENDING);
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        verify(sender).send(argThat(message -> eventId.equals(message.eventId())), eq("receiver-device"));
+        assertThat(onlyDelivery().getState()).isEqualTo(ACCEPTED);
+        assertThat(dispatcher.dispatchOne()).isFalse();
+    }
+
+    @Test
+    void notificationExpiringAfterClaimIsRecordedAsExpiredWithoutSending() {
+        register(peerSession, "receiver-device");
+        send(room(), "알림 기한 도달");
+        delayAfterFirstClaim(Duration.ofSeconds(properties.getTtlSeconds()));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        verifyNoInteractions(sender);
+    }
+
+    private void delayAfterFirstClaim(Duration delay) {
+        doAnswer(call -> {
+            var work = call.callRealMethod();
+            clock.advance(delay);
+            return work;
+        }).doCallRealMethod().when(queue).claim();
     }
 
     @Test
