@@ -18,7 +18,9 @@ public class ErrandReviewScanner {
         int changed=0;
         for(var action:actions.findDue(ActionStatus.PENDING,clock.instant(),PageRequest.of(0,100))) {
             try {if(workflow.escalateIfOverdue(action.getErrandId(),action.getId()))changed++;}
-            catch(RuntimeException failure) {log.error("Unable to escalate errand action {}",action.getId(),failure);}
+            catch (RuntimeException failure) {
+                log.error("Unable to escalate errand action {} ({})", action.getId(), failure.getClass().getSimpleName());
+            }
         }
         return changed;
     }

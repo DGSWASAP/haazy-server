@@ -218,7 +218,7 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
                 }
             }
         } catch (RuntimeException exception) {
-            log.warn("Chat session revalidation failed", exception);
+            log.warn("Chat session revalidation failed ({})", exception.getClass().getSimpleName());
             authenticated.forEach(session -> closeIfCurrent(session.socket().getId(), session.user(),
                     "Session validation unavailable"));
         }
@@ -336,7 +336,7 @@ public class ChatSessionExpiry implements WebSocketHandlerDecoratorFactory {
             try {
                 session.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
             } catch (IOException exception) {
-                log.warn("Failed to close chat session {}", session.getId(), exception);
+                log.warn("Failed to close chat session ({})", exception.getClass().getSimpleName());
             }
         });
     }

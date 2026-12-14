@@ -16,11 +16,16 @@ public class ChatRealtime {
     @TransactionalEventListener(phase=TransactionPhase.AFTER_COMMIT)
     public void message(MessageCommitted event) {
         try {broker.convertAndSend("/topic/chat."+event.message().chatRoomId(),event.message());}
-        catch(RuntimeException failure) {log.warn("Chat broadcast failed for message {}",event.message().id(),failure);}
+        catch (RuntimeException failure) {
+            // Broker exceptions can contain the entire frame, including headers and message text.
+            log.warn("Chat broadcast failed ({})", failure.getClass().getSimpleName());
+        }
     }
     @TransactionalEventListener(phase=TransactionPhase.AFTER_COMMIT)
     public void read(ReadCommitted event) {
         try {broker.convertAndSend("/topic/chat."+event.receipt().chatRoomId()+".reads",event.receipt());}
-        catch(RuntimeException failure) {log.warn("Chat read broadcast failed for room {}",event.receipt().chatRoomId(),failure);}
+        catch (RuntimeException failure) {
+            log.warn("Chat read broadcast failed ({})", failure.getClass().getSimpleName());
+        }
     }
 }
