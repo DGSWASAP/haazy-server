@@ -145,6 +145,11 @@ public class PushQueue {
                         }
                         case PERMANENT -> d.finish(DeliveryState.FAILED, result.code(), now, null);
                         case RETRY -> {
+                            Instant expiresAt = d.getNotification().getExpiresAt();
+                            if (!expiresAt.isAfter(now)) {
+                                d.finish(DeliveryState.EXPIRED, "EXPIRED", now, null);
+                                return;
+                            }
                             long seconds =
                                     Math.max(
                                             60L << Math.min(8, d.getAttempts() - 1),
@@ -152,6 +157,8 @@ public class PushQueue {
                             Instant next =
                                     now.plusSeconds(
                                             seconds + ThreadLocalRandom.current().nextInt(31));
+                            // At expiry claimDelivery only records EXPIRED. It never sends early.
+                            if (next.isAfter(expiresAt)) next = expiresAt;
                             boolean exhausted = d.getAttempts() >= properties.getMaxAttempts();
                             d.finish(
                                     exhausted ? DeliveryState.FAILED : DeliveryState.RETRY,

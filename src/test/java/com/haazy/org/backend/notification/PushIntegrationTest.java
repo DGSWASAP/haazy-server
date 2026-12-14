@@ -444,6 +444,44 @@ class PushIntegrationTest {
     }
 
     @Test
+    void providerDelayPastExpiryEndsTheDeliveryWithoutSendingAgain() {
+        register(peerSession, "receiver-device");
+        send(room(), "전송 대기 중 만료되는 알림");
+        clock.advance(Duration.ofSeconds(properties.getTtlSeconds() - 60));
+        when(sender.send(any(), anyString()))
+                .thenReturn(PushSender.Result.retry("QUOTA", Duration.ofSeconds(90)));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(RETRY);
+        clock.advance(Duration.ofSeconds(59));
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        assertThat(onlyDelivery().getState()).isEqualTo(RETRY);
+
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(onlyDelivery().getAttempts()).isOne();
+        verify(sender, times(1)).send(any(), anyString());
+    }
+
+    @Test
+    void retryRequestedAsTheNotificationExpiresIsTerminal() {
+        register(peerSession, "receiver-device");
+        send(room(), "전송 처리 중 만료되는 알림");
+        clock.advance(Duration.ofSeconds(properties.getTtlSeconds() - 1));
+        when(sender.send(any(), anyString())).thenAnswer(call -> {
+            clock.advance(Duration.ofSeconds(1));
+            return PushSender.Result.retry("TRANSPORT", Duration.ofMinutes(1));
+        });
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(onlyDelivery().getLastError()).isEqualTo("EXPIRED");
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        verify(sender, times(1)).send(any(), anyString());
+    }
+
+    @Test
     void retryStopsAtTheAttemptLimit() {
         register(peerSession, "receiver-device");
         send(room(), "발송 서비스 장애");
