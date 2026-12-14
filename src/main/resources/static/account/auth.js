@@ -237,11 +237,11 @@
     busy = true;
     resetEmailVerification();
     sync();
-    emailStatus('인증번호를 보내고 있어요…');
+    emailStatus('인증번호를 요청하고 있어요…');
     try {
       await request('/auth/user/email-verification/send', { email: emailInput.value.trim() });
       $('code-area').hidden = false;
-      emailStatus('인증번호를 보냈어요. 이메일에서 숫자 6자리를 확인해주세요.');
+      emailStatus('인증번호를 요청했어요. 메일로 받은 6자리를 1분 안에 입력해주세요. 재발송 대기 중이거나 이미 인증했다면 새 메일은 오지 않아요.');
       $('verification-code').focus();
     } catch (error) { emailStatus(error.message, true); }
     finally { busy = false; sync(); }
@@ -261,7 +261,10 @@
       $('profile-fields').disabled = false;
       $('verification-code').value = '';
       $('code-area').hidden = true;
-      emailStatus('이메일 인증이 완료됐어요.');
+      const minutes = Math.floor(result.expiresIn / 60);
+      emailStatus(minutes > 0
+        ? `이메일 인증이 완료됐어요. ${minutes}분 안에 이 화면에서 가입을 마쳐주세요.`
+        : '이메일 인증이 완료됐어요.');
       $('name').focus();
       await loadTerms();
     } catch (error) { emailStatus(error.message, true); }

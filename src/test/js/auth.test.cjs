@@ -93,6 +93,9 @@ test('verification keeps the address stable during delivery and confirmation and
   deliver({});
   await sending;
   assert.equal(email.readOnly, false);
+  assert.match(a.get('email-status').textContent, /요청/);
+  assert.match(a.get('email-status').textContent, /1분/);
+  assert.doesNotMatch(a.get('email-status').textContent, /보냈어요/);
   a.respond('/api/info/public', policy('test-v2'));
   const confirm = a.defer('/auth/user/email-verification/confirm');
   code.value = '123456';
@@ -104,6 +107,7 @@ test('verification keeps the address stable during delivery and confirmation and
   assert.equal(email.readOnly, true);
   assert.equal(code.value, '');
   assert.equal(a.get('code-area').hidden, true);
+  assert.match(a.get('email-status').textContent, /15분/);
 });
 
 test('a successful login clears an unfinished signup, while switching tabs alone keeps it', async () => {
