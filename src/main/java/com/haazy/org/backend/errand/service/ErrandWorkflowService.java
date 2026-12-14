@@ -284,8 +284,10 @@ public class ErrandWorkflowService {
 
     public WorkflowResponse resolveReview(Long actionId,Long actor,ResolveRequest request) {
         requireAdmin(actor);
-        ErrandAction a=actions.findById(actionId).orElseThrow(()->new BusinessException(ErrorCode.ERRAND_ACTION_NOT_FOUND));
-        return resolve(a.getErrand().getId(),actionId,actor,request);
+        // Load the action itself only after acquiring the errand lock in resolve().
+        Long errandId = actions.findErrandId(actionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ERRAND_ACTION_NOT_FOUND));
+        return resolve(errandId,actionId,actor,request);
     }
 
     public boolean escalateIfOverdue(Long id,Long actionId) {
