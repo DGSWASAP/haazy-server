@@ -66,6 +66,11 @@ class SignupPointIntegrationTest {
 
     @Test
     void recordsTheCurrentPolicyAndRejectsMissingOrStaleAgreementBeforeConsumingToken() throws Exception {
+        mvc.perform(get("/api/info/public"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.terms.status").value("CONFIGURED"))
+                .andExpect(jsonPath("$.terms.url").value("https://example.invalid/terms#child-safety"))
+                .andExpect(jsonPath("$.termsVersion").value("test-v2"));
         String email = email();
         String token = verified(email);
         String withoutTerms = body(email, token).replace(",\"termsVersion\":\"test-v2\"", "");

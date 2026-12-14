@@ -24,7 +24,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const context = {
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
-    AbortSignal, AbortController, FormData, setTimeout, clearTimeout,
+    AbortSignal, AbortController, FormData, URL, setTimeout, clearTimeout,
     navigator: { clipboard: { async writeText(text) { copies.push(text); } } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -54,8 +54,14 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   };
 }
 
-test('email code verification unlocks signup and sends the one-time token', async () => {
+const policy = (termsVersion) => ({
+  terms: { status: 'CONFIGURED', url: 'https://example.invalid/terms#policy' }, termsVersion
+});
+
+async function verifiedSignup(guide) {
   const a = await app();
+  if (guide instanceof Error) a.fail('/api/info/public', guide);
+  else a.respond('/api/info/public', guide);
   a.get('signup-email').value = 'Person@Gmail.com';
   a.get('signup-email').handlers.input();
   await a.click('send-code');
@@ -72,6 +78,57 @@ test('email code verification unlocks signup and sends the one-time token', asyn
   a.get('signup-password').value = 'Password1!';
   a.get('password-confirm').value = 'Password1!';
   a.respond('/auth/user/signup', { email: 'person@gmail.com' });
+  return a;
+}
+
+test('an explicitly accepted current version is sent with the verified signup', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  assert.equal(a.get('terms-link').href, policy().terms.url);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  assert.equal(a.get('signup-submit').disabled, false);
+  await a.submit('signup-form');
+  const request = a.requests.find(r => r.url === '/auth/user/signup');
+  assert.equal(JSON.parse(request.options.body).termsVersion, 'test-v2');
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('login-panel').hidden, false);
+});
+
+test('a changed version needs a new choice and keeps the verified signup available', async () => {
+  const a = await verifiedSignup(policy('test-v1'));
+  a.get('terms-consent').checked = true;
+  a.respond('/api/info/public', policy('test-v2'));
+  a.respond('/auth/user/signup', { code: 'VALIDATION_FAILED' }, false, 400);
+  await a.submit('signup-form');
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.match(a.get('message').textContent, /약관/);
+  assert.equal(a.get('send-code').disabled, true);
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  a.respond('/auth/user/signup', { email: 'person@example.org' });
+  await a.submit('signup-form');
+  assert.deepEqual(a.requests.filter(r => r.url === '/auth/user/signup')
+    .map(r => JSON.parse(r.options.body).termsVersion), ['test-v1', 'test-v2']);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+});
+
+test('a guide outage offers a retry and never counts as a legacy signup', async () => {
+  const a = await verifiedSignup(new Error('offline'));
+  assert.equal(a.get('terms-retry').hidden, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  a.respond('/api/info/public', policy('test-v2'));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, true);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('terms-panel').hidden, false);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+});
+
+test('no version in public guides keeps the original signup body for compatibility mode', async () => {
+  const a = await verifiedSignup(policy(null));
   await a.submit('signup-form');
   const signupRequest = a.requests.find(request => request.url === '/auth/user/signup');
   assert.deepEqual(JSON.parse(signupRequest.options.body), {

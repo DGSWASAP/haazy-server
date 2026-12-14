@@ -30,6 +30,12 @@
           <label for="signup-password">서비스 비밀번호</label><input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required aria-describedby="password-help">
           <small id="password-help">영문·숫자·특수문자를 포함한 8~72자. Google 비밀번호가 아닌 Haazy용 비밀번호를 정해주세요.</small>
           <label for="password-confirm">비밀번호 확인</label><input id="password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+          <div id="terms-panel" hidden>
+            <a id="terms-link" target="_blank" rel="noopener noreferrer">이용약관 보기 (새 창)</a>
+            <label><input id="terms-consent" type="checkbox" required disabled> 이용약관에 동의합니다 (필수)</label>
+          </div>
+          <p id="terms-status" role="status" class="muted"></p>
+          <button id="terms-retry" type="button" class="text-button" hidden>약관 다시 불러오기</button>
           </fieldset>
           <button id="signup-submit" class="primary" type="submit" disabled>가입하기</button>
         </form>

@@ -4,6 +4,7 @@
   const special = /[!@#$%^&*(),.?":{}|<>_+\-=/;'\[\]\\`~]/;
   let verificationToken = '';
   let verifiedEmail = '';
+  let signupTerms = null;
   let accessToken = '';
   let refreshToken = '';
   let busy = false;
@@ -53,18 +54,65 @@
   }
 
   function sync() {
-    $('signup-submit').disabled = busy || !verificationToken;
-    $('send-code').disabled = busy;
-    $('confirm-code').disabled = busy;
+    $('signup-submit').disabled = busy || !canSignUp();
+    $('send-code').disabled = busy || !!verificationToken;
+    $('confirm-code').disabled = busy || !!verificationToken;
+    $('terms-retry').disabled = busy;
+    $('terms-consent').disabled = busy || !signupTerms?.version;
     $('login-submit').disabled = busy;
     $('logout').disabled = busy;
     $('signup-tab').disabled = busy;
     $('login-tab').disabled = busy;
   }
 
+  function canSignUp() {
+    return verificationToken && signupTerms && (!signupTerms.version || $('terms-consent').checked);
+  }
+
+  function clearTerms() {
+    signupTerms = null;
+    $('terms-panel').hidden = true;
+    $('terms-consent').checked = false;
+    $('terms-retry').hidden = true;
+    $('terms-status').textContent = '';
+  }
+
+  async function loadTerms() {
+    const previous = signupTerms;
+    const accepted = $('terms-consent').checked;
+    clearTerms();
+    $('terms-status').textContent = '가입 안내를 확인하고 있어요…';
+    try {
+      const { terms, termsVersion } = await request('/api/info/public');
+      if (!['CONFIGURED', 'UNCONFIGURED', 'INVALID_CONFIGURATION'].includes(terms?.status)) {
+        throw new Error();
+      }
+      if (termsVersion != null) {
+        const url = new URL(terms.url);
+        if (terms.status !== 'CONFIGURED' || url.protocol !== 'https:' || url.username || url.password
+            || typeof termsVersion !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(termsVersion)) {
+          throw new Error();
+        }
+        $('terms-link').href = url.href;
+        $('terms-panel').hidden = false;
+        $('terms-consent').checked = accepted && previous?.version === termsVersion && previous.url === url.href;
+        signupTerms = { version: termsVersion, url: url.href };
+      } else {
+        // Only a successful guide response can select the existing versionless request.
+        // The server decides whether compatibility mode permits it.
+        signupTerms = { version: null };
+      }
+      $('terms-status').textContent = '';
+    } catch {
+      $('terms-status').textContent = '약관을 확인할 수 없어요. 잠시 후 다시 시도해주세요.';
+      $('terms-retry').hidden = false;
+    }
+  }
+
   function resetEmailVerification() {
     verificationToken = '';
     verifiedEmail = '';
+    clearTerms();
     $('profile-fields').disabled = true;
     $('verification-code').value = '';
     $('signup-email').readOnly = false;
@@ -166,6 +214,14 @@
   $('login-tab').addEventListener('click', () => show('login'));
   $('google-retry').addEventListener('click', loadGoogle);
   $('signup-email').addEventListener('input', resetEmailVerification);
+  $('terms-consent').addEventListener('change', sync);
+  $('terms-retry').addEventListener('click', async () => {
+    if (busy || !verificationToken) return;
+    busy = true;
+    sync();
+    try { await loadTerms(); }
+    finally { busy = false; sync(); }
+  });
 
   $('send-code').addEventListener('click', async () => {
     const emailInput = $('signup-email');
@@ -198,20 +254,17 @@
       $('signup-email').readOnly = true;
       emailStatus('이메일 인증이 완료됐어요.');
       $('name').focus();
+      await loadTerms();
     } catch (error) { emailStatus(error.message, true); }
     finally {
       busy = false;
       sync();
-      if (verificationToken) {
-        $('send-code').disabled = true;
-        $('confirm-code').disabled = true;
-      }
     }
   });
 
   $('signup-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (busy || !verificationToken) return;
+    if (busy || !canSignUp()) return;
     const password = $('signup-password').value;
     if (!/[A-Za-z]/.test(password) || !/\d/.test(password) || !special.test(password)) {
       return message('비밀번호에 영문, 숫자, 특수문자를 각각 포함해주세요.', true);
@@ -223,19 +276,23 @@
     try {
       const result = await request('/auth/user/signup', {
         email: verifiedEmail, emailVerificationToken: verificationToken, password,
-        name: $('name').value.trim(), nickname: $('nickname').value.trim()
+        name: $('name').value.trim(), nickname: $('nickname').value.trim(),
+        ...(signupTerms.version ? { termsVersion: signupTerms.version } : {})
       });
-      verificationToken = '';
-      verifiedEmail = '';
       $('signup-form').reset();
-      $('signup-email').readOnly = false;
-      $('profile-fields').disabled = true;
+      resetEmailVerification();
       $('code-area').hidden = true;
       $('email').value = result.email;
       show('login');
       message(`${result.email} 계정으로 가입했어요. 이제 이메일과 비밀번호로 로그인할 수 있어요.`);
     } catch (error) {
       if (error.code === 'EMAIL_VERIFICATION_REQUIRED') resetEmailVerification();
+      if (error.code === 'VALIDATION_FAILED') {
+        await loadTerms();
+        if (signupTerms?.version && !$('terms-consent').checked) {
+          return message('약관이 변경됐어요. 새 약관을 확인하고 다시 동의해주세요.', true);
+        }
+      }
       message(error.message, true);
     } finally { busy = false; sync(); }
   });
