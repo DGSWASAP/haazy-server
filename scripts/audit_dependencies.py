@@ -21,9 +21,11 @@ def audit(packages, query=request_batch):
         raise ValueError("Resolved dependency list is empty or invalid")
     queries = []
     for package in packages:
-        if not package.get("name") or not package.get("version") or ":" not in package["name"]:
+        name = package.get("name")
+        if (not isinstance(name, str) or name.count(":") != 1 or not all(name.split(":"))
+                or "/" in name or "\\" in name or not package.get("version")):
             raise ValueError("A dependency has no Maven coordinate or version")
-        queries.append({"package": {"ecosystem": "Maven", "name": package["name"]},
+        queries.append({"package": {"ecosystem": "Maven", "name": name},
                         "version": package["version"]})
     findings = {}
     pending = list(enumerate(queries))
