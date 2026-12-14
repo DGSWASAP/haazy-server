@@ -216,6 +216,17 @@ class PushIntegrationTest {
     }
 
     @Test
+    void registrationTimeMatchesTheDeviceListAfterReload() {
+        clock.advance(Duration.ofNanos(123_456_789));
+        var registered = registrations.register(
+                peerSession, UUID.randomUUID(), new Register(Platform.IOS, "test-device"));
+
+        var reloaded = registrations.devices(peer.getId()).getFirst();
+        assertThat(registered.updatedAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        assertThat(reloaded.updatedAt()).isEqualTo(registered.updatedAt());
+    }
+
+    @Test
     void duplicateRegistrationPreservesPreferencesAndRotationChangesBinding() {
         UUID installation = register(peerSession, "initial-token");
         registrations.updateDevice(peer.getId(), installation, new Update(null, false, null));
