@@ -30,6 +30,12 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        implementation('com.google.guava:guava:33.7.2-jre') {
+            because 'Use the patched JRE release shared by the Google API and authentication clients'
+        }
+    }
+
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'com.google.api-client:google-api-client:2.9.1'
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.30.0'
