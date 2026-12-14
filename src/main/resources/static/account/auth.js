@@ -79,7 +79,7 @@
     $('terms-status').textContent = '';
   }
 
-  async function loadTerms() {
+  async function loadTerms({ offerVersionRetry = false } = {}) {
     const previous = signupTerms;
     const accepted = $('terms-consent').checked;
     clearTerms();
@@ -104,7 +104,12 @@
         // The server decides whether compatibility mode permits it.
         signupTerms = { version: null };
       }
-      $('terms-status').textContent = '';
+      if (!signupTerms.version && offerVersionRetry) {
+        $('terms-status').textContent = '현재 안내에 약관 버전이 없어요. 잠시 후 약관을 다시 불러올 수 있어요.';
+        $('terms-retry').hidden = false;
+      } else {
+        $('terms-status').textContent = '';
+      }
     } catch {
       $('terms-status').textContent = '약관을 확인할 수 없어요. 잠시 후 다시 시도해주세요.';
       $('terms-retry').hidden = false;
@@ -227,7 +232,8 @@
     if (busy || !verificationToken) return;
     busy = true;
     sync();
-    try { await loadTerms(); }
+    message('');
+    try { await loadTerms({ offerVersionRetry: true }); }
     finally { busy = false; sync(); }
   });
 
@@ -302,7 +308,7 @@
     } catch (error) {
       if (error.code === 'EMAIL_VERIFICATION_REQUIRED') resetEmailVerification();
       if (error.code === 'VALIDATION_FAILED') {
-        await loadTerms();
+        await loadTerms({ offerVersionRetry: true });
         if (signupTerms?.version && !$('terms-consent').checked) {
           return message('약관이 변경됐어요. 새 약관을 확인하고 다시 동의해주세요.', true);
         }

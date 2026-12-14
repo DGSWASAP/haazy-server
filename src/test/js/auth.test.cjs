@@ -206,6 +206,29 @@ test('a guide outage offers a retry and never counts as a legacy signup', async 
   assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
 });
 
+test('a missing version after a validation error can be reloaded without losing verified input', async () => {
+  const a = await verifiedSignup(policy(null));
+  const name = a.get('name').value;
+  a.respond('/auth/user/signup', { code: 'VALIDATION_FAILED' }, false, 400);
+  a.respond('/api/info/public', policy(null));
+  await a.submit('signup-form');
+  assert.match(a.get('terms-status').textContent, /약관 버전/);
+  assert.equal(a.get('terms-retry').hidden, false);
+  assert.equal(a.get('signup-submit').disabled, false);
+
+  a.respond('/api/info/public', policy(null));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, false);
+  a.respond('/api/info/public', policy('test-v2'));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, true);
+  assert.equal(a.get('name').value, name);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/signup')).length, 1);
+});
+
 test('no version in public guides keeps the original signup body for compatibility mode', async () => {
   const a = await verifiedSignup(policy(null));
   await a.submit('signup-form');
