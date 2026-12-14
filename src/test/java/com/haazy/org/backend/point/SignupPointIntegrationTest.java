@@ -44,6 +44,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:signup-points;MODE=MariaDB;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
@@ -53,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 class SignupPointIntegrationTest {
     @Autowired MockMvc mvc;
+    @Autowired JsonMapper json;
     @Autowired UserRepository users;
     @Autowired EmailVerificationRepository verifications;
     @Autowired PointTransactionRepository points;
@@ -92,12 +94,14 @@ class SignupPointIntegrationTest {
     void verifiedSignupCreatesOneHundredSpendablePointsAndMatchingGrant() throws Exception {
         String email = email();
         String token = verified(email);
-        signup(email, token).andExpect(status().isCreated())
+        var receipt = signup(email, token).andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.signupBonusPoints").value(100))
                 .andExpect(jsonPath("$.signupBonusStatus").value("PAID"))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.emailHash").doesNotExist());
+                .andExpect(jsonPath("$.emailHash").doesNotExist())
+                .andReturn().getResponse();
+        var createdAt = json.readTree(receipt.getContentAsByteArray()).get("createdAt").stringValue();
 
         User user = users.findByEmail(email).orElseThrow();
         assertThat(points.balance(user.getId())).isEqualTo(100);
@@ -109,7 +113,8 @@ class SignupPointIntegrationTest {
         assertThat(transaction.getReferenceKey()).isEqualTo("signup:" + grant.getEmailHash());
         assertThat(transaction.getCreatedAt()).isEqualTo(grant.getAwardedAt());
         mvc.perform(get("/api/users/me").header("Authorization", bearer(user)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.pointBalance").value(100));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pointBalance").value(100))
+                .andExpect(jsonPath("$.createdAt").value(createdAt));
         mvc.perform(get("/api/points/me/summary").header("Authorization", bearer(user)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.confirmedBalance").value(100))
                 .andExpect(jsonPath("$.availableBalance").value(100))
