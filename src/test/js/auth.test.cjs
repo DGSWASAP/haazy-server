@@ -24,7 +24,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const context = {
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
-    AbortSignal, AbortController, FormData, URL, setTimeout, clearTimeout,
+    AbortSignal, AbortController, FormData, TextEncoder, URL, setTimeout, clearTimeout,
     navigator: { clipboard: { async writeText(text) { copies.push(text); } } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -146,6 +146,28 @@ test('an explicitly accepted current version is sent with the verified signup', 
   const request = a.requests.find(r => r.url === '/auth/user/signup');
   assert.equal(JSON.parse(request.options.body).termsVersion, 'test-v2');
   assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('login-panel').hidden, false);
+});
+
+test('signup explains the UTF-8 limit locally and accepts exactly 72 bytes', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  const boundary = '가'.repeat(23) + 'a1!';
+  assert.equal(Buffer.byteLength(boundary), 72);
+  const submit = async password => {
+    a.get('signup-password').value = password;
+    a.get('password-confirm').value = password;
+    await a.submit('signup-form');
+  };
+  const previousCount = a.requests.length;
+  await submit(boundary + 'b');
+  assert.equal(a.requests.length, previousCount);
+  assert.match(a.get('message').textContent, /72바이트/);
+  assert.equal(a.get('terms-consent').checked, true);
+
+  await submit(boundary);
+  assert.equal(a.requests.at(-1).url, '/auth/user/signup');
   assert.equal(a.get('login-panel').hidden, false);
 });
 

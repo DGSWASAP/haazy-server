@@ -278,6 +278,10 @@
     if (!/[A-Za-z]/.test(password) || !/\d/.test(password) || !special.test(password)) {
       return message('비밀번호에 영문, 숫자, 특수문자를 각각 포함해주세요.', true);
     }
+    if (new TextEncoder().encode(password).byteLength > 72) {
+      $('signup-password').focus();
+      return message('비밀번호를 UTF-8 기준 72바이트 이하로 줄여주세요. 한글 한 글자는 보통 3바이트예요.', true);
+    }
     if (password !== $('password-confirm').value) return message('비밀번호 확인이 일치하지 않아요.', true);
     busy = true;
     sync();

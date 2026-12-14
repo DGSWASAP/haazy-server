@@ -30,7 +30,7 @@ public class UserDto {
             String emailVerificationToken,
             @NotBlank
             @Size(min = 8, max = 72)
-            @Schema(description = "비밀번호. 8~72자이며 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.", example = "Password1!", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "비밀번호. 8~72자, UTF-8 72바이트 이하이며 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.", example = "Password1!", requiredMode = Schema.RequiredMode.REQUIRED)
             @Pattern(
                     regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
