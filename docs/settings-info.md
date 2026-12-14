@@ -10,12 +10,15 @@
 
 | 메서드·경로 | 인증 | 반환 |
 | --- | --- | --- |
-| GET /api/info/public | 공개 | terms, privacy |
+| GET /api/info/public | 공개 | terms, privacy, termsVersion |
 | GET /api/info/member | 회원 JWT | notices |
 
-서버 설정 키는 app.info.terms-url, app.info.privacy-url, app.info.notices-url입니다.
-환경변수 APP_INFO_TERMS_URL, APP_INFO_PRIVACY_URL, APP_INFO_NOTICES_URL로 지정할 수 있습니다.
-기본값은 빈 값입니다. 실제 주소가 제공되면 배포 담당자가 설정합니다. 현재 실제 문서 URL은 미정입니다.
+약관·개인정보처리방침 주소는 `application.yml`에 기본값이 있습니다. `APP_INFO_TERMS_URL`과
+`APP_INFO_PRIVACY_URL`로 변경할 수 있습니다. 외부 공지 주소(`APP_INFO_NOTICES_URL`)의 기본값은 비어 있습니다.
+
+`termsVersion`은 약관 링크가 `CONFIGURED`이고 `APP_INFO_TERMS_VERSION`이 영문·숫자·점·밑줄·붙임표로 구성된
+1~64자일 때만 해당 문자열입니다. 나머지 경우에는 `null`입니다. 링크 상태만으로 가입 가능 여부를
+판단할 수 없습니다. [가입 약관 설정과 동의 절차](../README.md#가입-약관과-서버-내장-가입-화면)를 확인합니다.
 
 각 링크는 다음 구조입니다.
 
