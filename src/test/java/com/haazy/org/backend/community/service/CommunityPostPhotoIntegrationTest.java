@@ -2,6 +2,8 @@ package com.haazy.org.backend.community.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 
 import com.haazy.org.backend.community.dto.CommunityPostDto.CreateRequest;
 import com.haazy.org.backend.community.dto.CommunityPostDto.UpdateRequest;
@@ -13,6 +15,9 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import javax.imageio.ImageIO;
@@ -20,9 +25,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:community-post-photos;MODE=MariaDB;DB_CLOSE_DELAY=-1")
@@ -33,13 +42,49 @@ class CommunityPostPhotoIntegrationTest {
 
     @Autowired CommunityPostService service;
     @Autowired CommunityPostRepository posts;
-    @Autowired CommunityPostPhotoRepository photos;
+    @MockitoSpyBean CommunityPostPhotoRepository photos;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
     void category() {
         jdbc.update("MERGE INTO categories (id, name, type) KEY(id) VALUES (?, ?, ?)",
                 CATEGORY, "사진 테스트", "COMMUNITY");
+    }
+
+    @Test
+    void readsAllImagesBeforeStartingTheDatabaseTransaction() throws Exception {
+        var transactions = new ArrayList<Boolean>();
+        var connections = new ArrayList<Boolean>();
+        var file = new MockMultipartFile("photos", "image.png", "image/png", image(Color.BLUE).getBytes()) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                transactions.add(TransactionSynchronizationManager.isActualTransactionActive());
+                connections.add(TransactionSynchronizationManager.hasResource(jdbc.getDataSource()));
+                return super.getInputStream();
+            }
+        };
+        var created = service.createWithPhotos(AUTHOR, REQUEST, List.of(file, file));
+        try {
+            assertThat(connections).containsExactly(false, false);
+            assertThat(transactions).containsExactly(false, false);
+            assertThat(created.imageUrls()).hasSize(2);
+        } finally {
+            service.delete(created.id(), AUTHOR);
+        }
+    }
+
+    @Test
+    void secondPhotoWriteFailureRollsBackThePostAndFirstPhoto() throws Exception {
+        long postCount = posts.countByAuthorId(AUTHOR);
+        long photoCount = photos.count();
+        List<MultipartFile> files = List.of(image(Color.RED), image(Color.BLUE));
+        doThrow(new DataAccessResourceFailureException("second photo write"))
+                .when(photos).save(argThat(photo -> photo.getSortOrder() == 1));
+
+        assertThatThrownBy(() -> service.createWithPhotos(AUTHOR, REQUEST, files))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(posts.countByAuthorId(AUTHOR)).isEqualTo(postCount);
+        assertThat(photos.count()).isEqualTo(photoCount);
     }
 
     @Test

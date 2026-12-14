@@ -12,9 +12,11 @@ import com.haazy.org.backend.image.service.ImageProcessor.PreparedImage;
 import com.haazy.org.backend.common.BoardLimits;
 import com.haazy.org.backend.user.entity.User;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
@@ -30,15 +32,17 @@ public class CommunityPostService {
     private final CommunityLikeRepository communityLikeRepository;
     private final CommunityAuthors authors;
     private final CommunityPostPhotos photos;
+    private final TransactionTemplate transactions;
 
     @Transactional
     public Response create(Long authorId, CreateRequest request) {
         return savePost(authorId, request, List.of());
     }
 
-    @Transactional
     public Response createWithPhotos(Long authorId, CreateRequest request, List<MultipartFile> files) {
-        return savePost(authorId, request, photos.prepare(files));
+        // Decode and re-encode all photos before borrowing a connection. The post and photos commit together.
+        var images = photos.prepare(files);
+        return Objects.requireNonNull(transactions.execute(status -> savePost(authorId, request, images)));
     }
 
     private Response savePost(Long authorId, CreateRequest request, List<PreparedImage> images) {
