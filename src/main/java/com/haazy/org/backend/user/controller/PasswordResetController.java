@@ -61,4 +61,60 @@ public class PasswordResetController {
         resets.reset(body.email(), body.code(), body.newPassword());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
+
+    public record VerifyRequest(@NotBlank @Email @Size(max = 254) @Pattern(regexp = SCHOOL_EMAIL) String email,
+            @NotNull @Pattern(regexp = "[0-9]{6}") String code) {
+        public VerifyRequest {
+            if (email != null) email = EmailNormalizer.normalize(email);
+        }
+
+        @Override
+        public String toString() {
+            return "VerifyRequest[redacted]";
+        }
+    }
+
+    public record VerifyResponse(String resetToken, int expiresIn) {
+        @Override
+        public String toString() {
+            return "VerifyResponse[redacted]";
+        }
+    }
+
+    public record CompleteRequest(@NotBlank @Email @Size(max = 254) @Pattern(regexp = SCHOOL_EMAIL) String email,
+            @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{43}") String resetToken,
+            @NotBlank @Size(min = 8, max = 72) @Pattern(regexp = UserProfileDto.PASSWORD_PATTERN) String newPassword) {
+        public CompleteRequest {
+            if (email != null) email = EmailNormalizer.normalize(email);
+        }
+
+        @Override
+        public String toString() {
+            return "CompleteRequest[redacted]";
+        }
+    }
+
+    @PostMapping("/otp/send")
+    @Operation(summary = "학교 이메일로 비밀번호 재설정용 6자리 코드 요청")
+    public ResponseEntity<Void> sendOtp(@Valid @RequestBody SendRequest body, HttpServletRequest request) {
+        if (limiter.allowResetSend(request, body.email())) resets.requestOtp(body.email());
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping("/otp/verify")
+    @Operation(summary = "6자리 코드 확인 후 일회용 비밀번호 변경 토큰 발급")
+    public ResponseEntity<VerifyResponse> verifyOtp(@Valid @RequestBody VerifyRequest body, HttpServletRequest request) {
+        limiter.checkResetConfirm(request, body.email());
+        String token = resets.verifyOtp(body.email(), body.code());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new VerifyResponse(token, PasswordResetService.TOKEN_SECONDS));
+    }
+
+    @PostMapping("/otp/complete")
+    @Operation(summary = "일회용 토큰으로 비밀번호 변경 및 기존 세션 종료")
+    public ResponseEntity<Void> completeOtp(@Valid @RequestBody CompleteRequest body, HttpServletRequest request) {
+        limiter.checkResetConfirm(request, body.email());
+        resets.completeOtp(body.email(), body.resetToken(), body.newPassword());
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
 }

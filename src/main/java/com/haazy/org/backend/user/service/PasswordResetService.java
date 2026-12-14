@@ -6,13 +6,11 @@ import com.haazy.org.backend.user.entity.PasswordResetCode;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.repository.PasswordResetCodeRepository;
 import com.haazy.org.backend.user.repository.UserRepository;
+import com.haazy.org.backend.user.service.PasswordResetSecrets.Stage;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -29,12 +27,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @RequiredArgsConstructor
 public class PasswordResetService {
+    public static final int TOKEN_SECONDS = 300;
+
     private final UserRepository users;
     private final PasswordResetCodeRepository codes;
     private final UserProfileService profiles;
     private final TransactionTemplate transactions;
     private final JavaMailSender mail;
-    private final SecureRandom random = new SecureRandom();
+    private final PasswordResetSecrets secrets;
     private final ThreadPoolExecutor deliveries = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64), Thread.ofPlatform().daemon().name("password-reset-", 0).factory());
 
@@ -42,33 +42,43 @@ public class PasswordResetService {
     private String from;
 
     public void request(String email) {
+        request(email, Stage.LEGACY);
+    }
+
+    public void requestOtp(String email) {
+        request(email, Stage.PIN);
+    }
+
+    private void request(String email, Stage stage) {
         if (from.isBlank()) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
         Instant requestedAt = Instant.now();
         try {
-            deliveries.execute(() -> deliver(email, requestedAt));
+            deliveries.execute(() -> deliver(email, requestedAt, stage));
         } catch (RejectedExecutionException full) {
             throw new BusinessException(ErrorCode.EMAIL_AUTH_UNAVAILABLE);
         }
     }
 
-    private void deliver(String email, Instant requestedAt) {
+    private void deliver(String email, Instant requestedAt, Stage stage) {
         // Do not issue stale queued requests after the resend window.
         if (!requestedAt.plusSeconds(60).isAfter(Instant.now())) return;
-        byte[] bytes = new byte[16];
-        random.nextBytes(bytes);
-        String code = HexFormat.of().formatHex(bytes);
         try {
-            Boolean issued = transactions.execute(status -> {
+            String code = transactions.execute(status -> {
                 User user = users.findByEmailForUpdate(email).orElse(null);
-                if (user == null || !requestedAt.plusSeconds(60).isAfter(Instant.now())) return false;
+                if (user == null || !requestedAt.plusSeconds(60).isAfter(Instant.now())) return null;
                 var challenge = codes.findForUpdate(user.getId()).orElseGet(() -> new PasswordResetCode(user));
-                challenge.issue(digest(code), Instant.now().plusSeconds(600));
+                String value, hash;
+                do {
+                    value = secrets.generate(stage);
+                    hash = secrets.hash(stage, user.getId(), value);
+                } while (hash.equals(challenge.getCodeHash()));
+                challenge.issue(hash, Instant.now().plusSeconds(600));
                 codes.save(challenge);
-                return true;
+                return value;
             });
-            if (!Boolean.TRUE.equals(issued)) return;
+            if (code == null) return;
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(from);
             message.setTo(email);
@@ -81,36 +91,53 @@ public class PasswordResetService {
         }
     }
 
+    public String verifyOtp(String email, String code) {
+        String token = transactions.execute(status -> {
+            User user = users.findByEmailForUpdate(email).orElse(null);
+            var challenge = verified(user, Stage.PIN, code);
+            if (challenge == null) return null;
+            String value = secrets.generate(Stage.TOKEN);
+            challenge.issue(secrets.hash(Stage.TOKEN, user.getId(), value), Instant.now().plusSeconds(TOKEN_SECONDS));
+            return value;
+        });
+        // Report rejection only after the failure counter has committed.
+        if (token == null) throw new BusinessException(ErrorCode.INVALID_PASSWORD_RESET_CODE);
+        return token;
+    }
+
     public void reset(String email, String code, String password) {
+        reset(email, Stage.LEGACY, code, password);
+    }
+
+    public void completeOtp(String email, String resetToken, String password) {
+        reset(email, Stage.TOKEN, resetToken, password);
+    }
+
+    private void reset(String email, Stage stage, String value, String password) {
         if (PasswordPolicy.exceedsBcryptLimit(password)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
         Boolean changed = transactions.execute(status -> {
-            // All issuers and consumers serialize on the same active account.
             User user = users.findByEmailForUpdate(email).orElse(null);
-            if (user == null) return false;
-            var challenge = codes.findForUpdate(user.getId()).orElse(null);
-            if (challenge == null || !challenge.isUsable(Instant.now(), user.getSecurityVersion())) return false;
-            if (!MessageDigest.isEqual(challenge.getCodeHash().getBytes(StandardCharsets.US_ASCII),
-                    digest(code).getBytes(StandardCharsets.US_ASCII))) {
-                challenge.recordFailure();
-                return false;
-            }
+            var challenge = verified(user, stage, value);
+            if (challenge == null) return false;
             profiles.replacePassword(user, password);
             codes.delete(challenge);
             return true;
         });
-        // Throw after commit so an incorrect code consumes one attempt.
         if (!Boolean.TRUE.equals(changed)) throw new BusinessException(ErrorCode.INVALID_PASSWORD_RESET_CODE);
     }
 
-    private static String digest(String code) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(code.getBytes(StandardCharsets.US_ASCII)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+    // Every issuer and consumer locks the active account first, then its single reset row.
+    private PasswordResetCode verified(User user, Stage stage, String value) {
+        if (user == null) return null;
+        var challenge = codes.findForUpdate(user.getId()).orElse(null);
+        if (challenge == null || !challenge.isUsable(Instant.now(), user.getSecurityVersion())) return null;
+        String expected = secrets.hash(stage, user.getId(), value);
+        if (MessageDigest.isEqual(challenge.getCodeHash().getBytes(StandardCharsets.US_ASCII),
+                expected.getBytes(StandardCharsets.US_ASCII))) return challenge;
+        challenge.recordFailure();
+        return null;
     }
 
     @PreDestroy
