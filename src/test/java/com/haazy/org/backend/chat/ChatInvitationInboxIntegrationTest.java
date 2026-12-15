@@ -1,5 +1,6 @@
 package com.haazy.org.backend.chat;
 
+import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
@@ -272,6 +273,43 @@ class ChatInvitationInboxIntegrationTest {
     }
 
     @Test
+    void newChatEventsOnlyGoToActiveMembersWhileEarlierHistoryStaysIntact() throws Exception {
+        var sender = user("발신자");
+        var peer = user("참여자");
+        var former = user("탈퇴 예정");
+        var removed = user("삭제 예정");
+        var room = rooms.createRoomByIds(new CreateByIdsRequest("그룹",
+                Set.of(peer.getId(), former.getId(), removed.getId())), sender.getId());
+        var first = chat.sendMessage(room.id(), sender.getId(), new ChatMessageRequestDto(null, "첫 소식"));
+        var oldKey = "chat:message:" + first.id();
+        assertThat(notifications.findByEventKeyAndRecipientId(oldKey, former.getId())).isPresent();
+
+        withdraw(former);
+        mvc.perform(delete("/auth/admin/users/{email}", removed.getEmail())
+                        .header("Authorization", adminBearer(users, jwt)))
+                .andExpect(status().isNoContent());
+        mvc.perform(auth(post("/api/chat/rooms/{id}/messages", room.id()), sender)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"새 소식","requestId":"%s"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isOk());
+
+        var updated = rooms.getRoom(room.id(), peer.getId());
+        assertThat(updated.participantIds()).isEqualTo(room.participantIds());
+        assertThat(updated.lastMessage().content()).isEqualTo("새 소식");
+        var newKey = "chat:message:" + updated.lastMessageId();
+        assertThat(notifications.findByEventKeyAndRecipientId(newKey, peer.getId())).isPresent();
+        assertThat(notifications.findByEventKeyAndRecipientId(newKey, sender.getId())).isEmpty();
+        assertThat(List.of(former.getId(), removed.getId())).allSatisfy(id ->
+                assertThat(notifications.findByEventKeyAndRecipientId(newKey, id)).isEmpty());
+        assertThat(notifications.findByEventKeyAndRecipientId(oldKey, former.getId())).isPresent();
+        mvc.perform(auth(get(INBOX), peer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].targetId").value(room.id()));
+    }
+
+    @Test
     void completedDecisionsKeepTheirPreviewsAndReceiptsAfterExpiry() {
         var owner = user("초대자");
         var room = group(owner, user("참여자"));
@@ -329,6 +367,27 @@ class ChatInvitationInboxIntegrationTest {
         assertThat(reopened.canInvite()).isFalse();
         assertThat(reopened.id()).isEqualTo(room.id());
         assertThat(reopened.participantIds()).containsExactlyInAnyOrder(owner.getId(), peer.getId());
+    }
+
+    @Test
+    void legacyPushSettingsLeaveTheSeparateNoticeChoiceIntact() throws Exception {
+        var member = user("공지 설정");
+        var notice = notices.saveAndFlush(new Notice(member.getId(), "안내", "공지 내용", clock.instant()));
+        var settings = "/api/users/me/notification-settings";
+
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pushEnabled\":false,\"chatEnabled\":true,\"errandEnabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noticeEnabled").value(true));
+        assertThat(inbox.page(member.getId(), 0, 20).content()).singleElement()
+                .satisfies(row -> assertThat(row.id()).isEqualTo(notice.getId()));
+
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"noticeEnabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pushEnabled").value(false));
+        mvc.perform(auth(patch(settings), member).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pushEnabled\":true,\"chatEnabled\":true,\"errandEnabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.noticeEnabled").value(false));
+        assertThat(inbox.page(member.getId(), 0, 20).content()).isEmpty();
     }
 
     @Test

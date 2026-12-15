@@ -244,7 +244,7 @@ public class ChatChannelInterceptor implements ChannelInterceptor {
         if (!chatRoomRepository.hasMember(chatRoomId, user.id())) {
             membershipCache.remove(cacheKey);
             // 방 존재 여부를 노출하지 않도록 없는 방과 비참여 방을 동일하게 거부한다.
-            log.warn("채팅방 접근 거부: room={}, userId={}", chatRoomId, user.id());
+            log.warn("채팅방 접근 거부");
             throw new MessagingException("채팅방에 접근할 수 없습니다.");
         }
         putBounded(membershipCache, cacheKey, now, MEMBERSHIP_TTL_NANOS, MEMBERSHIP_CACHE_LIMIT);

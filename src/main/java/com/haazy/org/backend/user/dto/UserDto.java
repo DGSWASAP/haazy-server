@@ -30,7 +30,7 @@ public class UserDto {
             String emailVerificationToken,
             @NotBlank
             @Size(min = 8, max = 72)
-            @Schema(description = "비밀번호. 8~72자이며 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.", example = "Password1!", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "비밀번호. 8~72자, UTF-8 72바이트 이하이며 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.", example = "Password1!", requiredMode = Schema.RequiredMode.REQUIRED)
             @Pattern(
                     regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!@#$%^&*(),.?\":{}|<>_+\\-=/;'\\[\\]\\\\`~]).+$",
                     message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다."
@@ -40,6 +40,7 @@ public class UserDto {
             @NotBlank @Size(max = 30) String name,
             @Schema(description = "닉네임. 공백만 입력할 수 없으며 최대 30자입니다.", example = "길동", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank @Size(max = 30) String nickname,
+            @Schema(description = "사용자가 동의한 /api/info/public의 현재 약관 버전. 호환 모드에서만 생략할 수 있습니다.")
             @Size(max = 64) String termsVersion
     ) {
         public SignupRequest(String email, String emailVerificationToken, String password, String name, String nickname) {

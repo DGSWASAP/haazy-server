@@ -7,11 +7,13 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.haazy.org.backend.security.RefreshSessionRevoked;
 import com.haazy.org.backend.security.UserSecurityChanged;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.time.Duration;
@@ -21,6 +23,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
@@ -82,7 +87,8 @@ class ChatSessionExpiryTest {
     }
 
     @Test
-    void revalidationSurvivesACheckerFailure() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void revalidationSurvivesACheckerFailure(CapturedOutput output) throws Exception {
         ChatSessionExpiry failing = new ChatSessionExpiry(users -> {
             throw new IllegalStateException("db down");
         }, 0, 100, 10, "");
@@ -93,9 +99,24 @@ class ChatSessionExpiryTest {
             failing.revalidate(); // 예외가 밖으로 새면 주기 작업이 영구 중단된다.
             assertThat(failing.canExchange("s")).isFalse();
             verify(socket, timeout(2000)).close(CloseStatus.POLICY_VIOLATION.withReason("Session validation unavailable"));
+            assertThat(output.getAll()).contains("Chat session revalidation failed", "IllegalStateException")
+                    .doesNotContain("db down");
         } finally {
             failing.shutdown();
         }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void socketCloseFailureOmitsTheSocketIdAndTransportDetails(CapturedOutput output) throws Exception {
+        var socket = openSocket(expiry, "fixture-socket-id", "127.0.0.1");
+        doThrow(new IOException("synthetic close detail")).when(socket).close(any());
+
+        expiry.closeSocket("fixture-socket-id", "Closing");
+
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertThat(output.getAll()).contains("Failed to close chat session", "IOException"));
+        assertThat(output.getAll()).doesNotContain("fixture-socket-id", "synthetic close detail");
     }
 
     @Test

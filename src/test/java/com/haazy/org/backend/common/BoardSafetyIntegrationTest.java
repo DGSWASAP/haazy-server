@@ -15,6 +15,7 @@ import com.haazy.org.backend.security.JwtProvider;
 import com.haazy.org.backend.user.entity.User;
 import com.haazy.org.backend.user.entity.UserGrade;
 import com.haazy.org.backend.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 class BoardSafetyIntegrationTest {
 
     @Autowired MockMvc mvc;
+    @Autowired EntityManager entityManager;
     @Autowired JsonMapper json;
     @Autowired UserRepository users;
     @Autowired JwtProvider jwt;
@@ -53,6 +55,26 @@ class BoardSafetyIntegrationTest {
                 .password("unused").name("Tester").nickname("Tester").grade(UserGrade.BRONZE).build());
         authorization = "Bearer " + jwt.createAccessToken(owner);
         jdbc.update("insert into categories(id,name,type) values(2,'커뮤니티','COMMUNITY'),(3,'분실물','LOST')");
+    }
+
+    @Test
+    void communityCreationTimesMatchThePersistedPostAndComment() throws Exception {
+        String path = "/community/posts";
+        var postBody = Map.of("categoryId", 2, "title", "일정", "content", "모임 안내");
+        var created = json.readTree(mvc.perform(post(path).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(postBody)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
+        String detail = path + "/" + created.get("id").longValue();
+        var comment = json.readTree(mvc.perform(post(detail + "/comments").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("content", "확인"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
+
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get(detail).header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdAt").value(created.get("createdAt").stringValue()));
+        mvc.perform(get(detail + "/comments").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].createdAt").value(comment.get("createdAt").stringValue()));
     }
 
     @Test

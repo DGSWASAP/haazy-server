@@ -159,9 +159,12 @@ class ChatSyncIntegrationTest {
                 .andExpect(jsonPath("$.content[0].username").value(""))
                 .andExpect(jsonPath("$.content[0].senderId").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.content[0].senderNickname").value("발신자 정보 없음"))
+                .andExpect(jsonPath("$.content[0].senderAvailable").value(false))
+                .andExpect(jsonPath("$.content[0].senderAvatarId").value("default"))
                 .andExpect(jsonPath("$.content[1].username").value(""))
                 .andExpect(jsonPath("$.content[1].senderId").value(owner.getId()))
                 .andExpect(jsonPath("$.content[1].senderNickname").value("탈퇴한 사용자"))
+                .andExpect(jsonPath("$.content[1].senderAvatarId").value("default"))
                 .andExpect(jsonPath("$.content[1].senderAvailable").value(false));
     }
     @Test void duplicateAndConcurrentMessageKeysPersistAndBroadcastOnce() throws Exception {

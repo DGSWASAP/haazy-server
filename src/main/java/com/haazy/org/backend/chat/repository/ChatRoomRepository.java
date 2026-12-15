@@ -18,6 +18,15 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
 
     @Query("select count(r)>0 from ChatRoom r join r.members m where r.id=:id and key(m)=:userId")
     boolean hasMember(@Param("id")Long id,@Param("userId")Long userId);
+
+    // Historical membership survives withdrawal and admin deletion. Only current accounts get new events.
+    @Query("""
+            select u.id from ChatRoom room join room.members m join User u on u.id = key(m)
+            where room.id = :roomId and u.withdrawnAt is null
+            order by u.id
+            """)
+    List<Long> activeMemberIds(@Param("roomId") Long roomId);
+
     boolean existsByDirectKey(String directKey);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select room from ChatRoom room where room.directKey = :directKey")

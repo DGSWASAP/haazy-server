@@ -81,7 +81,7 @@ public class ChatMessageController {
         if(principal instanceof StompUser sender) {
             ErrorCode code=exception instanceof org.springframework.messaging.converter.MessageConversionException
                     ? ErrorCode.VALIDATION_FAILED:ErrorCode.INTERNAL_SERVER_ERROR;
-            log.warn("Chat frame failed for userId {}: {}",sender.id(),exception.getClass().getSimpleName());
+            log.warn("Chat frame failed ({})", exception.getClass().getSimpleName());
             messagingTemplate.convertAndSendToUser(sender.getName(),"/queue/chat.errors",
                     new ChatSyncDto.DeliveryError(code.getCode(),code.getMessage(),null,null));
         }

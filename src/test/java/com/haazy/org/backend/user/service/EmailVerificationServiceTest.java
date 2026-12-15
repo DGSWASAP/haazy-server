@@ -17,12 +17,15 @@ import com.haazy.org.backend.user.entity.EmailVerification;
 import com.haazy.org.backend.user.repository.EmailVerificationRepository;
 import com.haazy.org.backend.user.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -75,6 +78,22 @@ class EmailVerificationServiceTest {
         order.verify(transactionManager).commit(transactionStatus);
         order.verify(mailSender).send(any(SimpleMailMessage.class));
         verify(transactionManager, never()).rollback(transactionStatus);
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void sixDigitsMatchTheSignupFormEvenWithLocalizedNumberFormatting() {
+        Locale original = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG-u-nu-arab"));
+            service.send("signup@example.invalid");
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, original);
+        }
+
+        var mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(mail.capture());
+        assertThat(Pattern.compile("[0-9]{6}").matcher(mail.getValue().getText()).find()).isTrue();
     }
 
     @Test
