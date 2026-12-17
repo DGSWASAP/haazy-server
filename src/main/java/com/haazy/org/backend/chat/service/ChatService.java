@@ -23,6 +23,7 @@ public class ChatService {
     private final ChatAccess access;
     private final ChatMessageRepository messages;
     private final ChatPhotoRepository photos;
+    private final ChatAlbumRepository albums;
     private final UserRepository users;
     private final ChatViews views;
     private final ApplicationEventPublisher events;
@@ -35,30 +36,41 @@ public class ChatService {
         String key=(request.requestId()==null?UUID.randomUUID():request.requestId()).toString();
         var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,key);
         if(previous.isPresent()) {
-            if(previous.get().getKind()!=ChatMessage.Kind.TEXT || !previous.get().getContent().equals(content))throw conflict();
+            if(previous.get().getContentDeletedAt()!=null || previous.get().getKind()!=ChatMessage.Kind.TEXT || !previous.get().getContent().equals(content))throw conflict();
             return views.message(previous.get());
         }
-        return save(room,sender,key,content,ChatMessage.Kind.TEXT,null);
+        return save(room,sender,key,content,ChatMessage.Kind.TEXT,List.of());
     }
     public ChatMessageResponseDto sendPhoto(Long id,Long caller,UUID requestId,PreparedImage image) {
-        if(requestId==null)throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        return sendAlbum(id, caller, requestId, List.of(image), "");
+    }
+
+    public ChatMessageResponseDto sendAlbum(Long id, Long caller, UUID requestId,
+                                             List<PreparedImage> images, String content) {
+        if (requestId == null || images.isEmpty() || images.size() > ChatPhotoService.ALBUM_LIMIT)
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         User sender = lockSender(caller);
-        var room=access.locked(id);access.member(room,caller);
-        String hash=hash(image.bytes());
-        var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,requestId.toString());
-        if(previous.isPresent()) {
-            var photo=photos.findById(previous.get().getId()).orElseThrow(this::conflict);
-            if(previous.get().getKind()!=ChatMessage.Kind.PHOTO || photo.getDeletedAt()!=null || !photo.getImageHash().equals(hash))throw conflict();
-            return views.message(previous.get());
+        var room = access.locked(id);
+        access.member(room, caller);
+        var previous = messages.findByChatRoomIdAndSenderIdAndRequestId(id, caller, requestId.toString());
+        if (previous.isPresent()) {
+            var row = previous.get();
+            if (row.getKind() != ChatMessage.Kind.PHOTO || row.getContentDeletedAt() != null
+                    || !row.getContent().equals(content)) throw conflict();
+            var cover = photos.findById(row.getId()).orElseThrow(this::conflict);
+            if (cover.getDeletedAt() != null || !cover.getImageHash().equals(hash(images.getFirst().bytes()))
+                    || !albums.hashes(row.getId()).equals(images.stream().skip(1).map(i -> hash(i.bytes())).toList()))
+                throw conflict();
+            return views.message(row);
         }
-        return save(room,sender,requestId.toString(),"",ChatMessage.Kind.PHOTO,image);
+        return save(room, sender, requestId.toString(), content, ChatMessage.Kind.PHOTO, images);
     }
     private User lockSender(Long userId) {
         return users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     }
 
-    private ChatMessageResponseDto save(ChatRoom room,User sender,String requestId,String content,ChatMessage.Kind kind,PreparedImage image) {
+    private ChatMessageResponseDto save(ChatRoom room,User sender,String requestId,String content,ChatMessage.Kind kind,List<PreparedImage> images) {
         Long caller = sender.getId();
         if (room.getMembers().size() == 2) {
             Long peer = room.getMembers().keySet().stream().filter(id -> !id.equals(caller))
@@ -66,7 +78,14 @@ public class ChatService {
             blocks.requireAllowed(caller, peer);
         }
         var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,requestId,content,kind,now()));
-        if(image!=null)photos.saveAndFlush(new ChatMessagePhoto(saved,hash(image.bytes()),image.bytes(),image.width(),image.height()));
+        if (!images.isEmpty()) {
+            var cover = images.getFirst();
+            photos.saveAndFlush(new ChatMessagePhoto(saved, hash(cover.bytes()), cover.bytes(), cover.width(), cover.height()));
+            for (int i = 1; i < images.size(); i++) {
+                var image = images.get(i);
+                albums.save(new ChatAlbumPhoto(saved, i + 1, hash(image.bytes()), image));
+            }
+        }
         room.recordMessage(saved.getId());
         var response=views.message(saved);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
     }
@@ -84,11 +103,34 @@ public class ChatService {
         if(photo.getDeletedAt()!=null)throw new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND);
         return photo.getImageBytes();
     }
+    @Transactional(readOnly = true)
+    public byte[] downloadAlbumPhoto(Long id, Long messageId, Long caller, int position) {
+        access.visible(access.room(id), caller, messageId);
+        return albums.availableBytes(id, messageId, position)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
+    }
+
+    public ChatMessageResponseDto deleteText(Long id, Long messageId, Long caller) {
+        var message = access.visible(access.locked(id), caller, messageId);
+        if (!Objects.equals(message.getSenderId(), caller)) throw new BusinessException(ErrorCode.FORBIDDEN);
+        // Check access even for a retry, but a lost confirmation must survive the deadline.
+        if (message.getContentDeletedAt() != null) return views.message(message);
+        if (message.getContent().isBlank()) throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
+        var time = now();
+        if (time.isBefore(message.getCreatedAt()) || !time.isBefore(message.contentDeadline()))
+            throw new BusinessException(ErrorCode.CHAT_TEXT_DELETE_EXPIRED);
+        message.removeContent(time);
+        var response = views.message(message);
+        events.publishEvent(new ChatRealtime.MessageCommitted(response));
+        return response;
+    }
+
     public ChatMessageResponseDto deletePhoto(Long id,Long messageId,Long caller) {
         var room=access.locked(id);var message=access.visible(room,caller,messageId);
         if(!Objects.equals(message.getSenderId(),caller))throw new BusinessException(ErrorCode.FORBIDDEN);
         var photo=photos.findById(messageId).orElseThrow(()->new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
         if(photo.getDeletedAt()==null) {
+            albums.removeImages(messageId);
             photo.remove(now());message.photoRemoved();photos.flush();
             var response=views.message(message);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
         }

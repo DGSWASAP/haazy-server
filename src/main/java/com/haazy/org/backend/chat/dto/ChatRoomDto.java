@@ -40,5 +40,7 @@ public class ChatRoomDto {
             ChatRoom.Kind kind,Long contextId,long lastMessageId,ChatMessageResponseDto lastMessage,
             long unreadCount,long lastReadMessageId,boolean canInvite
     ) {
+        @Schema(description = "사진 묶음과 캡션을 하나의 메시지로 보낼 수 있음")
+        public boolean isAlbumSupported() { return true; }
     }
 }

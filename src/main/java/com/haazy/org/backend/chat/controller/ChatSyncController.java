@@ -61,6 +61,30 @@ public class ChatSyncController {
     @PutMapping("/{id}/read")
     @Operation(summary="읽음 위치 확정",description="lastReadMessageId는 본인이 볼 수 있는 해당 방 메시지 ID입니다. 최초/이후 더 큰 값만 반영하고 과거 값 재전송은 위치를 되돌리지 않습니다. 다른 방·미래·초대 전 ID는 거절합니다. 커밋 후 /topic/chat.{id}.reads에 readerId·읽음 위치를 전파합니다.")
     public ResponseEntity<ChatSyncDto.ReadReceipt> read(@PathVariable @Positive Long id,@AuthenticationPrincipal JwtPrincipal p,@Valid @org.springframework.web.bind.annotation.RequestBody ChatSyncDto.ReadRequest r) {return ok(chat.markRead(id,p.id(),r.lastReadMessageId()));}
+    @DeleteMapping("/{id}/messages/{messageId}/text")
+    @Operation(summary="보낸 글 또는 사진 캡션 삭제", description="참여자가 자신이 보낸 글을 5분 이내에 삭제합니다. 사진은 유지되며 재요청은 같은 결과를 반환합니다.")
+    public ResponseEntity<ChatMessageResponseDto> deleteText(@PathVariable @Positive Long id,
+            @PathVariable @Positive Long messageId, @AuthenticationPrincipal JwtPrincipal p) {
+        return ok(chat.deleteText(id, messageId, p.id()));
+    }
+
+    @PostMapping(value="/{id}/albums", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary="사진과 글을 메시지 한 건으로 전송", description="images를 보낼 순서대로 1~5회 지정합니다. JPEG·PNG 합계 5MiB, 각 2천만 화소 이내. content는 선택이며 최대 1,000자입니다. 같은 UUID로 같은 사진 순서와 글을 재전송하면 기존 메시지를 반환합니다.")
+    public ResponseEntity<ChatMessageResponseDto> album(@PathVariable @Positive Long id,
+            @AuthenticationPrincipal JwtPrincipal p, @RequestParam UUID requestId,
+            @RequestParam("images") List<MultipartFile> images, @RequestParam(required=false) String content) {
+        requireSendPermit(p.id());
+        return ok(photos.album(id, p.id(), requestId, images, content));
+    }
+
+    @GetMapping(value="/{id}/messages/{messageId}/photo/{position}", produces=MediaType.IMAGE_JPEG_VALUE)
+    @Operation(summary="묶음의 추가 사진 조회", description="대표 사진은 기존 /photo로, 2~5번째 사진은 응답의 additionalPhotos 경로로 조회합니다.")
+    public ResponseEntity<byte[]> albumPhoto(@PathVariable @Positive Long id, @PathVariable @Positive Long messageId,
+            @PathVariable @Min(2) @Max(ChatPhotoService.ALBUM_LIMIT) int position, @AuthenticationPrincipal JwtPrincipal p) {
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff").body(chat.downloadAlbumPhoto(id, messageId, p.id(), position));
+    }
+
     @PostMapping(value="/{id}/photos",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary="사진 한 장을 메시지로 전송",description="multipart requestId(UUID)·image 필수. JPEG/PNG 5MiB·2000만 화소 이하, 최대 변 2048px JPEG로 정제하며 EXIF/GPS를 제거합니다. 메시지와 사진을 함께 저장해 미연결 업로드가 남지 않습니다. 같은 키·같은 사진은 기존 메시지, 다른 사진·삭제 후 재전송은 409입니다.",requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(content=@Content(mediaType="multipart/form-data",schema=@Schema(implementation=ChatSyncDto.PhotoUpload.class))))
     @ApiResponse(responseCode="413",description="사진/요청 용량 초과",content=@Content(mediaType="application/json",schema=@Schema(implementation=ErrorResponse.class)))
@@ -71,7 +95,7 @@ public class ChatSyncController {
     @ApiResponse(responseCode="200",description="정제된 JPEG 바이트",content=@Content(mediaType="image/jpeg",schema=@Schema(type="string",format="binary")))
     public ResponseEntity<byte[]> download(@PathVariable @Positive Long id,@PathVariable @Positive Long messageId,@AuthenticationPrincipal JwtPrincipal p) {return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore()).header("X-Content-Type-Options","nosniff").body(chat.downloadPhoto(id,messageId,p.id()));}
     @DeleteMapping("/{id}/messages/{messageId}/photo")
-    @Operation(summary="본인이 보낸 사진 삭제",description="발신자만 사진 바이트를 삭제합니다. 메시지·재전송 키는 보존하고 revision을 한 번 올립니다. 반복 삭제는 같은 결과이며 과거 업로드 재시도로 사진이 복원되지 않습니다.")
+    @Operation(summary="본인이 보낸 사진 삭제",description="발신자만 사진 바이트를 삭제합니다. 묶음은 사진 전체를 삭제하고 캡션은 유지합니다. 메시지·재전송 키는 보존하고 revision을 한 번 올립니다. 반복 삭제는 같은 결과이며 과거 업로드 재시도로 사진이 복원되지 않습니다.")
     public ResponseEntity<ChatMessageResponseDto> delete(@PathVariable @Positive Long id,@PathVariable @Positive Long messageId,@AuthenticationPrincipal JwtPrincipal p) {return ok(chat.deletePhoto(id,messageId,p.id()));}
     private <T>ResponseEntity<T> ok(T body) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);}
     private void requireSendPermit(Long id) {if(!sendLimiter.tryAcquire(id))throw new BusinessException(ErrorCode.CHAT_RATE_LIMITED);}

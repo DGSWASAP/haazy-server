@@ -268,6 +268,108 @@ class ChatSyncIntegrationTest {
         assertThat(roomRepository.hasMember(room,replacement.getId())).isFalse();
         assertThat(sent.senderId()).isNotEqualTo(replacement.getId());
     }
+    @Test void onlyTheSenderCanDeleteVisibleTextWithinFiveMinutesAndRetriesKeepTheTombstone() throws Exception {
+        var room = direct();
+        var key = UUID.randomUUID();
+        var sent = chat.sendMessage(room,owner.getId(),new ChatMessageRequestDto("", "첫 메시지", key));
+        var url = "/api/chat/rooms/" + room + "/messages/" + sent.id() + "/text";
+        mvc.perform(auth(delete(url),peer)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(url),outsider)).andExpect(status().isForbidden());
+        var other = rooms.direct(owner.getId(),outsider.getId()).id();
+        mvc.perform(auth(delete("/api/chat/rooms/"+other+"/messages/"+sent.id()+"/text"),owner))
+                .andExpect(status().isNotFound());
+        assertThat(sent.textDeleteUntil()).isPositive();
+        mvc.perform(auth(delete(url),owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.contentDeletedAt").exists())
+                .andExpect(jsonPath("$.content").value("삭제된 메시지"))
+                .andExpect(jsonPath("$.revision").value(1));
+        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(6),sent.id());
+        mvc.perform(auth(delete(url),owner)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        send(room,owner,key,"첫 메시지").andExpect(status().isConflict());
+        assertThat(history.lookup(room,peer.getId(),List.of(sent.id())).getFirst().content()).isEqualTo("삭제된 메시지");
+        assertThat(rooms.getRoom(room,peer.getId()).lastMessage().contentDeletedAt()).isNotNull();
+        verify(broker,times(2)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        var expired = text(room,owner,"시간 초과");
+        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(5),expired.id());
+        mvc.perform(auth(delete("/api/chat/rooms/"+room+"/messages/"+expired.id()+"/text"),owner))
+                .andExpect(status().isForbidden());
+        assertThat(messages.findById(expired.id()).orElseThrow().getContent()).isEqualTo("시간 초과");
+    }
+
+    @Test void aCaptionAndOrderedImagesAreOneMessageWithOneReceiptAndOneRequestKey() throws Exception {
+        var room = direct();
+        var key = UUID.randomUUID();
+        var first = image(12,15,Color.GREEN);
+        var last = image(40,20,Color.BLUE);
+        var files = List.<org.springframework.web.multipart.MultipartFile>of(first,last);
+        var base = "/api/chat/rooms/"+room;
+        mvc.perform(auth(get(base),peer)).andExpect(jsonPath("$.albumSupported").value(true));
+        mvc.perform(multipart(base+"/albums")
+                .file(new MockMultipartFile("images","1.png","image/png",first.getBytes()))
+                .file(new MockMultipartFile("images","2.png","image/png",last.getBytes()))
+                .param("requestId",key.toString()).param("content","  안녕하세요  ").header("Authorization",token(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("PHOTO"))
+                .andExpect(jsonPath("$.photo.width").value(12))
+                .andExpect(jsonPath("$.additionalPhotos[0].width").value(40))
+                .andExpect(jsonPath("$.content").value("안녕하세요"));
+        var result = photoService.album(room,owner.getId(),key,files,"안녕하세요");
+        var extra = result.additionalPhotos().getFirst().url();
+        assertThat(history.sync(room,peer.getId(),0,10).content()).containsExactly(result);
+        assertThat(rooms.getRoom(room,peer.getId()).unreadCount()).isEqualTo(1);
+        mvc.perform(auth(get(extra),peer)).andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+                .andExpect(content().bytes(images.prepare(last,2048).bytes()));
+        mvc.perform(auth(get(extra),outsider)).andExpect(status().isForbidden());
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,files.reversed(),"안녕하세요"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,files,"다른 글"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> photoService.upload(room,owner.getId(),key,first))
+                .isInstanceOf(BusinessException.class);
+        verify(broker,times(1)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        var revised = chat.deleteText(room,result.id(),owner.getId());
+        assertThat(revised.additionalPhotos()).hasSize(1);
+        assertThat(revised.contentDeletedAt()).isNotNull();
+        var removed = chat.deletePhoto(room,result.id(),owner.getId());
+        assertThat(removed.revision()).isEqualTo(2);
+        assertThat(removed.additionalPhotos()).isEmpty();
+        mvc.perform(auth(get(extra),peer)).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select count(*) from chat_album_photos where message_id=?",Long.class,result.id())).isZero();
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,files,"안녕하세요"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test void aFailedAlbumRollsBackEveryPartAndTheSameKeyCanBeRetried() throws Exception {
+        var room = direct();
+        var key = UUID.randomUUID();
+        var image = image(23,17,Color.RED);
+        var files = List.<org.springframework.web.multipart.MultipartFile>of(image,image,image);
+        var before = messages.count();
+        var covers = photos.count();
+        var extras = jdbc.queryForObject("select count(*) from chat_album_photos",Long.class);
+        assertThatThrownBy(() -> photoService.album(room,outsider.getId(),key,files,null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,Collections.nCopies(6,image),null))
+                .isInstanceOf(BusinessException.class);
+        var invalid = new MockMultipartFile("images","bad.png","image/png",new byte[]{1});
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,List.of(image,invalid),null))
+                .isInstanceOf(BusinessException.class);
+        var large = new MockMultipartFile("images","big.png","image/png",new byte[3*1024*1024]);
+        assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,List.of(large,large),null))
+                .isInstanceOf(BusinessException.class);
+        jdbc.execute("alter table chat_album_photos add constraint fail_last_image check (position_no <> 3)");
+        try {
+            assertThatThrownBy(() -> photoService.album(room,owner.getId(),key,files,null))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        } finally { jdbc.execute("alter table chat_album_photos drop constraint fail_last_image"); }
+        assertThat(messages.count()).isEqualTo(before);
+        assertThat(photos.count()).isEqualTo(covers);
+        assertThat(jdbc.queryForObject("select count(*) from chat_album_photos",Long.class)).isEqualTo(extras);
+        verify(broker,never()).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        var ids=concurrent(i -> photoService.album(room,owner.getId(),key,files,null).id());
+        assertThat(new HashSet<>(ids)).hasSize(1);
+        verify(broker,times(1)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
+        assertThat(history.sync(room,peer.getId(),0,10).content().getFirst().additionalPhotos()).hasSize(2);
+    }
+
     @Test void photosAreAtomicDeduplicatedPrivateAndDeletedRetriesCannotRestoreThem() throws Exception {
         Long room=direct();var key=UUID.randomUUID();var file=image(20,10,Color.RED);
         var a=photoService.upload(room,owner.getId(),key,file);var b=photoService.upload(room,owner.getId(),key,file);
