@@ -62,7 +62,11 @@ public class ChatMessage {
     @Column(name = "content_deleted_at")
     private LocalDateTime contentDeletedAt;
 
-    public LocalDateTime contentDeadline() { return createdAt.plusMinutes(5); }
+    public LocalDateTime deletionDeadline() { return createdAt.plusMinutes(20); }
+
+    public boolean canDeleteAt(LocalDateTime time) {
+        return createdAt != null && !time.isBefore(createdAt) && !time.isAfter(deletionDeadline());
+    }
 
     public void removeContent(LocalDateTime now) {
         content = "삭제된 메시지";

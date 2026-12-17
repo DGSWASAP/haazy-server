@@ -116,10 +116,7 @@ public class ChatService {
         // Check access even for a retry, but a lost confirmation must survive the deadline.
         if (message.getContentDeletedAt() != null) return views.message(message);
         if (message.getContent().isBlank()) throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
-        var time = now();
-        if (time.isBefore(message.getCreatedAt()) || !time.isBefore(message.contentDeadline()))
-            throw new BusinessException(ErrorCode.CHAT_TEXT_DELETE_EXPIRED);
-        message.removeContent(time);
+        message.removeContent(deletionTime(message, ErrorCode.CHAT_TEXT_DELETE_EXPIRED));
         var response = views.message(message);
         events.publishEvent(new ChatRealtime.MessageCommitted(response));
         return response;
@@ -130,12 +127,23 @@ public class ChatService {
         if(!Objects.equals(message.getSenderId(),caller))throw new BusinessException(ErrorCode.FORBIDDEN);
         var photo=photos.findById(messageId).orElseThrow(()->new BusinessException(ErrorCode.CHAT_PHOTO_NOT_FOUND));
         if(photo.getDeletedAt()==null) {
+            var time = deletionTime(message, ErrorCode.CHAT_PHOTO_DELETE_EXPIRED);
             albums.removeImages(messageId);
-            photo.remove(now());message.photoRemoved();photos.flush();
+            photo.remove(time);
+            message.photoRemoved();
+            photos.flush();
             var response=views.message(message);events.publishEvent(new ChatRealtime.MessageCommitted(response));return response;
         }
         return views.message(message);
     }
+    // Check the original send time after acquiring the room lock. An already
+    // applied deletion is an acknowledgement retry, never a new mutation.
+    private LocalDateTime deletionTime(ChatMessage message, ErrorCode expired) {
+        var time = LocalDateTime.now();
+        if (!message.canDeleteAt(time)) throw new BusinessException(expired);
+        return time.truncatedTo(ChronoUnit.MICROS);
+    }
+
     private LocalDateTime now() {return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);}
     static String normalizeContent(String raw) {
         if(raw==null)throw new BusinessException(ErrorCode.CHAT_MESSAGE_CONTENT_REQUIRED);
