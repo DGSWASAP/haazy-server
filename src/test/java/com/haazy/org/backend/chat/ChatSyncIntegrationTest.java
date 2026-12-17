@@ -268,7 +268,7 @@ class ChatSyncIntegrationTest {
         assertThat(roomRepository.hasMember(room,replacement.getId())).isFalse();
         assertThat(sent.senderId()).isNotEqualTo(replacement.getId());
     }
-    @Test void onlyTheSenderCanDeleteVisibleTextWithinFiveMinutesAndRetriesKeepTheTombstone() throws Exception {
+    @Test void onlyTheSenderCanDeleteVisibleTextWithinTwentyMinutesAndRetriesKeepTheTombstone() throws Exception {
         var room = direct();
         var key = UUID.randomUUID();
         var sent = chat.sendMessage(room,owner.getId(),new ChatMessageRequestDto("", "첫 메시지", key));
@@ -283,17 +283,79 @@ class ChatSyncIntegrationTest {
                 .andExpect(jsonPath("$.contentDeletedAt").exists())
                 .andExpect(jsonPath("$.content").value("삭제된 메시지"))
                 .andExpect(jsonPath("$.revision").value(1));
-        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(6),sent.id());
+        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(21),sent.id());
         mvc.perform(auth(delete(url),owner)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
         send(room,owner,key,"첫 메시지").andExpect(status().isConflict());
         assertThat(history.lookup(room,peer.getId(),List.of(sent.id())).getFirst().content()).isEqualTo("삭제된 메시지");
         assertThat(rooms.getRoom(room,peer.getId()).lastMessage().contentDeletedAt()).isNotNull();
         verify(broker,times(2)).convertAndSend(eq("/topic/chat."+room),any(ChatMessageResponseDto.class));
         var expired = text(room,owner,"시간 초과");
-        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(5),expired.id());
+        jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(21),expired.id());
         mvc.perform(auth(delete("/api/chat/rooms/"+room+"/messages/"+expired.id()+"/text"),owner))
                 .andExpect(status().isForbidden());
         assertThat(messages.findById(expired.id()).orElseThrow().getContent()).isEqualTo("시간 초과");
+    }
+
+    @Test void deletionIncludesTheExactTwentyMinuteBoundaryAndRejectsFutureMessages() {
+        var start = LocalDateTime.of(2026,12,17,23,51,0,123456000);
+        for (var kind : ChatMessage.Kind.values()) {
+            var row = ChatMessage.sent(1L, 2L, UUID.randomUUID().toString(), "글", kind, start);
+            assertThat(row.canDeleteAt(start.minusNanos(1))).isFalse();
+            assertThat(row.canDeleteAt(start)).isTrue();
+            assertThat(row.canDeleteAt(start.plusMinutes(20))).isTrue();
+            assertThat(row.canDeleteAt(start.plusMinutes(20).plusNanos(1))).isFalse();
+        }
+    }
+
+    @Test void bothRoutesShareTheDeadlineAndDeletionDoesNotRenewIt() throws Exception {
+        var room = direct();
+        var root = "/api/chat/rooms/" + room + "/messages/";
+        var file = image(8,9,Color.BLUE);
+        var plain = text(room,owner,"일반 글");
+        var single = photoService.upload(room,owner.getId(),UUID.randomUUID(),file);
+        var album = photoService.album(room,owner.getId(),UUID.randomUUID(),List.of(file,file),"설명");
+        var sent = LocalDateTime.now().minusMinutes(19).withNano(0);
+        for (var id : List.of(plain.id(), single.id(), album.id())) {
+            jdbc.update("update chat_messages set created_at=? where id=?",sent,id);
+        }
+        long deadline = sent.plusMinutes(20).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        var rows = history.lookup(room, peer.getId(), List.of(plain.id(),single.id(),album.id()));
+        assertThat(rows).extracting(ChatMessageResponseDto::textDeleteUntil).containsExactly(deadline,null,deadline);
+        assertThat(rows).extracting(ChatMessageResponseDto::photoDeleteUntil).containsExactly(null,deadline,deadline);
+        mvc.perform(auth(get("/api/chat/rooms/"+room),owner)).andExpect(jsonPath("$.serverTimeMs").isNumber());
+        mvc.perform(auth(delete(root+plain.id()+"/text"),owner)).andExpect(status().isOk());
+        mvc.perform(auth(delete(single.photo().url()),owner)).andExpect(status().isOk());
+        mvc.perform(auth(delete(album.photo().url()),peer)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(root+album.id()+"/text"),owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.photoDeleteUntil").value(deadline))
+                .andExpect(jsonPath("$.textDeleteUntil").doesNotExist());
+        for (var id : List.of(single.id(), album.id())) {
+            jdbc.update("update chat_messages set created_at=? where id=?",sent.minusMinutes(2),id);
+        }
+        mvc.perform(auth(delete(single.photo().url()),owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(auth(delete(single.photo().url()),peer)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(album.photo().url()),owner)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CHAT_PHOTO_DELETE_EXPIRED"));
+        mvc.perform(auth(get(album.additionalPhotos().getFirst().url()),peer)).andExpect(status().isOk());
+        mvc.perform(auth(get(album.photo().url()),peer)).andExpect(status().isOk());
+    }
+
+    @Test void singlePhotoAndAlbumCaptionCannotBeDeletedAfterTheDeadline() throws Exception {
+        var room = direct();
+        var file = image(7,9,Color.RED);
+        var single = photoService.upload(room,owner.getId(),UUID.randomUUID(),file);
+        var album = photoService.album(room,owner.getId(),UUID.randomUUID(),List.of(file,file),"보존");
+        var other = rooms.direct(owner.getId(),outsider.getId()).id();
+        mvc.perform(auth(delete("/api/chat/rooms/"+other+"/messages/"+single.id()+"/photo"),owner))
+                .andExpect(status().isNotFound());
+        for (var id : List.of(single.id(), album.id())) {
+            jdbc.update("update chat_messages set created_at=? where id=?",LocalDateTime.now().minusMinutes(21),id);
+        }
+        mvc.perform(auth(delete(single.photo().url()),owner)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete("/api/chat/rooms/"+room+"/messages/"+album.id()+"/text"),owner))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_TEXT_DELETE_EXPIRED"));
+        assertThat(messages.findById(album.id()).orElseThrow().getContent()).isEqualTo("보존");
     }
 
     @Test void aCaptionAndOrderedImagesAreOneMessageWithOneReceiptAndOneRequestKey() throws Exception {

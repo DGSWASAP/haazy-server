@@ -21,16 +21,19 @@ public record ChatMessageResponseDto(
         ChatSyncDto.Photo photo,
         @Schema(description="대표 사진 다음의 첨부 사진을 순서대로 반환") List<ChatSyncDto.Photo> additionalPhotos,
         LocalDateTime contentDeletedAt,
-        @Schema(description="글 또는 사진 캡션 삭제 기한, Unix 밀리초. 요청 시 서버가 다시 검증합니다.") Long textDeleteUntil
+        @Schema(description="글 또는 사진 캡션 삭제 기한, Unix 밀리초. 요청 시 서버가 다시 검증합니다.") Long textDeleteUntil,
+        @Schema(description="대표 사진과 묶음 사진 전체의 삭제 기한, Unix 밀리초. 마감 시각 포함") Long photoDeleteUntil
 ) {
     public static ChatMessageResponseDto systemNotice(Long roomId,String content) {
-        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null,List.of(),null,null);
+        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null,List.of(),null,null,null);
     }
     public static ChatMessageResponseDto fromEntity(ChatMessage message,User user,ChatSyncDto.Photo photo,
                                                     List<ChatSyncDto.Photo> additionalPhotos) {
         boolean available = user != null && !user.isWithdrawn();
         String nickname = available ? user.getNickname() : message.getSenderId() == null
                 ? "발신자 정보 없음" : User.WITHDRAWN_NICKNAME;
+        Long deadline = message.getCreatedAt() == null || message.getSenderId() == null ? null
+                : message.deletionDeadline().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         return new ChatMessageResponseDto(
                 message.getId(),
                 message.getChatRoomId(),
@@ -39,8 +42,8 @@ public record ChatMessageResponseDto(
                 message.getCreatedAt(),message.getSenderId(),nickname,
                 available ? user.getAvatarId() : "default",available,message.getRequestId(),message.getKind(),message.getRevision(),photo,
                 additionalPhotos, message.getContentDeletedAt(),
-                message.getContentDeletedAt() == null && !message.getContent().isBlank() && message.getCreatedAt() != null
-                        ? message.contentDeadline().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() : null
+                message.getContentDeletedAt() == null && !message.getContent().isBlank() ? deadline : null,
+                photo != null && photo.deletedAt() == null ? deadline : null
         );
     }
 }
