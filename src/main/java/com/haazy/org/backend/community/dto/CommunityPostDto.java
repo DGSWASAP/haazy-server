@@ -46,8 +46,9 @@ public class CommunityPostDto {
             Long id,
             @Schema(description = "작성자 사용자 ID")
             Long authorId,
-            @Schema(description = "작성자 닉네임. 탈퇴한 작성자는 탈퇴한 사용자로 표시")
+            @Schema(description = "작성자 닉네임. 탈퇴한 작성자는 탈퇴한 회원으로 표시")
             String authorNickname,
+            boolean authorWithdrawn,
             @Schema(description = "카테고리 ID")
             Long categoryId,
             @Schema(description = "제목")
@@ -64,7 +65,12 @@ public class CommunityPostDto {
         }
 
         public static Response from(CommunityPost post, String nickname, List<String> imageUrls) {
-            return new Response(post.getId(), post.getAuthorId(), nickname, post.getCategoryId(), post.getTitle(),
+            return from(post, nickname, imageUrls, false);
+        }
+
+        public static Response from(CommunityPost post, String nickname, List<String> imageUrls, boolean withdrawn) {
+            return new Response(post.getId(), post.getAuthorId(),
+                    withdrawn ? "탈퇴한 회원" : nickname, withdrawn, post.getCategoryId(), post.getTitle(),
                     post.getContent(), post.getCreatedAt(), List.copyOf(imageUrls));
         }
     }

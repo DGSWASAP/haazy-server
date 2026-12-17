@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ErrandListResponseDto(
         Long id,
         Long requesterId,
+        boolean authorWithdrawn,
         Long performerId,
         Long categoryId,
         String title,
@@ -21,10 +22,11 @@ public record ErrandListResponseDto(
         List<ErrandPhotoDto.Response> photos
 ) {
 
-    public static ErrandListResponseDto from(Errand errand, List<ErrandPhotoDto.Response> photos) {
+    public static ErrandListResponseDto from(Errand errand, boolean authorWithdrawn, List<ErrandPhotoDto.Response> photos) {
         return new ErrandListResponseDto(
                 errand.getId(),
                 errand.getRequesterId(),
+                authorWithdrawn,
                 errand.getPerformerId(),
                 errand.getCategoryId(),
                 errand.getTitle(),

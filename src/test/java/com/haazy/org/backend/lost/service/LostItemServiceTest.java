@@ -47,7 +47,7 @@ class LostItemServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LostItemService(lostItemRepository, lostCategoryRepository, photos);
+        service = new LostItemService(lostItemRepository, lostCategoryRepository, photos, org.mockito.Mockito.mock(com.haazy.org.backend.user.repository.UserRepository.class));
     }
 
     @Test

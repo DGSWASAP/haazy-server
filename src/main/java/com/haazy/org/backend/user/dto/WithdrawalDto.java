@@ -22,7 +22,9 @@ public final class WithdrawalDto {
     @Schema(name = "WithdrawalPreview")
     public record Preview(
             @Schema(description = "탈퇴 시 소멸하는 포인트 원장 잔액", example = "100") long pointBalance,
-            @Schema(description = "탈퇴 전에 처리해야 할 항목. 없으면 빈 배열") List<Blocker> blockers,
+            @Schema(description = "확정 시 취소할 모집 수") int matchingCount,
+            @Schema(description = "확정 시 철회할 대기 신청 수") int pendingApplicationCount,
+            @Schema(description = "탈퇴를 차단하는 항목. 없으면 빈 배열") List<Blocker> blockers,
             @Schema(description = "차단 사유가 없을 때만 발급하는 5분 유효 확인 토큰", nullable = true)
                     String confirmationToken) {}
 

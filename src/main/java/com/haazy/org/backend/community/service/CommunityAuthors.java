@@ -17,16 +17,19 @@ class CommunityAuthors {
 
     private final UserRepository users;
 
+    Map<Long, UserRepository.Nickname> postAuthors(Stream<Long> authorIds) {
+        var ids = authorIds.collect(Collectors.toSet());
+        if (ids.isEmpty()) return Map.of();
+        return users.findNicknames(ids).stream()
+                .collect(Collectors.toMap(UserRepository.Nickname::getId, row -> row));
+    }
+
     String nickname(Long id) {
         return nicknames(Stream.of(id)).getOrDefault(id, User.WITHDRAWN_NICKNAME);
     }
 
     Map<Long, String> nicknames(Stream<Long> authorIds) {
-        var ids = authorIds.collect(Collectors.toSet());
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        return users.findNicknames(ids).stream()
+        return postAuthors(authorIds).values().stream()
                 .collect(
                         Collectors.toMap(
                                 UserRepository.Nickname::getId,

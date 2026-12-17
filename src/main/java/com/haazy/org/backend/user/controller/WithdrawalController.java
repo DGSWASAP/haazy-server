@@ -40,7 +40,7 @@ public class WithdrawalController {
             summary = "회원 탈퇴 사전 조회",
             description =
                     """
-                    본인의 포인트 원장 잔액과 탈퇴를 차단하는 심부름·신청·정산 상태를 조회합니다.
+                    포인트 원장 잔액, 자동 취소할 모집 수, 철회할 신청 수와 탈퇴 차단 사유를 조회합니다.
                     차단 사유가 없으면 같은 로그인 세션에서 5분 동안 쓸 수 있는 확인 토큰을 발급합니다.
                     """)
     @ApiResponse(responseCode = "200", description = "포인트 잔액, 차단 사유, 확인 토큰 반환")
@@ -63,8 +63,8 @@ public class WithdrawalController {
             description =
                     """
                     사전 조회의 확인 토큰과 consent=true가 필요합니다. 서버가 현재 잔액과 차단 사유를 다시 확인한 뒤
-                    포인트를 한 번 소멸하고 개인정보를 지우며 모든 로그인 세션을 종료합니다.
-                    공동 기록은 탈퇴한 사용자로 표시합니다. 409를 받으면 사전 조회를 다시 호출해 주세요.
+                    모집 취소와 대기 신청 철회 후 포인트를 한 번 소멸하고 개인정보를 지우며 모든 로그인 세션을 종료합니다.
+                    남은 게시글은 탈퇴한 회원으로 표시합니다. 409를 받으면 사전 조회를 다시 호출해 주세요.
                     """)
     @ApiResponse(responseCode = "204", description = "회원 탈퇴 완료")
     @ApiResponse(

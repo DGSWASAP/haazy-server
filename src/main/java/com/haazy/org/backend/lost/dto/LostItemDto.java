@@ -91,6 +91,7 @@ public final class LostItemDto {
     public record Response(
             Long id,
             Long authorId,
+            boolean authorWithdrawn,
             Long categoryId,
             LostItemType type,
             LostItemStatus status,
@@ -106,9 +107,9 @@ public final class LostItemDto {
             @Schema(description = "COMPLETED인 LOST는 찾았어요, FOUND는 반환 완료") String statusLabel,
             List<LostItemPhotoDto.Response> photos
     ) {
-        public static Response from(LostItem item, List<LostItemPhotoDto.Response> photos) {
+        public static Response from(LostItem item, boolean authorWithdrawn, List<LostItemPhotoDto.Response> photos) {
             return new Response(
-                    item.getId(), item.getAuthorId(), item.getCategoryId(), item.getType(), item.getStatus(),
+                    item.getId(), item.getAuthorId(), authorWithdrawn, item.getCategoryId(), item.getType(), item.getStatus(),
                     item.getTitle(), item.getContent(), item.getLocation(), item.getOccurredDate(),
                     item.getOccurredTime(), item.getCharacteristics(), item.getCreatedAt(), item.getUpdatedAt(),
                     item.getCompletedAt(), item.getStatus().labelFor(item.getType()), List.copyOf(photos)

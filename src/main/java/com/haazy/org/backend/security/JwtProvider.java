@@ -82,19 +82,20 @@ public class JwtProvider {
                 && (version == null ? 0 : version.longValue()) == user.getSecurityVersion();
     }
 
-    public String createWithdrawalConfirmation(User user, Long sessionId, long pointBalance) {
+    public String createWithdrawalConfirmation(User user, Long sessionId, long pointBalance, String cleanup) {
         return Jwts.builder()
                 .subject(WITHDRAWAL_SUBJECT)
                 .claim("uid", user.getId())
                 .claim("sv", user.getSecurityVersion())
                 .claim("sid", sessionId)
                 .claim("balance", pointBalance)
+                .claim("cleanup", cleanup)
                 .expiration(Date.from(Instant.now().plus(WITHDRAWAL_CONFIRMATION_VALIDITY)))
                 .signWith(secretKey)
                 .compact();
     }
 
-    public boolean matchesWithdrawalConfirmation(String token, User user, Long sessionId, long pointBalance) {
+    public boolean matchesWithdrawalConfirmation(String token, User user, Long sessionId, long pointBalance, String cleanup) {
         try {
             Claims claims = parseClaims(token);
             return WITHDRAWAL_SUBJECT.equals(claims.getSubject())
@@ -102,6 +103,7 @@ public class JwtProvider {
                     && Objects.equals(user.getId(), claims.get("uid", Long.class))
                     && Objects.equals(user.getSecurityVersion(), claims.get("sv", Long.class))
                     && Objects.equals(sessionId, claims.get("sid", Long.class))
+                    && cleanup.equals(claims.get("cleanup", String.class))
                     && Objects.equals(pointBalance, claims.get("balance", Long.class));
         } catch (JwtException | IllegalArgumentException exception) {
             return false;

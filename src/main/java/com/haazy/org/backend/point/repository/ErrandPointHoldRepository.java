@@ -13,6 +13,15 @@ public interface ErrandPointHoldRepository extends JpaRepository<ErrandPointHold
     @Query("select coalesce(sum(h.amount),0) from ErrandPointHold h where h.requesterId=:userId and h.state=:state")
     long reservedByUser(@Param("userId") Long userId, @Param("state") PointHoldState state);
 
+    @Query("""
+            select h.errandId from ErrandPointHold h
+            where h.state=:state and (h.requesterId=:userId or h.performerId=:userId)
+            and (h.performerId is not null or not exists (
+                select e.id from Errand e where e.id=h.errandId and e.requesterId=:userId
+                and e.status='MATCHING' and e.performerId is null and e.price=h.amount))
+            """)
+    java.util.List<Long> nonReleasable(@Param("userId") Long userId, @Param("state") PointHoldState state);
+
     @Query("select count(h) from ErrandPointHold h where h.state=:state and (h.requesterId=:userId or h.performerId=:userId)")
     long activeForUser(@Param("userId") Long userId, @Param("state") PointHoldState state);
 }
