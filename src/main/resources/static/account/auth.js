@@ -62,6 +62,7 @@
     $('terms-retry').disabled = busy;
     $('terms-consent').disabled = busy || !signupTerms?.version;
     $('login-submit').disabled = busy;
+    $('swagger').disabled = busy;
     $('logout').disabled = busy;
     $('signup-tab').disabled = busy;
     $('login-tab').disabled = busy;
@@ -173,6 +174,8 @@
     $('signup-panel').hidden = true;
     document.querySelector('.tabs').hidden = true;
     $('session').hidden = false;
+    $('swagger-link').hidden = true;
+    $('swagger').hidden = window.location?.hash !== '#swagger';
     message('로그인에 성공했어요.');
   }
 
@@ -331,6 +334,31 @@
     finally { busy = false; sync(); }
   });
 
+  $('swagger').addEventListener('click', async () => {
+    if (busy || !accessToken) return;
+    $('swagger-link').hidden = true;
+    busy = true;
+    sync();
+    try {
+      const response = await fetch('/auth/admin/swagger', {
+        method: 'POST', credentials: 'same-origin', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + accessToken },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!response.ok) {
+        message('관리자 계정으로 다시 로그인해주세요.', true);
+        return;
+      }
+      $('swagger-link').hidden = false;
+      message('아래 링크에서 문서를 열고 사용 후 이 화면에서 로그아웃해주세요.');
+    } catch {
+      message('문서를 열 수 없어요. 잠시 후 다시 시도해주세요.', true);
+    } finally {
+      busy = false;
+      sync();
+    }
+  });
+
   $('logout').addEventListener('click', async () => {
     if (busy) return;
     busy = true;
@@ -433,5 +461,6 @@
     }
   });
 
+  if (window.location?.hash === '#swagger') show('login');
   loadGoogle();
 })();

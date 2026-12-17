@@ -48,10 +48,11 @@ class PublicSecurityTests(unittest.TestCase):
     def test_protected_origin_passes(self):
         self.assertEqual(verify("https://example.test", self.good)["findings"], [])
 
-    def test_public_documentation_is_allowed(self):
-        def documentation(url):
-            return (200, {}) if "/v3/api-docs" in url or "/swagger-ui" in url else self.good(url)
-        self.assertEqual(verify("https://example.test", documentation)["findings"], [])
+    def test_forbidden_root_is_healthy(self):
+        def forbidden(url):
+            status, headers = self.good(url)
+            return (403, headers) if url == "https://example.test/" else (status, headers)
+        self.assertEqual(verify("https://example.test", forbidden)["findings"], [])
 
     def test_exposed_stomp_test_page_is_reported(self):
         def exposed(url):

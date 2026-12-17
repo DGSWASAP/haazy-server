@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.WebUtils;
 
 @Component
 @RequiredArgsConstructor
@@ -68,6 +69,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private String resolveToken(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
+        // Never use the browser cookie for API calls or override an explicit Authorization header.
+        if (authorization == null && ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && DocumentationAccess.DOCUMENTS.matches(request)) {
+            var cookie = WebUtils.getCookie(request, DocumentationAccess.COOKIE);
+            return cookie == null ? null : cookie.getValue();
+        }
+        return bearerToken(authorization);
+    }
+
+    static String bearerToken(String authorization) {
         if (!StringUtils.hasText(authorization) || !authorization.startsWith(BEARER_PREFIX)) {
             return null;
         }
