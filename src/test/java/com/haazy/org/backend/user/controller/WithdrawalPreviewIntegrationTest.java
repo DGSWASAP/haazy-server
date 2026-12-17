@@ -75,7 +75,7 @@ class WithdrawalPreviewIntegrationTest {
         mvc.perform(get(PATH).header("Authorization", token(owner)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blockers", contains(
-                        "ERRAND_MATCHING", "ERRAND_UNFINISHED", "POINT_HOLD_OR_SETTLEMENT_PENDING")));
+                        "ERRAND_UNFINISHED", "POINT_HOLD_OR_SETTLEMENT_PENDING")));
 
         assertThat(errands.findById(matching.getId()).orElseThrow().getStatus()).isEqualTo("MATCHING");
         assertThat(errands.findById(assigned.getId()).orElseThrow().getStatus()).isEqualTo("IN_PROGRESS");

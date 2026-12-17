@@ -38,11 +38,21 @@ public interface ErrandRepository extends JpaRepository<Errand, Long> {
     );
 
     @Query("""
-            select distinct e.status from Errand e
+            select e.id as id, e.status as status, e.requesterId as requesterId, e.performerId as performerId,
+                   e.workflowStatus as stage, e.currentActionId as actionId from Errand e
             where (e.requesterId = :userId or e.performerId = :userId)
-              and e.status not in ('COMPLETED', 'CANCELLED')
+              and e.status not in ('COMPLETED', 'CANCELLED') order by e.id
             """)
-    List<String> findUnfinishedStatusesForUser(@Param("userId") Long userId);
+    List<OpenErrand> findOpenForUser(@Param("userId") Long userId);
+
+    interface OpenErrand {
+        Long getId();
+        Long getRequesterId();
+        Long getPerformerId();
+        Long getActionId();
+        String getStatus();
+        com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.Stage getStage();
+    }
 
     Page<Errand> findByRequesterId(Long requesterId, Pageable pageable);
 

@@ -16,6 +16,7 @@ import com.haazy.org.backend.lost.repository.LostItemRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import com.haazy.org.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class LostItemService {
     private final LostItemRepository lostItemRepository;
     private final LostCategoryRepository lostCategoryRepository;
     private final LostItemPhotoRepository photos;
+    private final UserRepository users;
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> findCategories() {
@@ -52,7 +54,7 @@ public class LostItemService {
                 .occurredTime(request.occurredTime())
                 .characteristics(trimToNull(request.characteristics()))
                 .build();
-        return Response.from(lostItemRepository.save(item), List.of());
+        return Response.from(lostItemRepository.save(item), false, List.of());
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +64,9 @@ public class LostItemService {
         var groupedPhotos = photos.findMetadataForItems(items.stream().map(LostItem::getId).toList()).stream()
                 .collect(Collectors.groupingBy(LostItemPhotoRepository.Metadata::getLostItemId,
                         Collectors.mapping(LostItemPhotoDto.Response::from, Collectors.toList())));
-        return items.stream().map(item -> Response.from(item, groupedPhotos.getOrDefault(item.getId(), List.of()))).toList();
+        var withdrawn = users.findWithdrawnIds(items.stream().map(LostItem::getAuthorId).distinct().toList());
+        return items.stream().map(item -> Response.from(item, withdrawn.contains(item.getAuthorId()),
+                groupedPhotos.getOrDefault(item.getId(), List.of()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -119,7 +123,8 @@ public class LostItemService {
     }
 
     private Response response(LostItem item) {
-        return Response.from(item, photos.findMetadataForItems(List.of(item.getId())).stream()
+        return Response.from(item, !users.findWithdrawnIds(List.of(item.getAuthorId())).isEmpty(),
+                photos.findMetadataForItems(List.of(item.getId())).stream()
                 .map(LostItemPhotoDto.Response::from).toList());
     }
 

@@ -62,10 +62,9 @@ public class CommunityPostService {
     @Transactional(readOnly = true)
     public List<Response> findAll(int page, int size) {
         var posts = communityPostRepository.findAllByHiddenFalse(BoardLimits.page(page, size));
-        var nicknames = authors.nicknames(posts.stream().map(CommunityPost::getAuthorId));
+        var byId = authors.postAuthors(posts.stream().map(CommunityPost::getAuthorId));
         var urls = photos.urls(posts.stream().map(CommunityPost::getId).toList());
-        return posts.stream().map(post -> Response.from(post,
-                nicknames.getOrDefault(post.getAuthorId(), User.WITHDRAWN_NICKNAME),
+        return posts.stream().map(post -> postResponse(post, byId.get(post.getAuthorId()),
                 urls.getOrDefault(post.getId(), List.of()))).toList();
     }
 
@@ -73,7 +72,14 @@ public class CommunityPostService {
     public Response findById(Long id) {
         var post = communityPostRepository.findByIdAndHiddenFalse(id)
                 .orElseThrow(CommunityPostService::missing);
-        return Response.from(post, authors.nickname(post.getAuthorId()), photos.urls(id));
+        var author = authors.postAuthors(java.util.stream.Stream.of(post.getAuthorId())).get(post.getAuthorId());
+        return postResponse(post, author, photos.urls(id));
+    }
+
+    private Response postResponse(CommunityPost post,
+            com.haazy.org.backend.user.repository.UserRepository.Nickname author, List<String> urls) {
+        return Response.from(post, author == null ? User.WITHDRAWN_NICKNAME : author.getNickname(),
+                urls, author != null && author.getWithdrawnAt() != null);
     }
 
     @Transactional(readOnly = true)

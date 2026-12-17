@@ -55,7 +55,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.email = :email and u.withdrawnAt is null")
     Optional<User> findByEmail(@Param("email") String email);
 
-    @Query("select u.id as id, u.nickname as nickname from User u where u.id in :ids")
+    @Query("select u.id as id, u.nickname as nickname, u.withdrawnAt as withdrawnAt from User u where u.id in :ids")
     List<Nickname> findNicknames(@Param("ids") Collection<Long> ids);
 
     @Query("""
@@ -70,8 +70,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """)
     List<User> searchChatUsers(Long caller, String name, org.springframework.data.domain.Pageable limit);
 
+    @Query("select u.id from User u where u.id in :ids and u.withdrawnAt is not null")
+    java.util.Set<Long> findWithdrawnIds(@Param("ids") Collection<Long> ids);
+
     interface Nickname {
         Long getId();
         String getNickname();
+        java.time.Instant getWithdrawnAt();
     }
 }

@@ -3,10 +3,8 @@ package com.haazy.org.backend.user.controller;
 import static com.haazy.org.backend.support.ApiDocumentationAuth.adminBearer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -62,6 +60,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
+import com.haazy.org.backend.lost.entity.LostItem;
+import com.haazy.org.backend.lost.entity.LostItemType;
+import com.haazy.org.backend.lost.repository.LostItemRepository;
+import com.haazy.org.backend.errand.repository.ErrandApplicationRepository;
+import com.haazy.org.backend.point.entity.ErrandPointHold;
+import com.haazy.org.backend.point.repository.ErrandPointHoldRepository;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
@@ -81,6 +86,9 @@ import java.util.concurrent.TimeUnit;
         })
 @AutoConfigureMockMvc
 class WithdrawalIntegrationTest {
+    @Autowired ErrandApplicationRepository applications;
+    @Autowired ErrandPointHoldRepository holds;
+    @Autowired LostItemRepository lostItems;
 
     private static final String PATH = "/api/users/me/withdrawal";
 
@@ -160,19 +168,17 @@ class WithdrawalIntegrationTest {
 
         mvc.perform(get(PATH).header("Authorization", authorization))
                 .andExpect(jsonPath("$.pointBalance").value(75))
-                .andExpect(jsonPath("$.blockers", contains("ERRAND_APPLICATION_PENDING")))
-                .andExpect(jsonPath("$.confirmationToken").value(nullValue()));
+                .andExpect(jsonPath("$.pendingApplicationCount").value(1))
+                .andExpect(jsonPath("$.blockers").isEmpty());
         confirm(authorization, current, "true")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("WITHDRAWAL_BLOCKED"));
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_CONFIRMATION_CHANGED"));
         assertThat(receipts.existsById(applicant.getId())).isFalse();
         assertThat(points.balance(applicant.getId())).isEqualTo(75);
 
-        mvc.perform(
-                        post(applicationUrl + "/" + applicationId + "/withdraw")
-                                .header("Authorization", authorization))
-                .andExpect(status().isOk());
         confirm(authorization, preview(authorization), "true").andExpect(status().isNoContent());
+        assertThat(applications.findById(applicationId).orElseThrow().getStatus().name()).isEqualTo("WITHDRAWN");
+        assertThat(errands.findById(errandId).orElseThrow().getStatus()).isEqualTo("MATCHING");
         assertThat(receipts.findById(applicant.getId()).orElseThrow().getAmount()).isEqualTo(75);
     }
 
@@ -350,7 +356,8 @@ class WithdrawalIntegrationTest {
                         get("/community/posts/{id}", post.getId())
                                 .header("Authorization", peerAuthorization))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authorNickname").value(User.WITHDRAWN_NICKNAME))
+                .andExpect(jsonPath("$.authorNickname").value("탈퇴한 회원"))
+                .andExpect(jsonPath("$.authorWithdrawn").value(true))
                 .andExpect(jsonPath("$.content").value("보존할 글"));
         mvc.perform(
                         get("/community/posts/{id}/comments", post.getId())
@@ -391,6 +398,72 @@ class WithdrawalIntegrationTest {
                         get("/api/chat/rooms/{id}/messages", direct)
                                 .header("Authorization", bearer(jwt.createAccessToken(rejoined))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cannotAutoReleaseAnUnrelatedHoldOrCancelAfterAssignment() throws Exception {
+        var owner = user();
+        var auth = bearer(jwt.createAccessToken(owner));
+        var open = errands.save(new Errand(owner.getId(), 1L, "모집", "", 0));
+        mvc.perform(get(PATH).header("Authorization", auth))
+                .andExpect(jsonPath("$.matchingCount").value(1));
+        var token = preview(auth);
+        holds.save(new ErrandPointHold(999999L, owner.getId(), 0));
+        confirm(auth, token, "true").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_BLOCKED"));
+        assertThat(errands.findById(open.getId()).orElseThrow().isMatching()).isTrue();
+        assertThat(holds.findByErrandId(999999L).orElseThrow().getState().name()).isEqualTo("RESERVED");
+
+        var requester = user();
+        var requesterAuth = bearer(jwt.createAccessToken(requester));
+        var assigned = errands.save(new Errand(requester.getId(), 1L, "선정", "", 0));
+        var first = preview(requesterAuth);
+        assigned.assignFundedPerformer(user().getId());
+        errands.save(assigned);
+        confirm(requesterAuth, first, "true").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_BLOCKED"));
+        assertThat(errands.findById(assigned.getId()).orElseThrow().isInProgress()).isTrue();
+        assertThat(receipts.existsById(requester.getId())).isFalse();
+    }
+
+    @Test
+    void marksOnlyWithdrawnAuthorsOnRetainedListsAndDetails() throws Exception {
+        var author = user();
+        var peer = user();
+        var auth = bearer(jwt.createAccessToken(author));
+        var reader = bearer(jwt.createAccessToken(peer));
+        var mine = errands.save(new Errand(author.getId(), 1L, "모집 글", "", 0));
+        var other = errands.save(new Errand(peer.getId(), 1L, "다른 글", "", 0));
+        var post = posts.save(CommunityPost.builder().categoryId(1L).authorId(author.getId())
+                .title("커뮤니티").content("보존").build());
+        var lost = lostItems.save(LostItem.builder().authorId(author.getId()).categoryId(1L)
+                .type(LostItemType.LOST).title("분실").content("보존").location("학교")
+                .occurredDate(LocalDate.now()).build());
+        var found = lostItems.save(LostItem.builder().authorId(peer.getId()).categoryId(1L)
+                .type(LostItemType.FOUND).title("습득").content("보존").location("학교")
+                .occurredDate(LocalDate.now()).build());
+
+        String token = preview(auth);
+        assertThat(errands.findById(mine.getId()).orElseThrow().isMatching()).isTrue();
+        confirm(auth, token, "true").andExpect(status().isNoContent());
+        mvc.perform(get("/api/errands").header("Authorization", reader))
+                .andExpect(jsonPath("$.content[?(@.id==" + mine.getId() + ")].authorWithdrawn",
+                        org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$.content[?(@.id==" + other.getId() + ")].status",
+                        org.hamcrest.Matchers.contains("MATCHING")));
+        mvc.perform(get("/community/posts").header("Authorization", reader))
+                .andExpect(jsonPath("$[?(@.id==" + post.getId() + ")].authorWithdrawn",
+                        org.hamcrest.Matchers.contains(true)));
+        mvc.perform(get("/lost/items").header("Authorization", reader))
+                .andExpect(jsonPath("$[?(@.id==" + lost.getId() + ")].authorWithdrawn",
+                        org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$[?(@.id==" + found.getId() + ")].authorWithdrawn",
+                        org.hamcrest.Matchers.contains(false)));
+        mvc.perform(get("/lost/items/" + lost.getId()).header("Authorization", reader))
+                .andExpect(jsonPath("$.authorWithdrawn").value(true))
+                .andExpect(jsonPath("$.content").value("보존"));
+        mvc.perform(get("/lost/items/" + found.getId()).header("Authorization", reader))
+                .andExpect(jsonPath("$.authorWithdrawn").value(false));
     }
 
     @Test
@@ -441,6 +514,8 @@ class WithdrawalIntegrationTest {
                         roomId,
                         user.getId(),
                         new ChatMessageRequestDto(null, "보존할 메시지", UUID.randomUUID()));
+        var matching = errands.save(new Errand(user.getId(), 1L, "보존할 모집 글", "", 10));
+        holds.save(new ErrandPointHold(matching.getId(), user.getId(), 10));
         String confirmation = preview(authorization);
         jdbc.execute(
                 """
@@ -457,12 +532,18 @@ class WithdrawalIntegrationTest {
 
         assertThat(receipts.existsById(user.getId())).isFalse();
         assertThat(points.balance(user.getId())).isEqualTo(20);
+        assertThat(errands.findById(matching.getId()).orElseThrow().getStatus()).isEqualTo("MATCHING");
+        assertThat(holds.findByErrandId(matching.getId()).orElseThrow().getState().name()).isEqualTo("RESERVED");
         assertThat(users.findById(user.getId()).orElseThrow().isWithdrawn()).isFalse();
         assertThat(messages.findById(sent.id()).orElseThrow().getSender())
                 .isEmpty();
         mvc.perform(get("/api/users/me").header("Authorization", authorization))
                 .andExpect(status().isOk());
         confirm(authorization, confirmation, "true").andExpect(status().isNoContent());
+        assertThat(errands.findById(matching.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        assertThat(holds.findByErrandId(matching.getId()).orElseThrow().getState().name()).isEqualTo("RELEASED");
+        mvc.perform(get("/api/errands/" + matching.getId()).header("Authorization", bearer(jwt.createAccessToken(user()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.authorWithdrawn").value(true));
     }
 
     @Test

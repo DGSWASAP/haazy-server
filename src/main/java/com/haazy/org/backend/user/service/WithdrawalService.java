@@ -23,11 +23,18 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.UUID;
+
+import com.haazy.org.backend.errand.dto.ErrandWorkflowDto.ActionRequest;
+import com.haazy.org.backend.errand.repository.ErrandRepository;
+import com.haazy.org.backend.errand.service.ErrandWorkflowService;
 
 @Service
 @RequiredArgsConstructor
 public class WithdrawalService {
 
+    private final ErrandRepository errands;
+    private final ErrandWorkflowService workflow;
     private final UserRepository users;
     private final WithdrawalPreviewService previews;
     private final WithdrawalPointService points;
@@ -50,9 +57,10 @@ public class WithdrawalService {
         String confirmation =
                 snapshot.blockers().isEmpty()
                         ? jwt.createWithdrawalConfirmation(
-                                user, principal.sessionId(), snapshot.pointBalance())
+                                user, principal.sessionId(), snapshot.pointBalance(), snapshot.cleanup().fingerprint())
                         : null;
-        return new Preview(snapshot.pointBalance(), snapshot.blockers(), confirmation);
+        return new Preview(snapshot.pointBalance(), snapshot.cleanup().matching().size(),
+                snapshot.cleanup().pending().size(), snapshot.blockers(), confirmation);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -61,6 +69,12 @@ public class WithdrawalService {
             throw new BusinessException(ErrorCode.WITHDRAWAL_CONSENT_REQUIRED);
         }
 
+        // Match selection and funding lock order. Never acquire a new errand lock after the account.
+        var planned = previews.getPreview(principal.id()).cleanup();
+        for (Long id : planned.errandIds()) {
+            errands.findByIdForUpdate(id)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.WITHDRAWAL_CONFIRMATION_CHANGED));
+        }
         var user =
                 users.findByIdForUpdate(principal.id())
                         .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
@@ -73,14 +87,24 @@ public class WithdrawalService {
         if (!snapshot.blockers().isEmpty()) {
             throw new BusinessException(ErrorCode.WITHDRAWAL_BLOCKED);
         }
-        if (!jwt.matchesWithdrawalConfirmation(
+        if (!planned.equals(snapshot.cleanup()) || !jwt.matchesWithdrawalConfirmation(
                 request.confirmationToken(),
                 user,
                 principal.sessionId(),
-                snapshot.pointBalance())) {
+                snapshot.pointBalance(), planned.fingerprint())) {
             throw new BusinessException(ErrorCode.WITHDRAWAL_CONFIRMATION_CHANGED);
         }
 
+        for (var application : planned.pending()) {
+            workflow.withdraw(application.errandId(), application.id(), userId);
+        }
+        for (Long id : planned.matching()) {
+            workflow.requestCancellation(id, userId, new ActionRequest(UUID.randomUUID(), "회원 탈퇴"));
+        }
+        var remaining = previews.getPreview(userId);
+        if (!remaining.blockers().isEmpty() || !remaining.cleanup().errandIds().isEmpty()) {
+            throw new BusinessException(ErrorCode.WITHDRAWAL_BLOCKED);
+        }
         points.recordForfeiture(userId, snapshot.pointBalance());
         String previousEmail = EmailNormalizer.normalize(user.getEmail());
         user.withdraw(clock.instant());

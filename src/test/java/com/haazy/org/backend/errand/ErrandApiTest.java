@@ -46,7 +46,7 @@ class ErrandApiTest {
         categories = mock(CategoryRepository.class);
         pointHolds = mock(ErrandPointHoldService.class);
         mvc = MockMvcBuilders.standaloneSetup(new ErrandController(new ErrandService(repository, categories,
-                        pointHolds, new ErrandPhotoViews(mock(ErrandPhotoRepository.class)))))
+                        pointHolds, new ErrandPhotoViews(mock(ErrandPhotoRepository.class), org.mockito.Mockito.mock(com.haazy.org.backend.user.repository.UserRepository.class)))))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         SecurityContextHolder.clearContext();
