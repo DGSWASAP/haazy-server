@@ -22,10 +22,11 @@ public record ChatMessageResponseDto(
         @Schema(description="대표 사진 다음의 첨부 사진을 순서대로 반환") List<ChatSyncDto.Photo> additionalPhotos,
         LocalDateTime contentDeletedAt,
         @Schema(description="글 또는 사진 캡션 삭제 기한, Unix 밀리초. 요청 시 서버가 다시 검증합니다.") Long textDeleteUntil,
-        @Schema(description="대표 사진과 묶음 사진 전체의 삭제 기한, Unix 밀리초. 마감 시각 포함") Long photoDeleteUntil
+        @Schema(description="대표 사진과 묶음 사진 전체의 삭제 기한, Unix 밀리초. 마감 시각 포함") Long photoDeleteUntil,
+        @Schema(description="답장 원문 ID의 십진 문자열. 원문 조회에는 별도의 열람 권한이 필요합니다.") String replyToMessageId
 ) {
     public static ChatMessageResponseDto systemNotice(Long roomId,String content) {
-        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null,List.of(),null,null,null);
+        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null,List.of(),null,null,null,null);
     }
     public static ChatMessageResponseDto fromEntity(ChatMessage message,User user,ChatSyncDto.Photo photo,
                                                     List<ChatSyncDto.Photo> additionalPhotos) {
@@ -43,7 +44,9 @@ public record ChatMessageResponseDto(
                 available ? user.getAvatarId() : "default",available,message.getRequestId(),message.getKind(),message.getRevision(),photo,
                 additionalPhotos, message.getContentDeletedAt(),
                 message.getContentDeletedAt() == null && !message.getContent().isBlank() ? deadline : null,
-                photo != null && photo.deletedAt() == null ? deadline : null
+                photo != null && photo.deletedAt() == null ? deadline : null,
+                message.getContentDeletedAt() == null && message.getReplyToMessageId() != null
+                        ? message.getReplyToMessageId().toString() : null
         );
     }
 }

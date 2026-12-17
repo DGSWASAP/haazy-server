@@ -87,6 +87,8 @@ SQL은 다른 이름으로 같은 정렬을 지원하는 인덱스도 재사용�
 
 ## 채팅 배포와 연동
 
+- 답장 원문 연결에는 [채팅 답장 이관 절차](docs/chat-sync.md#답장-원문-연결)를 따릅니다. 기존 사진 묶음 이관까지 완료한 환경에서
+  [chat-replies.sql](docs/sql/chat-replies.sql)을 먼저 적용하고 서버 전체, 웹 순서로 배포합니다.
 - 글 삭제·사진 묶음을 지원하는 버전은 [채팅 이관 순서](docs/chat-sync.md#글-삭제와-사진-묶음)를 따릅니다. 기존 DB 백업과 복구 연습 후
   [chat-albums.sql](docs/sql/chat-albums.sql)을 먼저 적용합니다. 모든 서버를 업데이트한 뒤 웹을 배포합니다.
 
