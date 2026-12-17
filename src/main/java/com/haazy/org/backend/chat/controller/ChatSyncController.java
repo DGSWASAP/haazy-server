@@ -72,9 +72,10 @@ public class ChatSyncController {
     @Operation(summary="사진과 글을 메시지 한 건으로 전송", description="images를 보낼 순서대로 1~5회 지정합니다. JPEG·PNG 합계 5MiB, 각 2천만 화소 이내. content는 선택이며 최대 1,000자입니다. 같은 UUID로 같은 사진 순서와 글을 재전송하면 기존 메시지를 반환합니다.")
     public ResponseEntity<ChatMessageResponseDto> album(@PathVariable @Positive Long id,
             @AuthenticationPrincipal JwtPrincipal p, @RequestParam UUID requestId,
-            @RequestParam("images") List<MultipartFile> images, @RequestParam(required=false) String content) {
+            @RequestParam("images") List<MultipartFile> images, @RequestParam(required=false) String content,
+            @RequestParam(required=false) String replyToMessageId) {
         requireSendPermit(p.id());
-        return ok(photos.album(id, p.id(), requestId, images, content));
+        return ok(photos.album(id, p.id(), requestId, images, content, replyToMessageId));
     }
 
     @GetMapping(value="/{id}/messages/{messageId}/photo/{position}", produces=MediaType.IMAGE_JPEG_VALUE)

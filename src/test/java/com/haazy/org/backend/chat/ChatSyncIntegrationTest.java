@@ -227,6 +227,79 @@ class ChatSyncIntegrationTest {
         assertThat(result.content()).extracting(ChatMessageResponseDto::id).containsExactly(newer.id());
         assertThat(rooms.getRoom(room,outsider.getId()).unreadCount()).isEqualTo(1);
     }
+    @Test void repliesKeepTheExactOriginalAndItsIdempotencyKeyAcrossReads() throws Exception {
+        var room = direct();
+        var first = text(room, owner, "같은 문장");
+        var second = text(room, owner, "같은 문장");
+        var id = second.id().toString();
+        var body = "↪ 「같은 문장」\n답장";
+        var key = UUID.randomUUID();
+        var path = "/api/chat/rooms/" + room;
+        mvc.perform(auth(get(path), peer)).andExpect(jsonPath("$.replyReferenceSupported").value(true));
+        mvc.perform(auth(post(path + "/messages"), peer)
+                .content("""
+                        {"requestId":"%s","content":"↪ 「같은 문장」\\n답장","replyToMessageId":"%s"}
+                        """.formatted(key, id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.replyToMessageId").value(id))
+                .andExpect(jsonPath("$.content").value(body));
+        var request = new ChatMessageRequestDto(null, body, key, id);
+        var sent = chat.sendMessage(room, peer.getId(), request);
+        assertThat(history.getMessages(room, owner.getId(), 10, null).getLast()).isEqualTo(sent);
+        assertThat(history.lookup(room, owner.getId(), List.of(sent.id())).getFirst().replyToMessageId()).isEqualTo(id);
+        assertThat(history.sync(room, owner.getId(), second.id(), 10).content()).containsExactly(sent);
+        assertThat(first.replyToMessageId()).isNull();
+        assertThatThrownBy(() -> chat.sendMessage(room, peer.getId(),
+                new ChatMessageRequestDto(null, body, key, first.id().toString()))).isInstanceOf(BusinessException.class);
+        chat.deleteText(room, second.id(), owner.getId());
+        assertThat(chat.sendMessage(room, peer.getId(), request).id()).isEqualTo(sent.id());
+        assertThatThrownBy(() -> chat.sendMessage(room, peer.getId(),
+                new ChatMessageRequestDto(null, body, UUID.randomUUID(), id))).isInstanceOf(BusinessException.class);
+        assertThat(chat.deleteText(room, sent.id(), peer.getId()).replyToMessageId()).isNull();
+    }
+
+    @Test void replyRequiresVisibleOriginalInTheSameRoom() {
+        var third = user("third-");
+        var room = rooms.createRoom(new ChatRoomDto.CreateRequest("그룹", Set.of(peer.getEmail(), third.getEmail())),
+                owner.getEmail()).id();
+        var hidden = text(room, owner, "초대 전");
+        var foreign = text(direct(), owner, "다른 방");
+        rooms.addParticipant(room, outsider.getEmail(), owner.getEmail());
+        var size = messages.count();
+        for (var id : List.of(hidden.id().toString(), foreign.id().toString(), "9223372036854775808", "0", "1.5")) {
+            assertThatThrownBy(() -> chat.sendMessage(room, outsider.getId(),
+                    new ChatMessageRequestDto(null, "답장", UUID.randomUUID(), id))).isInstanceOf(BusinessException.class);
+        }
+        assertThat(messages.count()).isEqualTo(size);
+    }
+
+    @Test void albumReplyRequiresLiveTargetAndKeepsCaptionReference() throws Exception {
+        var room = direct();
+        var file = image(12, 15, Color.GREEN);
+        var files = List.<org.springframework.web.multipart.MultipartFile>of(file);
+        var target = photoService.album(room, owner.getId(), UUID.randomUUID(), files, "원문");
+        var id = target.id().toString();
+        var key = UUID.randomUUID();
+        mvc.perform(multipart("/api/chat/rooms/" + room + "/albums")
+                .file(new MockMultipartFile("images", "1.png", "image/png", file.getBytes()))
+                .param("requestId", key.toString()).param("content", "답장").param("replyToMessageId", id)
+                .header("Authorization", token(peer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.replyToMessageId").value(id));
+        var sent = photoService.album(room, peer.getId(), key, files, "답장", id);
+        assertThatThrownBy(() -> photoService.album(room, peer.getId(), key, files, "답장"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(chat.deletePhoto(room, sent.id(), peer.getId()).replyToMessageId()).isEqualTo(id);
+        chat.deletePhoto(room, target.id(), owner.getId());
+        var count = photos.count();
+        assertThatThrownBy(() -> photoService.album(room, peer.getId(), UUID.randomUUID(), files, "답장", id))
+                .isInstanceOf(BusinessException.class);
+        assertThat(photos.count()).isEqualTo(count);
+        var other = photoService.album(room, owner.getId(), UUID.randomUUID(), files, "캡션");
+        chat.deleteText(room, other.id(), owner.getId());
+        assertThatThrownBy(() -> chat.sendMessage(room, peer.getId(),
+                new ChatMessageRequestDto(null, "답장", UUID.randomUUID(), other.id().toString())))
+                .isInstanceOf(BusinessException.class);
+    }
+
     @Test void lookupPreservesInputOrderAndRejectsAnyUnavailableMessage() throws Exception {
         var third = user("third-");
         Long room = rooms.createRoom(new ChatRoomDto.CreateRequest("그룹", Set.of(peer.getEmail(), third.getEmail())),

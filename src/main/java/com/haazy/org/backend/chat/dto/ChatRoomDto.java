@@ -43,6 +43,9 @@ public class ChatRoomDto {
         @Schema(description = "사진 묶음과 캡션을 하나의 메시지로 보낼 수 있음")
         public boolean isAlbumSupported() { return true; }
 
+        @Schema(description = "글과 사진 캡션의 답장 원문 ID 저장 지원")
+        public boolean isReplyReferenceSupported() { return true; }
+
         @Schema(description = "클라이언트의 삭제 기한 표시를 보정하는 서버 시각, Unix 밀리초")
         public long getServerTimeMs() { return System.currentTimeMillis(); }
     }

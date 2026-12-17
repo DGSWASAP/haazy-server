@@ -31,22 +31,27 @@ public class ChatService {
 
     public ChatMessageResponseDto sendMessage(Long id,Long caller,ChatMessageRequestDto request) {
         String content=normalizeContent(request==null?null:request.content());
+        Long replyTo = replyId(request.replyToMessageId(), content);
         User sender = lockSender(caller);
         var room=access.locked(id);access.member(room,caller);
         String key=(request.requestId()==null?UUID.randomUUID():request.requestId()).toString();
         var previous=messages.findByChatRoomIdAndSenderIdAndRequestId(id,caller,key);
         if(previous.isPresent()) {
-            if(previous.get().getContentDeletedAt()!=null || previous.get().getKind()!=ChatMessage.Kind.TEXT || !previous.get().getContent().equals(content))throw conflict();
+            var row = previous.get();
+            if (row.getContentDeletedAt() != null || row.getKind() != ChatMessage.Kind.TEXT
+                    || !row.getContent().equals(content) || !Objects.equals(row.getReplyToMessageId(), replyTo))
+                throw conflict();
             return views.message(previous.get());
         }
-        return save(room,sender,key,content,ChatMessage.Kind.TEXT,List.of());
+        return save(room,sender,key,content,ChatMessage.Kind.TEXT,List.of(),replyTo);
     }
     public ChatMessageResponseDto sendPhoto(Long id,Long caller,UUID requestId,PreparedImage image) {
-        return sendAlbum(id, caller, requestId, List.of(image), "");
+        return sendAlbum(id, caller, requestId, List.of(image), "", null);
     }
 
     public ChatMessageResponseDto sendAlbum(Long id, Long caller, UUID requestId,
-                                             List<PreparedImage> images, String content) {
+                                             List<PreparedImage> images, String content, String replyToMessageId) {
+        Long replyTo = replyId(replyToMessageId, content);
         if (requestId == null || images.isEmpty() || images.size() > ChatPhotoService.ALBUM_LIMIT)
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         User sender = lockSender(caller);
@@ -56,28 +61,50 @@ public class ChatService {
         if (previous.isPresent()) {
             var row = previous.get();
             if (row.getKind() != ChatMessage.Kind.PHOTO || row.getContentDeletedAt() != null
-                    || !row.getContent().equals(content)) throw conflict();
+                    || !row.getContent().equals(content) || !Objects.equals(row.getReplyToMessageId(), replyTo)) throw conflict();
             var cover = photos.findById(row.getId()).orElseThrow(this::conflict);
             if (cover.getDeletedAt() != null || !cover.getImageHash().equals(hash(images.getFirst().bytes()))
                     || !albums.hashes(row.getId()).equals(images.stream().skip(1).map(i -> hash(i.bytes())).toList()))
                 throw conflict();
             return views.message(row);
         }
-        return save(room, sender, requestId.toString(), content, ChatMessage.Kind.PHOTO, images);
+        return save(room, sender, requestId.toString(), content, ChatMessage.Kind.PHOTO, images, replyTo);
     }
+    private static Long replyId(String value, String content) {
+        if (value == null) return null;
+        if (content.isBlank() || !value.matches("[1-9][0-9]{0,18}"))
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        }
+    }
+
+    // Called under the same room lock as deletion. Never fetch photo bytes for a reply.
+    private void requireReplyTarget(ChatRoom room, Long caller, Long id) {
+        var target = access.visible(room, caller, id);
+        if (target.getContentDeletedAt() != null ||
+                (target.getKind() == ChatMessage.Kind.PHOTO && photos.metadata(List.of(id)).stream()
+                        .noneMatch(photo -> photo.getDeletedAt() == null)))
+            throw new BusinessException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+    }
+
     private User lockSender(Long userId) {
         return users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     }
 
-    private ChatMessageResponseDto save(ChatRoom room,User sender,String requestId,String content,ChatMessage.Kind kind,List<PreparedImage> images) {
+    private ChatMessageResponseDto save(ChatRoom room,User sender,String requestId,String content,
+                                        ChatMessage.Kind kind, List<PreparedImage> images, Long replyTo) {
         Long caller = sender.getId();
         if (room.getMembers().size() == 2) {
             Long peer = room.getMembers().keySet().stream().filter(id -> !id.equals(caller))
                     .findFirst().orElseThrow();
             blocks.requireAllowed(caller, peer);
         }
-        var saved=messages.saveAndFlush(ChatMessage.sent(room.getId(),caller,requestId,content,kind,now()));
+        if (replyTo != null) requireReplyTarget(room, caller, replyTo);
+        var saved = messages.saveAndFlush(ChatMessage.sent(room.getId(), caller, requestId, content, kind, now(), replyTo));
         if (!images.isEmpty()) {
             var cover = images.getFirst();
             photos.saveAndFlush(new ChatMessagePhoto(saved, hash(cover.bytes()), cover.bytes(), cover.width(), cover.height()));

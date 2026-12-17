@@ -16,6 +16,11 @@ public class ChatPhotoService {
     private final ImageProcessor images;
     private final ChatService chat;
     public ChatMessageResponseDto album(Long id, Long caller, UUID requestId, List<MultipartFile> files, String caption) {
+        return album(id, caller, requestId, files, caption, null);
+    }
+
+    public ChatMessageResponseDto album(Long id, Long caller, UUID requestId, List<MultipartFile> files,
+                                        String caption, String replyToMessageId) {
         history.requireMember(id, caller);
         if (requestId == null || files == null || files.isEmpty() || files.size() > ALBUM_LIMIT)
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
@@ -24,7 +29,7 @@ public class ChatPhotoService {
         String content = caption == null || caption.isBlank() ? "" : ChatService.normalizeContent(caption);
         // Decode sequentially, outside the room lock. No storage before all images validate.
         var prepared = files.stream().map(file -> images.prepare(file, 2048)).toList();
-        return chat.sendAlbum(id, caller, requestId, prepared, content);
+        return chat.sendAlbum(id, caller, requestId, prepared, content, replyToMessageId);
     }
 
     public ChatMessageResponseDto upload(Long id,Long caller,UUID requestId,MultipartFile image) {

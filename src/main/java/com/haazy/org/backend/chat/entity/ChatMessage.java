@@ -33,6 +33,9 @@ public class ChatMessage {
 
     @Column(name="sender_id",updatable=false) private Long senderId;
     @Column(name="client_request_id",length=36,updatable=false) private String requestId;
+    @Column(name="reply_to_message_id",updatable=false)
+    private Long replyToMessageId;
+
     @Enumerated(EnumType.STRING)
     @org.hibernate.annotations.ColumnDefault("'TEXT'")
     @Column(nullable=false,length=16,updatable=false) private Kind kind=Kind.TEXT;
@@ -55,8 +58,14 @@ public class ChatMessage {
     }
 
     public static ChatMessage sent(Long roomId,Long senderId,String requestId,String content,Kind kind,LocalDateTime now) {
+        return sent(roomId, senderId, requestId, content, kind, now, null);
+    }
+
+    public static ChatMessage sent(Long roomId, Long senderId, String requestId, String content, Kind kind,
+                                   LocalDateTime now, Long replyToMessageId) {
         // The legacy column stays non-null. New messages identify senders by ID alone.
         var message=new ChatMessage(roomId,content,"",now);
+        message.replyToMessageId = replyToMessageId;
         message.senderId=senderId;message.requestId=requestId;message.kind=kind;return message;
     }
     @Column(name = "content_deleted_at")
