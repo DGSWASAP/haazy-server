@@ -32,7 +32,7 @@
 | 19 | O | 비밀번호 UTF-8 72바이트 상한 확인 |
 | 20 | O | Google 이메일과 학교 Workspace 도메인 검증 |
 | 21 | O | 심부름 PATCH에서 생략한 필드 보존, 가격만 수정 가능. 가격 변경과 보관 포인트 조정은 같은 트랜잭션 |
-| 22 | 변경 | Swagger UI와 OpenAPI JSON/YAML·설정·정적 파일에 ADMIN 권한 요구 → 팀 결정(2026-11-17)으로 다시 공개 |
+| 22 | 변경 | Swagger UI와 OpenAPI JSON/YAML·설정·정적 파일에 현재 ADMIN 권한 요구 |
 
 ## API 변경 사항
 
@@ -64,10 +64,16 @@
 
 ### 문서 접근
 
-`/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs`, `/v3/api-docs.yaml`,
-`/v3/api-docs/**`는 팀 결정(2026-11-17)에 따라 모든 서버에서 로그인 없이 공개한다.
-관리자 API를 포함한 전체 API 경로와 요청 형식이 외부에 보인다는 점을 감수한 결정이다.
-문서를 보는 것만 열리며, Swagger에서 API를 호출할 때는 각 API의 인증과 권한이 그대로 적용된다.
+모든 환경에서 `/swagger-ui.html`, `/swagger-ui/**`, `/webjars/swagger-ui/**`, `/v3/api-docs/**`와
+`/v3/api-docs.yaml/**`에 관리자 권한을 요구한다. JSON과 YAML의 기본 명세, 그룹별 명세 및
+`swagger-config`가 포함된다. 미인증은 401, 일반 회원은 403을 반환한다.
+
+[브라우저 진입 방법](../README.md#swagger)에 따라 기존 로그인 후 `POST /auth/admin/swagger`에
+Bearer 토큰을 보낸다. 서버는 관리자 권한을 확인한 후 UI와 명세 경로에만 기존 액세스 토큰을
+`Secure`, `HttpOnly`, `SameSite=Strict` 쿠키로 설정한다. 문서 GET·HEAD에서만 헤더가 없을 때 이 쿠키를 읽으며,
+기존 JWT 필터가 매 요청에서 계정 등급과 세션 유효성을 확인한다.
+배포 시 앱 상태 확인은 기존대로 `/`를 사용한다. 배포 후 공개 검사기는 문서 경로를 검사하지 않으므로
+문서 권한은 로컬 `ApiDocumentationSecurityTest`에서 확인한다.
 
 ## 검증
 

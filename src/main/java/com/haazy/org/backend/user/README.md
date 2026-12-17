@@ -308,7 +308,7 @@ HTTP 상태 코드는 요청이 어떻게 처리되었는지를 나타냅니다.
 - Google Cloud의 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:8080`을 등록해야 합니다.
 - 기존 DB의 SQL 적용 순서는 이 문서의 `DB SQL 적용 순서`를 따릅니다.
 - 이 페이지는 가입·로그인 확인용입니다. 로그인 토큰은 현재 페이지 메모리에만 두며, 새로고침하면 초기화됩니다.
-  Swagger나 다른 화면으로 로그인 상태를 공유하지 않습니다.
+  단, `#swagger`로 접속해 관리자가 문서 열기를 선택하면 문서 조회용 쿠키가 최대 10분 유지됩니다. 사용 후 로그아웃하세요.
 - 공개 설정 API `GET /auth/user/google-config`는 공개 식별자인 Client ID만 반환합니다.
   Google 서명과 이메일은 Google 간편 로그인 API에서 검증합니다.
 

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../../main/resources/static/account/auth.js'), 'utf8');
 
-async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
+async function app(config = { clientId: 'test.apps.googleusercontent.com' }, hash = '') {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -22,6 +22,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const copies = [];
   let googleCallback;
   const context = {
+    location: { hash },
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
     AbortSignal, AbortController, FormData, TextEncoder, URL, setTimeout, clearTimeout,
@@ -414,4 +415,23 @@ test('logout revokes the session, clears the draft, and ignores a late response'
   assert.equal(a.get('draft-content').value, '');
   assert.equal(a.get('draft-result').hidden, true);
   assert.equal(a.get('draft-status').textContent, '');
+});
+
+test('Swagger entry uses the login token and only shows the link after server approval', async () => {
+  const a = await app({}, '#swagger');
+  assert.equal(a.get('login-panel').hidden, false);
+  a.respond('/auth/user/login', { accessToken: 'service-token' });
+  await a.submit('login-form');
+  assert.equal(a.get('swagger').hidden, false);
+  a.respond('/auth/admin/swagger', {}, false, 403);
+  await a.click('swagger');
+  assert.equal(a.get('swagger-link').hidden, true);
+  a.respond('/auth/admin/swagger', {}, true, 204);
+  await a.click('swagger');
+  const { url, options } = a.requests.at(-1);
+  assert.equal(url, '/auth/admin/swagger');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers.Authorization, 'Bearer service-token');
+  assert.equal(options.credentials, 'same-origin');
+  assert.equal(a.get('swagger-link').hidden, false);
 });

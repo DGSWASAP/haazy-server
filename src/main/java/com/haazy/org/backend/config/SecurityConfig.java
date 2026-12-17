@@ -1,5 +1,6 @@
 package com.haazy.org.backend.config;
 
+import com.haazy.org.backend.security.DocumentationAccess;
 import com.haazy.org.backend.security.JwtAccessDeniedHandler;
 import com.haazy.org.backend.security.JwtAuthenticationEntryPoint;
 import com.haazy.org.backend.security.JwtAuthenticationFilter;
@@ -54,9 +55,7 @@ public class SecurityConfig {
                                 "/auth/user/refresh",
                                 "/auth/user/logout"
                         ).permitAll()
-                        // 팀 결정: API 문서는 모든 서버에서 로그인 없이 공개한다. 문서를 보는 것만 열리고 API 호출은 각 API의 권한을 따른다.
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**")
-                        .permitAll()
+                        .requestMatchers(DocumentationAccess.DOCUMENTS).hasRole("ADMIN")
                         // WebSocket 핸드셰이크 엔드포인트는 HTTP 레벨 인증 대신 STOMP CONNECT 시 토큰 검증
                         .requestMatchers("/ws/**", "/ws", "/ws-sockjs", "/ws-sockjs/**").permitAll()
                         .requestMatchers("/api/admin/inquiries/**", "/api/admin/reports/**", "/api/admin/community/**", "/api/admin/notices/**").hasRole("ADMIN")
