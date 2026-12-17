@@ -2,6 +2,8 @@ package com.haazy.org.backend.errand;
 
 import static com.haazy.org.backend.errand.entity.ErrandWorkflowTypes.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -36,6 +38,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -51,9 +54,19 @@ class ErrandWorkflowIntegrationTest {
     }
     static class MutableClock extends Clock {
         final AtomicReference<Instant> value=new AtomicReference<>();
+        private final ThreadLocal<Instant> nextRead = new ThreadLocal<>();
         public ZoneId getZone(){return ZoneOffset.UTC;}
         public Clock withZone(ZoneId zone){return this;}
-        public Instant instant(){return value.get();}
+        public Instant instant(){
+            var first = nextRead.get();
+            if (first == null) return value.get();
+            nextRead.remove();
+            return first;
+        }
+        void stepAtNextRead(Instant before, Instant after) {
+            nextRead.set(before);
+            value.set(after);
+        }
         void advance(Duration d){value.updateAndGet(i->i.plus(d));}
     }
     @Autowired MockMvc mvc;
@@ -61,7 +74,7 @@ class ErrandWorkflowIntegrationTest {
     @Autowired ErrandWorkflowService flow;
     @Autowired ErrandReviewScanner scanner;
     @Autowired ErrandService errandsService;
-    @Autowired ErrandRepository errands;
+    @MockitoSpyBean ErrandRepository errands;
     @Autowired ErrandApplicationRepository applications;
     @Autowired ErrandActionRepository actions;
     @Autowired ErrandOperationKeyRepository keys;
@@ -353,6 +366,31 @@ class ErrandWorkflowIntegrationTest {
         assertThat(ledger.balance(owner.getId())).isEqualTo(10000);
     }
 
+    @Test void responseTimeMatchesTheInstantUsedToCheckTheDeadline() {
+        Long id = selected();
+        var pending = complete(id).currentAction();
+        Instant before = pending.deadlineAt().minusNanos(1_000);
+        clock.stepAtNextRead(before, pending.deadlineAt());
+        var result = flow.respond(id, pending.id(), owner.getId(), new RespondRequest(ResponseDecision.AGREE, null));
+        assertThat(result.workflowStatus()).isEqualTo(Stage.COMPLETED);
+        assertThat(result.currentAction().respondedAt()).isEqualTo(before);
+        assertThat(result.currentAction().resolvedAt()).isEqualTo(before);
+        assertThat(actions.findById(pending.id()).orElseThrow().getRespondedAt()).isEqualTo(before);
+        assertThat(ledger.balance(performer.getId())).isEqualTo(1000);
+    }
+
+    @Test void reviewRequestedJustBeforeTheDeadlineKeepsTheDecisionTime() {
+        Long id = selected();
+        var pending = flow.requestCancellation(id, owner.getId(), new ActionRequest(UUID.randomUUID(), "취소 요청"))
+                .currentAction();
+        Instant before = pending.deadlineAt().minusNanos(1_000);
+        clock.stepAtNextRead(before, pending.deadlineAt());
+        var result = flow.requestReview(id, pending.id(), performer.getId(), new ReviewRequest("조정 요청"));
+        assertThat(result.currentAction().reviewCause()).isEqualTo(ReviewCause.DISAGREEMENT);
+        assertThat(result.currentAction().reviewStartedAt()).isEqualTo(before);
+        assertThat(result.fundingStatus()).isEqualTo(PointHoldState.RESERVED);
+    }
+
     @Test void schedulerEscalatesAtExactly48HoursOnceWithoutSettling() {
         Long id=selected();var original=complete(id);
         clock.advance(Duration.ofHours(48).minusSeconds(1));assertThat(scanner.scanDue()).isZero();
@@ -418,6 +456,49 @@ class ErrandWorkflowIntegrationTest {
         assertThat(flow.getWorkflow(own,admin.getId()).permissions().canResolveReview()).isFalse();
         mvc.perform(json(admin,post("/auth/admin/errand-reviews/"+ownAction+"/resolve"),"{\"decision\":\"COMPLETE\",\"reason\":\"본인 판정\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void concurrentRetriesOfTheSameDecisionReturnTheFirstJudgmentAndSettleOnce() throws Exception {
+        Long id = selected();
+        Long action = complete(id).currentAction().id();
+        flow.requestReview(id, action, owner.getId(), new ReviewRequest("검토 요청"));
+        var secondAdmin = user(UserGrade.ADMIN);
+        String path = "/auth/admin/errand-reviews/" + action + "/resolve";
+        var atLock = new CountDownLatch(1);
+        var committed = new CountDownLatch(1);
+        var retryThread = new AtomicReference<Thread>();
+        // Pause after resolving the action's parent ID, just before acquiring the errand lock.
+        var delegate = mockingDetails(errands).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(call -> {
+            if (Thread.currentThread() == retryThread.get()) {
+                atLock.countDown();
+                assertThat(committed.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return delegate.answer(call);
+        }).when(errands).findByIdForUpdate(id);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var retry = pool.submit(() -> {
+                retryThread.set(Thread.currentThread());
+                return mvc.perform(json(secondAdmin, post(path), """
+                        {"decision":"COMPLETE","reason":"다시 확인"}
+                        """));
+            });
+            try {
+                assertThat(atLock.await(10, TimeUnit.SECONDS)).isTrue();
+                mvc.perform(json(admin, post(path), """
+                        {"decision":"COMPLETE","reason":"최초 판정"}
+                        """)).andExpect(status().isOk());
+            } finally {
+                committed.countDown();
+            }
+            retry.get(10, TimeUnit.SECONDS).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentAction.resolvedBy").value(admin.getId()))
+                    .andExpect(jsonPath("$.currentAction.resolutionReason").value("최초 판정"));
+        }
+        assertThat(ledger.balance(owner.getId())).isEqualTo(9000);
+        assertThat(ledger.balance(performer.getId())).isEqualTo(1000);
+        assertThat(ledger.count()).isEqualTo(3); // Initial balance and a single debit/credit pair.
+        assertThat(holds.findByErrandId(id).orElseThrow().getState()).isEqualTo(PointHoldState.SETTLED);
     }
 
     @Test void simultaneousJudgmentsHaveOnlyOneFinancialOutcome() throws Exception {

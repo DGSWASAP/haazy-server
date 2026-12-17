@@ -20,6 +20,11 @@ class DependencyAuditTests(unittest.TestCase):
     def test_clean_response(self):
         self.assertEqual(audit(self.packages, lambda _: {"results": [{}]})["findings"], [])
 
+    def test_variant_file_path_is_not_a_maven_coordinate(self):
+        packages = [{"name": "org.example:variant/library", "version": "1.0"}]
+        with self.assertRaises(ValueError):
+            audit(packages, lambda _: self.fail("Expected a coordinate error before any lookup"))
+
     def test_pagination_does_not_hide_findings(self):
         def query(items):
             if items[0].get("page_token"):

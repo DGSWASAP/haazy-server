@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -96,7 +97,7 @@ public class NotificationService {
                             request.platform(),
                             request.token(),
                             hash,
-                            clock.instant());
+                            clock.instant().truncatedTo(ChronoUnit.MICROS));
                     return Device.from(devices.saveAndFlush(device), true, properties.isEnabled());
                 });
     }

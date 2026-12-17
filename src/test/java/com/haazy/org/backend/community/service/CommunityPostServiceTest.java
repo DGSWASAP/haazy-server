@@ -26,6 +26,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +50,9 @@ class CommunityPostServiceTest {
     @Mock
     private CommunityPostPhotos photos;
 
+    @Mock
+    private TransactionTemplate transactions;
+
     private CommunityPostService communityPostService;
 
     @BeforeEach
@@ -59,7 +63,8 @@ class CommunityPostServiceTest {
                 communityCommentRepository,
                 communityLikeRepository,
                 new CommunityAuthors(users),
-                photos
+                photos,
+                transactions
         );
     }
 

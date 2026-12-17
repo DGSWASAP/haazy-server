@@ -4,10 +4,10 @@
 
 ## 적용 순서
 
-1. 운영 DB에 `docs/sql/notices.sql`을 적용합니다. `JPA_DDL_AUTO=validate`라서 테이블이 없으면 앱이 시작되지 않습니다.
-2. 앱을 배포합니다.
-
-스크립트는 `CREATE TABLE IF NOT EXISTS`라서 재실행할 수 있습니다.
+기존 DB에는 [공지 테이블](sql/notices.sql)을 먼저 준비합니다. 이 SQL은
+`CREATE TABLE IF NOT EXISTS`를 사용합니다. 공지 읽음 기록을 포함한 현행 서버는
+[알림함 관련 이관](settings-info.md#db-적용과-미정-정보)도 필요합니다.
+기본 설정인 `JPA_DDL_AUTO=validate`에서는 필요한 테이블이 없으면 앱이 시작되지 않습니다.
 
 ## API
 
@@ -49,6 +49,16 @@
 `GET /api/info/member`의 `notices`(외부 공지 URL, `APP_INFO_NOTICES_URL`)는 그대로 둡니다.
 앱이 이 게시판을 쓰기로 하면 외부 링크 버튼은 제거하거나 숨기면 됩니다.
 
+## 알림함과 읽음 처리
+
+공지 목록과 상세 응답에는 읽음 상태가 없습니다. 회원별 상태는
+`GET /api/users/me/notifications`에서 `source`가 `NOTICE`인 항목의 `readAt`으로 확인합니다.
+읽기 전에는 `null`입니다. `PUT /api/users/me/notifications/NOTICE/{id}/read`는
+본문 없이 호출하며 최초 읽음 시각을 유지합니다. 성공 시 204를 반환합니다.
+
+[수신 설정](settings-info.md#알림-수신-설정)의 `noticeEnabled`를 끄면 알림함에서만 공지가 사라집니다.
+공지 게시판 자체는 계속 조회할 수 있고, 설정을 다시 켜면 이전 읽음 상태가 보입니다.
+
 ## 기본형에 포함하지 않은 것
 
-상단 고정, 이미지 첨부, 새 공지 푸시 알림, 읽음 표시는 아직 없습니다.
+상단 고정, 이미지 첨부, 새 공지 푸시 알림은 아직 없습니다.

@@ -59,6 +59,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -134,7 +135,7 @@ class PushIntegrationTest {
     @Autowired NotificationRepository notifications;
     @Autowired PushDeliveryRepository deliveries;
     @Autowired PushDispatcher dispatcher;
-    @Autowired PushQueue queue;
+    @MockitoSpyBean PushQueue queue;
     @Autowired BlockService blocks;
     @Autowired PushProperties properties;
     @Autowired ChatService chat;
@@ -212,6 +213,17 @@ class PushIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void registrationTimeMatchesTheDeviceListAfterReload() {
+        clock.advance(Duration.ofNanos(123_456_789));
+        var registered = registrations.register(
+                peerSession, UUID.randomUUID(), new Register(Platform.IOS, "test-device"));
+
+        var reloaded = registrations.devices(peer.getId()).getFirst();
+        assertThat(registered.updatedAt()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        assertThat(reloaded.updatedAt()).isEqualTo(registered.updatedAt());
     }
 
     @Test
@@ -432,6 +444,44 @@ class PushIntegrationTest {
     }
 
     @Test
+    void providerDelayPastExpiryEndsTheDeliveryWithoutSendingAgain() {
+        register(peerSession, "receiver-device");
+        send(room(), "전송 대기 중 만료되는 알림");
+        clock.advance(Duration.ofSeconds(properties.getTtlSeconds() - 60));
+        when(sender.send(any(), anyString()))
+                .thenReturn(PushSender.Result.retry("QUOTA", Duration.ofSeconds(90)));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(RETRY);
+        clock.advance(Duration.ofSeconds(59));
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        assertThat(onlyDelivery().getState()).isEqualTo(RETRY);
+
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(onlyDelivery().getAttempts()).isOne();
+        verify(sender, times(1)).send(any(), anyString());
+    }
+
+    @Test
+    void retryRequestedAsTheNotificationExpiresIsTerminal() {
+        register(peerSession, "receiver-device");
+        send(room(), "전송 처리 중 만료되는 알림");
+        clock.advance(Duration.ofSeconds(properties.getTtlSeconds() - 1));
+        when(sender.send(any(), anyString())).thenAnswer(call -> {
+            clock.advance(Duration.ofSeconds(1));
+            return PushSender.Result.retry("TRANSPORT", Duration.ofMinutes(1));
+        });
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(onlyDelivery().getLastError()).isEqualTo("EXPIRED");
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        verify(sender, times(1)).send(any(), anyString());
+    }
+
+    @Test
     void retryStopsAtTheAttemptLimit() {
         register(peerSession, "receiver-device");
         send(room(), "발송 서비스 장애");
@@ -472,6 +522,42 @@ class PushIntegrationTest {
         assertThat(onlyDelivery().getState()).isEqualTo(SENDING);
         queue.complete(recovered, PushSender.Result.accepted());
         assertThat(onlyDelivery().getState()).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    void delayedWorkerLeavesAValidNotificationForTheNextLease() {
+        register(peerSession, "receiver-device");
+        send(room(), "발송 작업 지연");
+        String eventId = notifications.findAll().getFirst().getEventId();
+        delayAfterFirstClaim(Duration.ofSeconds(properties.getLeaseSeconds()));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        verifyNoInteractions(sender);
+        assertThat(onlyDelivery().getState()).isEqualTo(SENDING);
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        verify(sender).send(argThat(message -> eventId.equals(message.eventId())), eq("receiver-device"));
+        assertThat(onlyDelivery().getState()).isEqualTo(ACCEPTED);
+        assertThat(dispatcher.dispatchOne()).isFalse();
+    }
+
+    @Test
+    void notificationExpiringAfterClaimIsRecordedAsExpiredWithoutSending() {
+        register(peerSession, "receiver-device");
+        send(room(), "알림 기한 도달");
+        delayAfterFirstClaim(Duration.ofSeconds(properties.getTtlSeconds()));
+
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        assertThat(onlyDelivery().getState()).isEqualTo(EXPIRED);
+        assertThat(dispatcher.dispatchOne()).isFalse();
+        verifyNoInteractions(sender);
+    }
+
+    private void delayAfterFirstClaim(Duration delay) {
+        doAnswer(call -> {
+            var work = call.callRealMethod();
+            clock.advance(delay);
+            return work;
+        }).doCallRealMethod().when(queue).claim();
     }
 
     @Test

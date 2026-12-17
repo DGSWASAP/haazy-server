@@ -24,7 +24,7 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   const context = {
     document: { getElementById: get, querySelector: get, head: { appendChild() {} }, createElement: () => ({ remove() {} }) },
     google: { accounts: { id: { initialize(options) { googleCallback = options.callback; }, renderButton() {} } } },
-    AbortSignal, AbortController, FormData, setTimeout, clearTimeout,
+    AbortSignal, AbortController, FormData, TextEncoder, URL, setTimeout, clearTimeout,
     navigator: { clipboard: { async writeText(text) { copies.push(text); } } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -54,8 +54,14 @@ async function app(config = { clientId: 'test.apps.googleusercontent.com' }) {
   };
 }
 
-test('email code verification unlocks signup and sends the one-time token', async () => {
+const policy = (termsVersion) => ({
+  terms: { status: 'CONFIGURED', url: 'https://example.invalid/terms#policy' }, termsVersion
+});
+
+async function verifiedSignup(guide) {
   const a = await app();
+  if (guide instanceof Error) a.fail('/api/info/public', guide);
+  else a.respond('/api/info/public', guide);
   a.get('signup-email').value = 'Person@Gmail.com';
   a.get('signup-email').handlers.input();
   await a.click('send-code');
@@ -72,6 +78,159 @@ test('email code verification unlocks signup and sends the one-time token', asyn
   a.get('signup-password').value = 'Password1!';
   a.get('password-confirm').value = 'Password1!';
   a.respond('/auth/user/signup', { email: 'person@gmail.com' });
+  return a;
+}
+
+test('verification keeps the address stable during delivery and confirmation and clears the used code', async () => {
+  const a = await app();
+  const email = a.get('signup-email');
+  const code = a.get('verification-code');
+  email.value = 'reader@example.com';
+  email.handlers.input();
+  const deliver = a.defer('/auth/user/email-verification/send');
+  const sending = a.click('send-code');
+  assert.equal(email.readOnly, true);
+  deliver({});
+  await sending;
+  assert.equal(email.readOnly, false);
+  assert.match(a.get('email-status').textContent, /요청/);
+  assert.match(a.get('email-status').textContent, /1분/);
+  assert.doesNotMatch(a.get('email-status').textContent, /보냈어요/);
+  a.respond('/api/info/public', policy('test-v2'));
+  const confirm = a.defer('/auth/user/email-verification/confirm');
+  code.value = '123456';
+  const confirming = a.click('confirm-code');
+  assert.equal(email.readOnly, true);
+  assert.equal(code.readOnly, true);
+  confirm({ verificationToken: 'verification-token', expiresIn: 900 });
+  await confirming;
+  assert.equal(email.readOnly, true);
+  assert.equal(code.value, '');
+  assert.equal(a.get('code-area').hidden, true);
+  assert.match(a.get('email-status').textContent, /15분/);
+});
+
+test('a successful login clears an unfinished signup, while switching tabs alone keeps it', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  const consent = a.get('terms-consent');
+  consent.checked = true;
+  consent.handlers.change();
+  let resets = 0;
+  a.get('signup-form').reset = () => { resets++; };
+  await a.click('login-tab');
+  await a.click('signup-tab');
+  assert.equal(resets, 0);
+  assert.equal(a.get('signup-submit').disabled, false);
+  await a.click('login-tab');
+  a.fail('/auth/user/login', new Error('offline'));
+  await a.submit('login-form');
+  assert.equal(resets, 0);
+  assert.equal(consent.checked, true);
+  a.respond('/auth/user/login', { accessToken: 'signed-in', refreshToken: 'refresh' });
+  await a.submit('login-form');
+  assert.equal(resets, 1);
+  assert.equal(consent.checked, false);
+  assert.equal(a.get('profile-fields').disabled, true);
+  await a.click('logout');
+  await a.click('signup-tab');
+  assert.equal(a.get('signup-email').readOnly, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.equal(a.get('code-area').hidden, true);
+});
+
+test('an explicitly accepted current version is sent with the verified signup', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  assert.equal(a.get('terms-link').href, policy().terms.url);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  assert.equal(a.get('signup-submit').disabled, false);
+  await a.submit('signup-form');
+  const request = a.requests.find(r => r.url === '/auth/user/signup');
+  assert.equal(JSON.parse(request.options.body).termsVersion, 'test-v2');
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('login-panel').hidden, false);
+});
+
+test('signup explains the UTF-8 limit locally and accepts exactly 72 bytes', async () => {
+  const a = await verifiedSignup(policy('test-v2'));
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  const boundary = '가'.repeat(23) + 'a1!';
+  assert.equal(Buffer.byteLength(boundary), 72);
+  const submit = async password => {
+    a.get('signup-password').value = password;
+    a.get('password-confirm').value = password;
+    await a.submit('signup-form');
+  };
+  const previousCount = a.requests.length;
+  await submit(boundary + 'b');
+  assert.equal(a.requests.length, previousCount);
+  assert.match(a.get('message').textContent, /72바이트/);
+  assert.equal(a.get('terms-consent').checked, true);
+
+  await submit(boundary);
+  assert.equal(a.requests.at(-1).url, '/auth/user/signup');
+  assert.equal(a.get('login-panel').hidden, false);
+});
+
+test('a changed version needs a new choice and keeps the verified signup available', async () => {
+  const a = await verifiedSignup(policy('test-v1'));
+  a.get('terms-consent').checked = true;
+  a.respond('/api/info/public', policy('test-v2'));
+  a.respond('/auth/user/signup', { code: 'VALIDATION_FAILED' }, false, 400);
+  await a.submit('signup-form');
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.match(a.get('message').textContent, /약관/);
+  assert.equal(a.get('send-code').disabled, true);
+  a.get('terms-consent').checked = true;
+  a.get('terms-consent').handlers.change();
+  a.respond('/auth/user/signup', { email: 'person@example.org' });
+  await a.submit('signup-form');
+  assert.deepEqual(a.requests.filter(r => r.url === '/auth/user/signup')
+    .map(r => JSON.parse(r.options.body).termsVersion), ['test-v1', 'test-v2']);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+});
+
+test('a guide outage offers a retry and never counts as a legacy signup', async () => {
+  const a = await verifiedSignup(new Error('offline'));
+  assert.equal(a.get('terms-retry').hidden, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  a.respond('/api/info/public', policy('test-v2'));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, true);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('terms-panel').hidden, false);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+});
+
+test('a missing version after a validation error can be reloaded without losing verified input', async () => {
+  const a = await verifiedSignup(policy(null));
+  const name = a.get('name').value;
+  a.respond('/auth/user/signup', { code: 'VALIDATION_FAILED' }, false, 400);
+  a.respond('/api/info/public', policy(null));
+  await a.submit('signup-form');
+  assert.match(a.get('terms-status').textContent, /약관 버전/);
+  assert.equal(a.get('terms-retry').hidden, false);
+  assert.equal(a.get('signup-submit').disabled, false);
+
+  a.respond('/api/info/public', policy(null));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, false);
+  a.respond('/api/info/public', policy('test-v2'));
+  await a.click('terms-retry');
+  assert.equal(a.get('terms-retry').hidden, true);
+  assert.equal(a.get('name').value, name);
+  assert.equal(a.get('terms-consent').checked, false);
+  assert.equal(a.get('signup-submit').disabled, true);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/confirm')).length, 1);
+  assert.equal(a.requests.filter(r => r.url.endsWith('/signup')).length, 1);
+});
+
+test('no version in public guides keeps the original signup body for compatibility mode', async () => {
+  const a = await verifiedSignup(policy(null));
   await a.submit('signup-form');
   const signupRequest = a.requests.find(request => request.url === '/auth/user/signup');
   assert.deepEqual(JSON.parse(signupRequest.options.body), {

@@ -21,17 +21,14 @@ public class PushEventListener {
     public void chat(MessageCommitted event) {
         var m = event.message();
         if (m.senderId() == null || m.revision() > 0) return;
-        rooms.findById(m.chatRoomId())
-                .ifPresent(
-                        room ->
-                                outbox.enqueue(
-                                        "chat:message:" + m.id(),
-                                        Kind.CHAT_MESSAGE,
-                                        m.chatRoomId(),
-                                        m.id(),
-                                        null,
-                                        m.senderId(),
-                                        room.getMembers().keySet()));
+        outbox.enqueue(
+                "chat:message:" + m.id(),
+                Kind.CHAT_MESSAGE,
+                m.chatRoomId(),
+                m.id(),
+                null,
+                m.senderId(),
+                rooms.activeMemberIds(m.chatRoomId()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

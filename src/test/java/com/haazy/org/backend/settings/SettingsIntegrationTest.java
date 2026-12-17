@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
     properties = {
       "spring.datasource.url=jdbc:h2:mem:settings-info;MODE=MariaDB;DB_CLOSE_DELAY=-1",
       "app.info.terms-url=https://school.example.test/terms",
+      "app.info.terms-version=",
       "app.info.notices-url=https://school.example.test/notices"
     })
 @AutoConfigureMockMvc
@@ -57,6 +58,7 @@ class SettingsIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.terms.status").value("CONFIGURED"))
         .andExpect(jsonPath("$.terms.url").value("https://school.example.test/terms"))
+        .andExpect(jsonPath("$.termsVersion").isEmpty())
         .andExpect(jsonPath("$.privacy.status").value("UNCONFIGURED"))
         .andExpect(jsonPath("$.privacy.url").isEmpty())
         .andExpect(jsonPath("$.notices").doesNotExist());

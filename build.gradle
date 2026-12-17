@@ -1,3 +1,6 @@
+import java.util.zip.ZipFile
+import org.springframework.boot.loader.tools.JarModeLibrary
+
 plugins {
     id 'java'
     id 'org.springframework.boot' version '4.1.0'
@@ -27,6 +30,12 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        implementation('com.google.guava:guava:33.7.2-jre') {
+            because 'Use the patched JRE release shared by the Google API and authentication clients'
+        }
+    }
+
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'com.google.api-client:google-api-client:2.9.1'
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.30.0'
@@ -70,9 +79,31 @@ tasks.register('writeRuntimeDependencies') {
     outputs.file(output)
     outputs.upToDateWhen { false }
     doLast {
-        def packages = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.collect {
-            [name: "${it.moduleVersion.id.group}:${it.name}", version: it.moduleVersion.id.version]
-        }.unique().sort { it.name }
+        def packages = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+            def module = artifact.moduleVersion.id
+            def version = module.version
+            // A selected variant can point at a different Maven release (e.g. Guava's JRE JAR).
+            if (artifact.name != module.name) {
+                def pom = new Properties()
+                new ZipFile(artifact.file).withCloseable { jar ->
+                    def entry = jar.getEntry("META-INF/maven/${module.group}/${module.name}/pom.properties")
+                    if (entry == null) throw new GradleException("Missing Maven coordinates for ${artifact.file.name}")
+                    jar.getInputStream(entry).withCloseable { pom.load(it) }
+                }
+                if (pom.groupId != module.group || pom.artifactId != module.name || !pom.version ||
+                        artifact.file.name != "${module.name}-${pom.version}.jar") {
+                    throw new GradleException("Inconsistent Maven coordinates for ${artifact.file.name}")
+                }
+                version = pom.version
+            }
+            [name: "${module.group}:${module.name}", version: version]
+        }
+        // The Boot plugin embeds this library separately from runtimeClasspath.
+        if (tasks.named('bootJar').get().includeTools.get()) {
+            def tools = JarModeLibrary.TOOLS.coordinates
+            packages << [name: "${tools.groupId}:${tools.artifactId}", version: tools.version]
+        }
+        packages = packages.unique().sort { it.name }
         output.get().asFile.parentFile.mkdirs()
         output.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(packages))
     }
