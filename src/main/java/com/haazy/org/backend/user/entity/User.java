@@ -10,10 +10,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.math.BigInteger;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,6 +33,7 @@ import org.hibernate.annotations.ColumnDefault;
 public class User {
 
     public static final String WITHDRAWN_NICKNAME = "탈퇴한 사용자";
+    private static final SecureRandom ALIAS_RANDOM = new SecureRandom();
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -136,7 +138,9 @@ public class User {
     }
 
     public static String newWithdrawnEmail() {
-        return "withdrawn-" + UUID.randomUUID() + "@deleted.invalid";
+        // Legacy chat sender and participant columns allow 50 characters. 124 bits fit in 24 base-36 digits.
+        String alias = new BigInteger(124, ALIAS_RANDOM).toString(36);
+        return "withdrawn-" + alias + "@deleted.invalid";
     }
 
     public void withdraw(Instant now) {

@@ -53,3 +53,9 @@
 ## DB 적용
 
 `JPA_DDL_AUTO=validate` 환경에서는 [포인트 소멸 기록 SQL](sql/withdrawal-point-receipts.sql), [계정 탈퇴 SQL](sql/account-withdrawal.sql) 순으로 적용하고 새 앱을 시작합니다.
+
+탈퇴 시 생성하는 익명 주소는 이전 채팅 스키마에서도 저장할 수 있도록 50자 이내로 제한합니다.
+기존 익명 주소는 변경하지 않습니다. 일반 회원의 이메일은 최대 254자이므로
+[채팅 이관](sql/chat-sync.sql) 후에는 `chat_messages.sender`와
+`chat_room_participants.username`이 모두 `VARCHAR(254)`인지 확인합니다.
+Hibernate의 `validate`가 성공해도 이전 길이 제한이 남아 있을 수 있습니다.
