@@ -16,6 +16,7 @@ public class ChatViews {
     private final UserRepository users;
     private final ChatMessageRepository messages;
     private final ChatPhotoRepository photos;
+    private final ChatAlbumRepository albums;
 
     public List<ChatMessageResponseDto> messages(List<ChatMessage> rows) {
         if(rows.isEmpty())return List.of();
@@ -23,11 +24,18 @@ public class ChatViews {
                 .stream().collect(Collectors.toMap(User::getId,Function.identity()));
         var metadata=photos.metadata(rows.stream().map(ChatMessage::getId).toList()).stream()
                 .collect(Collectors.toMap(ChatPhotoRepository.Metadata::getMessageId,Function.identity()));
+        var live = metadata.values().stream().filter(p -> p.getDeletedAt() == null)
+                .map(ChatPhotoRepository.Metadata::getMessageId).toList();
+        Map<Long, List<ChatAlbumRepository.Metadata>> extras = live.isEmpty() ? Map.of()
+                : albums.metadata(live).stream().collect(Collectors.groupingBy(ChatAlbumRepository.Metadata::getMessageId));
         return rows.stream().map(m->{
             var p=metadata.get(m.getId());
             ChatSyncDto.Photo photo=p==null?null:new ChatSyncDto.Photo(p.getDeletedAt()==null?photoUrl(m):null,
                     "image/jpeg",p.getByteSize(),p.getWidth(),p.getHeight(),p.getDeletedAt());
-            return ChatMessageResponseDto.fromEntity(m,people.get(m.getSenderId()),photo);
+            var additional = extras.getOrDefault(m.getId(), List.of()).stream()
+                    .map(a -> new ChatSyncDto.Photo(photoUrl(m) + "/" + a.getPosition(), "image/jpeg",
+                            a.getByteSize(), a.getWidth(), a.getHeight(), null)).toList();
+            return ChatMessageResponseDto.fromEntity(m,people.get(m.getSenderId()),photo,additional);
         }).toList();
     }
     public ChatMessageResponseDto message(ChatMessage row) {return messages(List.of(row)).getFirst();}

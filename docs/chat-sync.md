@@ -57,7 +57,7 @@
 
 `/sync`는 `content`, `nextCursor`, `hasMore`, `lastMessageId`다. 빈 결과에서는 입력 커서를 유지한다. `lastMessageId`는 최신 위치 참고값이고 `nextCursor`를 대신하지 않는다. 초대 전 메시지·사진은 조회·미리보기·안 읽음·읽음 확인에서 모두 제외한다. 새 초대는 그 시점의 마지막 메시지 ID를 경계로 사용하고, 과거 초대의 시간 경계도 보존한다.
 
-메시지는 기존 필드와 함께 `senderId`, `senderNickname`, `senderAvatarId`, `senderAvailable`, `requestId`, `kind`(`TEXT`/`PHOTO`), `revision`, `photo`를 제공한다. `revision`이 큰 동일 메시지가 최신이다. 사진 삭제 전 전파가 늦게 도착해도 큰 revision의 삭제 상태를 되돌리지 않는다.
+메시지는 기존 필드와 함께 `senderId`, `senderNickname`, `senderAvatarId`, `senderAvailable`, `requestId`, `kind`(`TEXT`/`PHOTO`), `revision`, `photo`를 제공한다. `revision`이 큰 동일 메시지가 최신이다. 글 또는 사진 삭제 전 전파가 늦게 도착해도 큰 revision의 삭제 상태를 되돌리지 않는다.
 
 ## 문자 전송·재전송
 
@@ -89,7 +89,7 @@ REST 문자·사진과 STOMP SEND는 회원별 동일 속도 제한 버킷(기�
 
 | 동작 | STOMP 경로·본문 |
 | --- | --- |
-| 구독 | `/topic/chat.{id}` — 새 메시지 또는 사진 삭제 후 최신 메시지 |
+| 구독 | `/topic/chat.{id}` — 새 메시지 또는 글·사진 삭제 후 최신 메시지 |
 | 구독 | `/topic/chat.{id}.reads` — 읽음 위치 |
 | 구독 | `/user/queue/chat.acks` — 본인 메시지 저장/재전송 결과 |
 | 구독 | `/user/queue/chat.errors` — 본인 전송의 오류 |
@@ -104,10 +104,27 @@ REST 문자·사진과 STOMP SEND는 회원별 동일 속도 제한 버킷(기�
 1. 유효한 토큰으로 CONNECT하고 개인 큐·현재 대화의 메시지/읽음을 구독한다.
 2. 마지막 **REST 동기화 커서**부터 `/sync`를 `hasMore: false`까지 반복한다. WebSocket에서 본 가장 큰 ID로 REST 커서를 건너뛰지 않는다.
 3. ID로 중복을 제거하고 동일 ID에서는 큰 revision을 반영한다. 메시지 수신 순서와 서버 ID가 동일하다고 가정하지 않는다.
-4. 캐시한 사진 메시지 ID를 `/lookup`에 최대 100개씩 보내 최신 삭제/revision을 반영한다. 삭제된 이미지 캐시를 폐기한다. 새 메시지 커서만으로 과거 사진 삭제를 찾는다고 가정하지 않는다.
+4. 캐시한 글과 사진 메시지 ID를 `/lookup`에 최대 100개씩 보내 최신 삭제/revision을 반영한다. 삭제된 이미지 캐시를 폐기한다. 새 메시지 커서만으로 과거 글·사진 삭제를 찾는다고 가정하지 않는다.
 5. 화면에 실제로 표시한 위치를 별도 `/read`로 확정한다.
 
 현재 실시간 전파는 프로세스 내 SimpleBroker이며 다중 서버용 외부 브로커·기기 백그라운드 푸시는 포함하지 않는다. 저장 직후 프로세스가 종료되거나 연결이 끊겨 실시간 전파를 놓쳐도 저장 이력은 REST로 복구한다. ack는 DB 저장 결과이며 상대 기기의 수신/읽음을 보장하는 신호가 아니다.
+
+## 글 삭제와 사진 묶음
+
+- 방 응답의 `albumSupported`가 참일 때 사진 묶음을 사용할 수 있다. 기존 문자·단일 사진 요청도 계속 받는다.
+- `POST /api/chat/rooms/{id}/albums`는 multipart로 UUID인 `requestId`, 선택한 순서대로 같은 이름을 반복한 `images` 1~5개와 선택 항목인 `content`를 받는다. JPEG·PNG 입력 합계 5 MiB, 장당 2천만 화소, 글은 정리 후 1,000자까지다. 파일을 모두 검사하고 전송 권한을 다시 확인한 뒤 메시지 한 건과 모든 바이트를 한 트랜잭션에 저장한다. 같은 방과 발신자의 동일 UUID 재시도는 정제된 사진 순서와 글이 전부 같아야 기존 메시지를 반환한다. 내용이 달라졌거나 삭제되면 `409`를 반환한다.
+- 응답은 `PHOTO` 한 건이다. 첫 사진은 기존 `photo`, 나머지는 순서대로 `additionalPhotos`, 붙인 글은 `content`다. 추가 사진은 방에서 해당 메시지를 볼 수 있는 회원만 `GET /api/chat/rooms/{id}/messages/{messageId}/photo/{position}`으로 받는다. 순번은 2부터 시작한다. 기존 사진 삭제는 해당 메시지의 모든 이미지에 적용되고 남아 있는 글은 유지된다. 구버전 웹과 앱은 첫 사진만 표시하므로 기존 클라이언트에서 그 사진을 삭제해도 묶음 전체의 사진이 지워진다.
+- `DELETE /api/chat/rooms/{id}/messages/{messageId}/text`는 방에서 메시지를 볼 수 있는 원 발신자가 전송 시각부터 5분 미만에만 사용한다. `textDeleteUntil`은 UI용 Unix 밀리초이며 서버 시각으로 최종 확인한다. 글 또는 사진에 붙인 글을 `삭제된 메시지`로 덮어쓰고 `contentDeletedAt`을 기록하며 사진은 유지한다. 이미 삭제된 글은 권한 재검사 후 현재 상태를 반환한다. 삭제 시 한 번만 revision을 올리고 커밋 후 같은 ID로 전파한다. 이미 보낸 인용문과 별도 신고 기록은 변경하지 않는다.
+- 이전 앱은 실시간 수신과 이력 재조회에서 삭제 문구를 읽지만 연결 복구 시 사진만 갱신한다. 오프라인 중 삭제된 글은 방을 다시 열기 전까지 남을 수 있다.
+
+### 이관과 복구
+
+1. MariaDB 11.4에서 기존 `chat-sync.sql` 적용 상태와 `chat_messages.id`의 BIGINT 정의를 확인한다. 채팅 쓰기와 관련 계정 변경을 잠시 멈춘 뒤 일관된 전체 DB 스냅샷을 암호화해 보관한다. 별도 환경에 복원해 기존 메시지·사진 수와 조회를 확인하고 이관을 연습한다.
+2. 서버를 교체하기 전에 [chat-albums.sql](sql/chat-albums.sql)을 적용한다. DDL은 암묵적으로 커밋된다. `SHOW CREATE TABLE`로 nullable `chat_messages.content_deleted_at`, `chat_album_photos`의 순번 제약·고유 키·외래 키를 확인한다. 부분 실패 시 쓰기를 멈춘 상태에서 원인을 해결하고 재실행한다. 필요하면 쓰기 재개 전에 검증한 백업으로 복구한다.
+3. 모든 서버를 먼저 교체한 뒤 기존 글·사진 조회, 권한, 새 묶음 전송·삭제를 격리된 검증 환경에서 확인한다. 서버 혼용이 끝나면 쓰기를 재개하고 웹을 배포한다.
+4. 문제가 생기면 웹을 먼저 되돌리고 새 스키마와 호환 서버를 유지한다. 구 서버는 사진 삭제 시 두 번째 이후의 바이트를 정리하지 못한다. 묶음 저장 이후에는 구 서버에 쓰기를 허용하거나 테이블을 삭제하지 않는다. 서버 복구가 필요하면 쓰기를 멈추고 현 상태도 별도 백업해 추가 데이터를 보존한 뒤 호환 버전으로 복구한다.
+
+격리된 빈 MariaDB 인스턴스에서만 `docs/sql`로 이동한 후 `mariadb --abort-source-on-error < ../../src/test/sql/chat-albums.test.sql`로 재적용, 기존 데이터 보존, 제약과 연쇄 삭제를 확인한다. 전용 테스트 DB를 만들고 제거하는 검사다.
 
 ## 사진
 

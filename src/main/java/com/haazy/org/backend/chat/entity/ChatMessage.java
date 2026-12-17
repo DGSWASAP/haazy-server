@@ -59,5 +59,16 @@ public class ChatMessage {
         var message=new ChatMessage(roomId,content,"",now);
         message.senderId=senderId;message.requestId=requestId;message.kind=kind;return message;
     }
+    @Column(name = "content_deleted_at")
+    private LocalDateTime contentDeletedAt;
+
+    public LocalDateTime contentDeadline() { return createdAt.plusMinutes(5); }
+
+    public void removeContent(LocalDateTime now) {
+        content = "삭제된 메시지";
+        contentDeletedAt = now;
+        revision++;
+    }
+
     public void photoRemoved() {revision++;}
 }

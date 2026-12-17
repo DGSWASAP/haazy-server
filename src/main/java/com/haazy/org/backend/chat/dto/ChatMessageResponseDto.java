@@ -2,6 +2,8 @@ package com.haazy.org.backend.chat.dto;
 
 import com.haazy.org.backend.chat.entity.ChatMessage;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.haazy.org.backend.user.entity.User;
 
@@ -16,12 +18,16 @@ public record ChatMessageResponseDto(
         @Schema(description="재전송에 사용한 UUID. 구버전 메시지는 null") String requestId,
         ChatMessage.Kind kind,
         @Schema(description="같은 메시지는 큰 revision을 우선 반영. 사진 삭제 전 이벤트가 늦게 도착해도 복원하지 않음") long revision,
-        ChatSyncDto.Photo photo
+        ChatSyncDto.Photo photo,
+        @Schema(description="대표 사진 다음의 첨부 사진을 순서대로 반환") List<ChatSyncDto.Photo> additionalPhotos,
+        LocalDateTime contentDeletedAt,
+        @Schema(description="글 또는 사진 캡션 삭제 기한, Unix 밀리초. 요청 시 서버가 다시 검증합니다.") Long textDeleteUntil
 ) {
     public static ChatMessageResponseDto systemNotice(Long roomId,String content) {
-        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null);
+        return new ChatMessageResponseDto(null,roomId,"system",content,null,null,"system","default",false,null,ChatMessage.Kind.TEXT,0,null,List.of(),null,null);
     }
-    public static ChatMessageResponseDto fromEntity(ChatMessage message,User user,ChatSyncDto.Photo photo) {
+    public static ChatMessageResponseDto fromEntity(ChatMessage message,User user,ChatSyncDto.Photo photo,
+                                                    List<ChatSyncDto.Photo> additionalPhotos) {
         boolean available = user != null && !user.isWithdrawn();
         String nickname = available ? user.getNickname() : message.getSenderId() == null
                 ? "발신자 정보 없음" : User.WITHDRAWN_NICKNAME;
@@ -31,7 +37,10 @@ public record ChatMessageResponseDto(
                 "",
                 message.getContent(),
                 message.getCreatedAt(),message.getSenderId(),nickname,
-                available ? user.getAvatarId() : "default",available,message.getRequestId(),message.getKind(),message.getRevision(),photo
+                available ? user.getAvatarId() : "default",available,message.getRequestId(),message.getKind(),message.getRevision(),photo,
+                additionalPhotos, message.getContentDeletedAt(),
+                message.getContentDeletedAt() == null && !message.getContent().isBlank() && message.getCreatedAt() != null
+                        ? message.contentDeadline().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() : null
         );
     }
 }
